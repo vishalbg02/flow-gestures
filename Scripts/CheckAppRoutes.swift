@@ -61,6 +61,31 @@ private func require(_ ok:Bool,_ message:@autoclosure () -> String) throws {
     if !ok { throw Failure(message()) }
 }
 
+/// Keyboard states are synthetic. Sampled buttons and contacts remain unchanged.
+private enum Condition {
+    case none, fresh(Key), held(Key), precision, mixed
+    static let all:[Self] = [.none] + Key.allCases.map(Self.fresh) + Key.allCases.map(Self.held) + [.precision,.mixed]
+
+    var press:Press {
+        switch self {
+        case .none: return .clear
+        case .fresh(let k),.held(let k): return .one(k)
+        case .precision: return .precision
+        case .mixed: return .mixed
+        }
+    }
+
+    var label:String {
+        switch self {
+        case .none: return "no key"
+        case .fresh(let k): return "simulated fresh " + k.rawValue
+        case .held(let k): return "simulated held " + k.rawValue
+        case .precision: return "simulated Shift + Option"
+        case .mixed: return "simulated conflicting keys"
+        }
+    }
+}
+
 private struct Results {
     var records = 0, proposals = 0, previewFrames = 0
     var bottomActions = 0, bottomPreviews = 0
@@ -69,32 +94,37 @@ private struct Results {
     var positive = 0, reversed = 0, reversals = 0
 
     // Preserve all recorded contacts, timestamps, buttons, releases and EOF.
-    // Inputs have no keyboard data. Test no key and a simulated fresh Option
-    // before each contact independently. No lift is inserted at a partial EOF.
-    mutating func replay(_ trace:Trace,config:Config,app:String,key:Press) throws {
+    // No lift is inserted at a partial EOF. Held modifiers predate the trace.
+    mutating func replay(_ trace:Trace,config:Config,app:String,condition:Condition) throws {
         var router = LiveRouter(), down = false
+        let key = condition.press
+        let continuous:Bool
+        if case .held = condition, let first = trace.samples.first {
+            continuous = true
+            router.sample(.clear,at:first.frame.time-1.01,button:false)
+            router.sample(key,at:first.frame.time-1,button:false)
+        } else { continuous = false }
         records += 1
         for sample in trace.samples {
             let f = sample.frame
             if !f.approaching {
-                if !down && f.count > 0 {
+                if !continuous && !down && f.count > 0 {
                     router.sample(.clear,at:f.time-0.002,button:false)
                     router.sample(key,at:f.time-0.001,button:false)
                 }
                 down = f.count > 0
             }
             let effect = router.receive(f,config:config,app:app,current:key,button:sample.button,soundEnabled:true)
-            let condition = key == .clear ? "no key":"simulated fresh Option"
             if router.preview != nil {
                 previewFrames += 1
                 if router.zone == .bottom { bottomPreviews += 1 }
-                sources["\(trace.name) • \(condition) • \(router.zone?.rawValue ?? "unknown") • preview frames",default:0] += 1
+                sources["\(trace.name) • \(condition.label) • \(router.zone?.rawValue ?? "unknown") • preview frames",default:0] += 1
             }
             if effect != nil {
                 try require(f.count == 0,"Public proposal before release")
                 proposals += 1
                 if router.matched == .bottom || router.matched == .media { bottomActions += 1 }
-                sources["\(trace.name) • \(condition) • \(router.matched?.rawValue ?? "unknown") • proposals",default:0] += 1
+                sources["\(trace.name) • \(condition.label) • \(router.matched?.rawValue ?? "unknown") • proposals",default:0] += 1
             }
         }
     }
@@ -169,13 +199,15 @@ private struct Results {
         if let file { original = try Storage.load(file) }
         else { original.update(.right,app:"*",tuning:Tuning(key:nil,fresh:false,gain:1,inward:true)) }
         let reports = original.profiles.map { GestureAudit($0,config:original) }
-        guard let suggestion = GestureAudit.compareDefaults(original,reports:reports) else {
-            throw Failure("No comparable draft for these settings. Run without arguments for the five-profile baseline.")
+        let suggestion = GestureAudit.compareDefaults(original,reports:reports)
+        if file == nil {
+            try require(suggestion?.changed.count == 3 && Condition.all.count == 13,"Reference draft or modifier coverage changed")
         }
         print("Input: \(file == nil ? "five-profile reference" : "read-only settings") • \(reports.count) profiles • simulated sound available")
         var cases = [("Current",original)]
-        let all = suggestion.changed
-        for bits in 1..<(1 << all.count)-1 {
+        let all = suggestion?.changed ?? []
+        // Only non-empty proper subsets. An adopted configuration has no suggestion.
+        for bits in 0..<(1 << all.count) where bits > 0 && bits < (1 << all.count)-1 {
             let selected = all.indices.filter { bits & (1 << $0) != 0 }.map { all[$0] }
             guard let partial = GestureAudit.compareDefaults(original,reports:reports,selecting:Set(selected)),
                   partial.changed == selected else { throw Failure("Selected edges were not isolated") }
@@ -194,19 +226,20 @@ private struct Results {
                 cases.append((title + " (center turn)",centered.draft))
             }
         }
-        if suggestion.changed.contains(.bottom) {
+        if all.contains(.bottom) {
             guard let center = GestureAudit.compareDefaults(original,reports:reports,centerBottom:true),
                   center.draft.tuning(for:.bottom,app:"*").centerTurn else { throw Failure("Center turn unavailable") }
             cases.append(("Center turn",center.draft))
         }
-        cases.append(("Unsaved draft",suggestion.draft))
+        if let suggestion { cases.append(("Unsaved draft",suggestion.draft)) }
+        else { print("No suggested changes. Checking the saved rules directly.") }
         for (title,config) in cases {
             var totals = Results()
             for (index,p) in config.profiles.enumerated() {
                 let next = config.profiles[(index+1)%config.profiles.count].id
                 for trace in corpus {
-                    for key in [Press.clear,.one(.option)] {
-                        try totals.replay(trace,config:config,app:p.id,key:key)
+                    for condition in Condition.all {
+                        try totals.replay(trace,config:config,app:p.id,condition:condition)
                     }
                 }
                 for edge in Studio.edges {
@@ -221,24 +254,33 @@ private struct Results {
                     }
                 }
             }
-            print("\(title) • public traces × profiles × two key conditions: \(totals.records) replays, \(totals.proposals) proposals, \(totals.previewFrames) preview frames")
+            try require(totals.records == corpus.count * config.profiles.count * Condition.all.count,"Incomplete modifier coverage")
+            print("\(title) • public traces × profiles × \(Condition.all.count) key conditions: \(totals.records) replays, \(totals.proposals) proposals, \(totals.previewFrames) preview frames")
             for source in totals.sources.keys.sorted() {
                 print("  \(source): \(totals.sources[source,default:0])")
             }
             print("\(title) • transformed controls: \(totals.intended) correct on lift (\(totals.positive) up/right, \(totals.reversed) down/left), \(totals.interruptions) extra contacts blocked, \(totals.contextChanges) app changes blocked, \(totals.negative) unassigned turn paths blocked")
             if totals.reversals > 0 { print("  Full reversals blocked: \(totals.reversals)") }
-            try require(totals.intended > 0 && totals.positive == totals.reversed && totals.interruptions == totals.intended + totals.reversals,"Insufficient turn coverage")
-            if file == nil {
-                let expected = Studio.edges.filter { config.tuning(for:$0,app:"*").usesTurn }.count * 480
-                try require(totals.intended + totals.reversals == expected && totals.contextChanges == expected,"Reference route coverage changed")
+            let enabled = config.profiles.reduce(0) { count, profile in
+                count + Studio.edges.filter { edge in
+                    let route = LiveRoute(edge,config:config,app:profile.id,pinned:nil,soundEnabled:true)
+                    return route.supported && route.tuning.usesTurn
+                }.count
             }
+            let expected = enabled * 96
+            try require(totals.positive == totals.reversed && totals.interruptions == expected &&
+                        totals.intended + totals.reversals == expected &&
+                        totals.contextChanges == (config.profiles.count > 1 ? expected : 0),"Incomplete turn coverage")
+            if file == nil { try require(expected > 0 && expected == Studio.edges.filter {
+                config.tuning(for:$0,app:"*").usesTurn
+            }.count * 480,"Reference route coverage changed") }
             if config.tuning(for:.bottom,app:"*").centerTurn {
                 print("  Bottom only: \(totals.bottomActions) proposals, \(totals.bottomPreviews) preview frames")
                 try require(totals.bottomActions == 0 && totals.bottomPreviews == 0,"Bottom center collision")
                 if file == nil { try require(totals.reversals == 240,"Expected 240 full bottom reversals") }
             }
-            if title == "Unsaved draft" || title == "Center turn" {
-                try require(totals.proposals == 0 && totals.previewFrames == 0,"Draft collision on public data. Review the profile overrides.")
+            if title == "Unsaved draft" || title == "Center turn" || (suggestion == nil && expected > 0 && reports.allSatisfy({ $0.collisions == 0 })) {
+                try require(totals.proposals == 0 && totals.previewFrames == 0,"Collision on public data. Review the profile overrides.")
             }
         }
         if let file {
