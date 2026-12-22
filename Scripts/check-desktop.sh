@@ -1,12 +1,13 @@
 #!/bin/bash
-# Opt in only. This puts a real dashboard in a full-screen Space on the current desktop.
+# The full-screen mode requires explicit opt-in. The pad mode runs offscreen.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-}" in
-  --full-screen) ;;
-  *) echo "Usage: $0 --full-screen" >&2; exit 2 ;;
+  --full-screen) driver=CheckDesktop ;;
+  --offscreen-pad) driver=CheckFlowPad ;;
+  *) echo "Usage: $0 --full-screen | --offscreen-pad" >&2; exit 2 ;;
 esac
-d=.build/Desktop
+d=".build/Desktop-${1#--}"
 mkdir -p "$d"
 files=()
 for file in Sources/Flow/*.swift; do
@@ -15,7 +16,8 @@ done
 swiftc -swift-version 5 -package-name FLOW -emit-module -emit-object -whole-module-optimization \
   -module-name FlowCore Sources/FlowCore/*.swift -emit-module-path "$d/FlowCore.swiftmodule" -o "$d/FlowCore.o"
 swiftc -swift-version 5 -package-name FLOW -parse-as-library -D DEBUG -j 4 -I "$d" \
-  "$d/FlowCore.o" "${files[@]}" Scripts/CheckDesktop.swift -o "$d/FLOW-Desktop"
+  "$d/FlowCore.o" "${files[@]}" "Scripts/$driver.swift" -o "$d/FLOW-Desktop"
+if [[ "$1" == --offscreen-pad ]]; then exec "$d/FLOW-Desktop"; fi
 app="$PWD/$d/FLOW Desktop Check.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$d/FLOW-Desktop" "$app/Contents/MacOS/"

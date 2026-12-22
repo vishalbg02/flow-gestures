@@ -31,6 +31,10 @@ run_suite() {
 run_suite debug env FLOW_RENDER_DIR="$PWD/$d" swift test
 swiftc -parse-as-library Sources/Flow/WindowMode.swift Scripts/CheckWindowMode.swift -o "$d/check-window"
 run_suite window "$d/check-window"
+run_suite pad ./Scripts/check-desktop.sh --offscreen-pad
+swiftc -package-name FLOW -parse-as-library -D FLOW_TURN_TESTS Sources/FlowCore/*.swift \
+    Scripts/ApplyRecommendedTurns.swift Scripts/TestApplyRecommendedTurns.swift -o "$d/check-migration"
+run_suite migration "$d/check-migration"
 run_suite package ./Scripts/build.sh
 run_suite release swift test -c release
 codesign --verify --deep --strict .build/FLOW.app
