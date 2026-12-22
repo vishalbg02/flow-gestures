@@ -17,7 +17,16 @@ struct Profiles: View {
         }
         ProfileSnapshotView { value in review(value,selected:"*") }
         Card {
-            Text("Start with a preset").font(.headline)
+            DisclosureGroup("Start with a preset") {
+                presets
+            }.font(.headline)
+        }
+        ProfileResultsView()
+        Text("Exports include app identifiers, links and shortcut names. Imported profiles keep the global keyboard shortcut off. Review each target before saving.").foregroundStyle(.secondary)
+    }
+
+    private var presets: some View {
+        VStack(alignment:.leading,spacing:13) {
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:10),count:3),spacing:10) {
                 ForEach(ProfilePreset.allCases) { preset in
                     presetButton(preset.rawValue,subtitle:preset.template.name,symbol:preset.symbol) {
@@ -29,29 +38,7 @@ struct Profiles: View {
                 }.help("Choose an app to exclude from gestures and the Quick Tools shortcut")
             }
             Text("Review changes before saving. Gaming turns off gestures and the shortcut only in the app you choose.").foregroundStyle(.secondary)
-        }
-        ForEach(m.config.profiles) { p in
-            Card {
-                HStack {
-                    VStack(alignment:.leading,spacing:5) {
-                        HStack {
-                            Text(p.name).font(.headline)
-                            if m.pinned == p.id { Image(systemName:"pin.fill").foregroundStyle(Color.accentColor).accessibilityLabel("Pinned") }
-                            if p.id != "*" && NSWorkspace.shared.urlForApplication(withBundleIdentifier:p.id) == nil {
-                                Text("Missing app").foregroundStyle(.orange)
-                            }
-                        }
-                        Text(p.excluded ? "Excluded" : p.tools.map(\.title).joined(separator:"  ·  ")).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button(m.pinned == p.id ? "Unpin" : "Pin") {
-                        m.pinned = m.pinned == p.id ? nil : p.id
-                    }.disabled(p.excluded || m.runtime.running || m.live)
-                    Button("Edit") { m.selected = p.id; m.edit() }
-                }
-            }
-        }
-        Text("Exports include app identifiers, links and shortcut names. Imported profiles keep the global keyboard shortcut off. Review each target before saving.").foregroundStyle(.secondary)
+        }.font(.body).padding(.top,10)
     }
 
     private func presetButton(_ title: String, subtitle: String, symbol: String, action: @escaping () -> Void) -> some View {
