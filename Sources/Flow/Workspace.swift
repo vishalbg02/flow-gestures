@@ -150,12 +150,24 @@ enum Page: String, CaseIterable, Identifiable {
         canUndo = (try? Storage.load(store.backup)) != nil
     }
     var profile: Profile { config.profiles.first { $0.id == selected } ?? config.profiles[0] }
+    #if DEBUG
+    var simulatedFront: String?
+    #endif
     var front: String {
+        #if DEBUG
+        if let simulatedFront { return simulatedFront }
+        #endif
         let current = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let candidate = current == Bundle.main.bundleIdentifier ? lastApp : (current ?? lastApp)
         return candidate == "com.apple.loginwindow" ? "" : candidate
     }
-    var frontName: String { NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == front }?.localizedName ?? "Default" }
+    var frontName: String {
+        #if DEBUG
+        if let simulatedFront { return config.profiles.first { $0.id == simulatedFront }?.name ?? "Sample app" }
+        #endif
+        return NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == front }?.localizedName ?? "Default"
+    }
+    var canRefreshDevices: Bool { preferences != nil }
     func launch() {
         guard !started else { return }
         started = true

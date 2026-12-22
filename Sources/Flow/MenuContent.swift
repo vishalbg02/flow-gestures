@@ -11,12 +11,16 @@ struct MenuContent: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var edge:Trigger = .right
+
+    init(session: Session, initialEdge: Trigger = .right) {
+        self.session = session
+        _edge = State(initialValue:initialEdge)
+    }
     @State private var volume = LevelEdit<SoundSnapshot>()
     @State private var brightness = LevelEdit<ScreenLevel>()
-    @State private var hover:Trigger?
     @State private var review:MenuSession?
     @State private var inventory:HardwareInventory?
-    private var busy:Bool { m.showingEveryday || session.running || session.capturing || m.draft != nil || m.picker != nil }
+    private var busy:Bool { m.showingEveryday || m.everyday.running || session.running || session.capturing || m.draft != nil || m.picker != nil }
     private var locked:Bool { busy || m.paused || m.needsRecovery || m.page.isPracticePage || m.volumeStrip.visible }
     private var interactive:Bool { m.menuPresented && !locked && review == nil }
     private var profile:Profile {
@@ -24,17 +28,22 @@ struct MenuContent: View {
         if let front, front.excluded { return front }
         return m.config.profiles.first { $0.id == (m.pinned ?? m.front) } ?? m.config.profiles[0]
     }
-    private var route:LiveRoute {
-        LiveRoute(edge,config:m.config,app:m.front,pinned:m.pinned,soundEnabled:m.sound.enabled)
-    }
+    private var canSetSound: Bool { m.menuCanSetSound && review == nil }
+    private var setupTitle: String { m.live ? "Stop & learn" : "Learn" }
     private var sessionNote:String {
         if m.live && profile.excluded { return "This app is excluded" }
-        if m.live && m.liveNote == "Ready in other apps" { return "Close this menu to use gestures in other apps." }
+        if m.live && m.liveNote == "Ready in other apps" {
+            let action = m.config.resolve(edge,app:m.front,pinned:m.pinned).action
+            if let issue = MenuSession.issue(action,sound:m.sound.enabled && m.sound.current != nil,display:m.light != nil,playback:Playback.available) {
+                return action.rawValue + " · " + issue
+            }
+            return "Close this menu to use gestures in other apps."
+        }
         return m.liveNote
     }
     private var status:String {
         if m.showingEveryday { return "Everyday test" }
-        if m.paused { return "Paused" }
+        if m.paused { return m.needsRecovery ? "Recovery" : "Paused" }
         if m.live { return "Stop gestures" }
         if review != nil { return "Cancel" }
         if session.running || session.capturing { return "Practice" }
@@ -65,7 +74,7 @@ struct MenuContent: View {
         guard m.menuPresented else { return }
         if m.live { cancelReview(); m.endLive(); return }
         if review != nil { cancelReview(); return }
-        if m.paused { show(.settings); return }
+        if m.paused { if m.needsRecovery { show(.settings) } else { m.togglePause() }; return }
         guard !busy else { return }
         if m.page.isPracticePage { show(.controls); return }
         if profile.excluded { show(.profiles); return }
@@ -75,7 +84,7 @@ struct MenuContent: View {
     }
 
     var body:some View {
-        VStack(spacing:12) {
+        VStack(spacing:10) {
             HStack(spacing:9) {
                 Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:30,height:30)
                 Text("FLOW").font(.system(size:18,weight:.bold,design:.rounded)).tracking(1.3)
@@ -86,7 +95,7 @@ struct MenuContent: View {
                             .font(.caption).foregroundStyle(m.live ? Color.orange:Color.flow)
                         Text(status).font(.callout.weight(.semibold))
                     }.padding(.horizontal,10).padding(.vertical,6).background((m.live ? Color.orange:Color.flow).opacity(0.13),in:Capsule())
-                }.disabled(busy && !m.live && review == nil)
+                }.disabled((busy && !m.live && review == nil) || (m.paused && !m.needsRecovery))
                 Button { show(.settings) } label: { Image(systemName:"gearshape").font(.title3) }
                     .disabled(busy).help("Settings").accessibilityLabel("Settings").keyboardShortcut(",")
                 options
@@ -127,6 +136,10 @@ struct MenuContent: View {
             HStack {
                 Button { show() } label: { Label("Open FLOW",systemImage:"arrow.up.forward.app") }
                 Spacer()
+                Button { show(.setup) } label: { Label(setupTitle,systemImage:"book") }
+                    .disabled(busy || m.paused || review != nil)
+                    .help(m.live ? "Stop gestures and open guided setup" : "Learn to use FLOW")
+                Spacer()
                 Button {
                     cancelReview()
                     if m.needsRecovery { show(.settings) } else { m.togglePause() }
@@ -139,15 +152,27 @@ struct MenuContent: View {
         .buttonStyle(.plain).padding(16).frame(width:366)
         .background(.regularMaterial)
         .animation(reduced || m.reduce ? nil:.easeInOut(duration:0.18),value:edge)
-        .onAppear { m.menuPresented = true; if !locked { m.refreshDevices() } }
+        .onAppear { m.menuPresented = true; if !locked && m.canRefreshDevices { m.refreshDevices() } }
         .onDisappear { m.menuPresented = false; cancelReview() }
         .onChange(of:locked) { _,off in if off { cancelReview() } }
         .onChange(of:m.live) { _,_ in cancelReview() }
+        .onChange(of:m.pinned) { _,_ in clearLevels() }
+        .onChange(of:m.sound.enabled) { _,_ in volume.cancel() }
     }
 
     @ViewBuilder private var panel:some View {
-        pad
-        if m.page.isPracticePage && !m.paused {
+        EdgeMap(config:m.config,app:m.front,pin:m.pinned,edge:$edge,still:reduced || m.reduce,
+                compact:true,canEdit:!locked && !profile.excluded) {
+            guard interactive, !profile.excluded else { return }
+            if edge.doubleTap {
+                m.selected = profile.id
+                show(.profiles)
+                m.edit()
+            } else { show(.gestures) }
+        }
+        if m.paused {
+            Label("Paused. Resume to use the controls.",systemImage:"pause.circle").font(.callout).foregroundStyle(.secondary)
+        } else if m.page.isPracticePage {
             Label("Live controls are off during practice.",systemImage:"hand.raised").font(.callout).foregroundStyle(.secondary)
         } else if m.live || (!locked && m.liveNote != "Off") {
             Label(sessionNote,
@@ -155,11 +180,11 @@ struct MenuContent: View {
                 .font(.callout).lineLimit(2).foregroundStyle(.secondary)
                 .help(m.live && !m.lastAction.isEmpty ? m.lastAction:sessionNote)
         }
-        VStack(spacing:11) {
+        VStack(spacing:8) {
             brightnessRow
             Divider()
             soundRow
-        }.padding(14).background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:16))
+        }.padding(.horizontal,12).padding(.vertical,10).background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:16))
         HStack(spacing:12) {
             HStack(spacing:16) {
                 playback("Previous track","backward.fill",.previous)
@@ -175,7 +200,7 @@ struct MenuContent: View {
             } label: {
                 Label("Quick Tools",systemImage:"square.grid.2x2.fill")
                     .font(.headline).frame(maxWidth:.infinity,minHeight:40)
-                    .foregroundStyle(.white).background(Color.flow.gradient,in:RoundedRectangle(cornerRadius:13))
+                    .foregroundStyle(.white).background(Color(rgb:0x0660cc).gradient,in:RoundedRectangle(cornerRadius:13))
             }.disabled(locked || m.config.resolve(.shortcut,app:m.front,pinned:m.pinned).action != .tools)
         }
     }
@@ -192,6 +217,11 @@ struct MenuContent: View {
                 ForEach(FlowTheme.allCases,id:\.self) { Text($0.rawValue).tag($0) }
             }
             Toggle("Reduce motion",isOn:$m.reduce)
+            if m.sound.enabled {
+                Button("Turn off sound controls") { if interactive { m.sound.enabled = false } }
+                    .disabled(locked || review != nil || m.sound.pending)
+            }
+            Button("Refresh devices") { if interactive { clearLevels(); m.refreshDevices() } }.disabled(locked || review != nil)
             Button("Controls") { show(.controls) }.disabled(busy)
             Button("Check all gestures") { show(.audit) }.disabled(busy || m.paused)
             Button("Guided setup") { show(.setup) }.disabled(busy || m.paused)
@@ -213,71 +243,6 @@ struct MenuContent: View {
     private func playback(_ title:String,_ icon:String,_ command:MediaCommand) -> some View {
         Button { if interactive && Playback.available { _ = m.media(command) } } label: { Image(systemName:icon).frame(width:26,height:26) }
             .accessibilityLabel(title).help(title)
-    }
-
-    private var pad:some View {
-        let action = route.match.action
-        let issue = MenuSession.issue(action,sound:m.sound.enabled && m.sound.current != nil,display:m.light != nil,playback:Playback.available)
-        return VStack(spacing:10) {
-            ZStack {
-                RoundedRectangle(cornerRadius:19).fill(.white.opacity(0.045))
-                    .overlay(RoundedRectangle(cornerRadius:19).stroke(.white.opacity(0.20)))
-                VStack {
-                    target(.top)
-                    Spacer()
-                    target(.bottom)
-                }
-                HStack {
-                    target(.left)
-                    Spacer()
-                    target(.right)
-                }
-                Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:43,height:43)
-                    .shadow(color:.cyan.opacity(0.45),radius:13)
-                    .accessibilityHidden(true)
-            }.frame(height:149)
-            Button { show(.gestures) } label: {
-                HStack(spacing:8) {
-                    Image(systemName:action.icon).foregroundStyle(action.tint)
-                        .frame(width:29,height:29).background(.white.opacity(0.08),in:Circle())
-                    VStack(alignment:.leading,spacing:2) {
-                        Text(edge.rawValue + " · " + action.rawValue).font(.headline)
-                        Text(action == .off ? route.match.reason:(issue ?? route.instruction)).font(.callout).foregroundStyle(.white.opacity(0.75))
-                            .help(route.instruction)
-                    }.lineLimit(1)
-                    Spacer()
-                    Image(systemName:"chevron.right").foregroundStyle(.white.opacity(0.7))
-                }.contentShape(Rectangle())
-            }.disabled(locked).help("Edit this edge")
-        }.padding(12).foregroundStyle(.white)
-            .background(LinearGradient(colors:[Color(rgb:0x0d1b39),Color(rgb:0x0e3764),Color(rgb:0x102238)],
-                                       startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:22))
-    }
-
-    private func target(_ item:Trigger) -> some View {
-        let active = edge == item
-        let action = m.config.resolve(item,app:m.front,pinned:m.pinned).action
-        let tint = action.tint
-        let title:String = switch action {
-        case .tracks: "Tracks"
-        case .tools: "Tools"
-        default: action.rawValue
-        }
-        return Button { edge = item } label: {
-            Label(title,systemImage:action.icon)
-                .font(.system(size:12,weight:.semibold))
-                .padding(.vertical,8).padding(.horizontal,10)
-                .background(tint.opacity(active ? 0.35 : hover == item ? 0.19:0.04),in:Capsule())
-                .overlay(Capsule().stroke(tint.opacity(active ? 0.9:0),lineWidth:1))
-                .padding(7)
-                .overlay(alignment:item == .left ? .leading:item == .right ? .trailing:item == .top ? .top:.bottom) {
-                    Capsule().fill(tint).frame(width:item.vertical ? 4:65,height:item.vertical ? 38:4)
-                        .shadow(color:tint.opacity(active ? 0.95:0.35),radius:active ? 6:2)
-                }
-                .contentShape(Rectangle())
-        }.onHover { entered in hover = entered ? item:nil }
-        .accessibilityLabel(item.rawValue + " · " + action.rawValue)
-        .accessibilityValue(active ? "Selected":"")
     }
 
     private var brightnessRow:some View {
@@ -326,10 +291,17 @@ struct MenuContent: View {
                 Text("\(Int(((volume.draft ?? current.value)*100).rounded()))%").monospacedDigit().frame(width:42,alignment:.trailing)
             } else {
                 Image(systemName:"speaker.wave.2.fill").foregroundStyle(Color.flow).frame(width:19)
-                Text(m.sound.status == "Sound controls off" ? "Sound controls off" : "Sound unavailable")
-                    .foregroundStyle(.secondary).help(m.sound.status)
+                Text(m.live ? "Stop gestures to enable sound" : m.sound.status == "Sound controls off" ? "Volume and mute are off" : "Sound unavailable")
+                    .font(.callout).foregroundStyle(.secondary).help(m.sound.status)
                 Spacer()
-                Button("Set up") { show(.controls) }.foregroundStyle(Color.flow).disabled(locked)
+                if !m.live {
+                    Button(m.sound.status == "Sound controls off" ? "Enable" : "Retry") {
+                        guard canSetSound else { return }
+                        m.enableMenuSound()
+                    }.foregroundStyle(m.dark ? Color.cyan : Color(rgb:0x0854bb)).disabled(locked || m.sound.pending)
+                        .accessibilityLabel("Enable volume and mute for this session")
+                        .help("Show volume controls for this session. Your volume stays the same.")
+                }
             }
         }.frame(height:23)
     }

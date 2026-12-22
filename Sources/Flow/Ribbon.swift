@@ -28,7 +28,7 @@ struct Wordmark: View {
         HStack(spacing:5) {
             Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:39)
             Image(nsImage:Brand.wordmark).renderingMode(.template).resizable().scaledToFit()
-                .frame(width:145).frame(width:103,alignment:.trailing).clipped()
+                .frame(width:145,height:39).frame(width:103,alignment:.trailing).clipped()
         }.accessibilityElement(children:.ignore).accessibilityLabel("FLOW")
     }
 }

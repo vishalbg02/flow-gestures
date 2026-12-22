@@ -10,8 +10,14 @@ final class NativeLayoutTests: XCTestCase {
         _ = NSApplication.shared
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let model = Workspace(file:temp,appearance:dark)
+        #if DEBUG
+        model.simulatedFront = "com.apple.finder"
+        #endif
         model.page = page
-        model.config = Config()
+        if suffix.hasPrefix("Full") {
+            model.reduce = true
+            model.config.update(.right,app:"*",tuning:Tuning(key:nil,fresh:false,gain:1,inward:true))
+        }
         if page == .controls { model.light = ScreenLevel(display:1,value:0.54) }
         model.guided = !suffix.hasPrefix("Free") && !suffix.hasPrefix("Inward")
         if suffix.hasPrefix("Inward") { model.config.update(.right,app:"*",tuning:Tuning(key:nil,fresh:false,gain:1,inward:true)) }
@@ -70,6 +76,35 @@ final class NativeLayoutTests: XCTestCase {
             try data.write(to:export)
         }
         window.contentView = nil
+    }
+
+    func testFullScreenSizesAndReducedMotion() async throws {
+        try await render(.controls,dark:true,size:CGSize(width:1440,height:900),suffix:"Full")
+        try await render(.controls,dark:false,size:CGSize(width:1240,height:800),suffix:"FullLight")
+        try await render(.gestures,dark:false,size:CGSize(width:1728,height:1117),suffix:"Full")
+        try await render(.overview,dark:true,size:CGSize(width:1512,height:982),suffix:"Full")
+    }
+
+    @MainActor func testFullScreenOnlyTargetsTheAttachedDashboard() async {
+        _ = NSApplication.shared
+        let mode = WindowMode()
+        let window = NSWindow(contentRect:NSRect(x:0,y:0,width:900,height:650),styleMask:[.titled,.resizable],backing:.buffered,defer:false)
+        let other = NSWindow(contentRect:.zero,styleMask:[.borderless],backing:.buffered,defer:false)
+        var calls = 0
+        XCTAssertFalse(mode.toggle { _ in XCTFail("No dashboard") })
+        mode.attach(window)
+        mode.update(other)
+        XCTAssertTrue(mode.toggle { target in
+            XCTAssertTrue(target === window)
+            calls += 1
+        })
+        window.collectionBehavior = [.fullScreenNone]
+        XCTAssertFalse(mode.toggle { _ in XCTFail("Window disallows full screen") })
+        mode.attach(other)
+        XCTAssertFalse(mode.toggle { _ in XCTFail("Non-resizable window") })
+        mode.attach(nil)
+        XCTAssertEqual(calls,1)
+        XCTAssertFalse(mode.full)
     }
 
     func testStudioLayout() async throws {

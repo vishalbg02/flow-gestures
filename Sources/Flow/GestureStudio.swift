@@ -36,23 +36,30 @@ struct GestureStudio: View {
             let short = area.size.height < 630
             let inset: CGFloat = area.size.width < 710 ? 22:40
             let room = max(190,area.size.height - (testing ? (expanded ? 320:246) : short ? 308:376))
-            let width = min(testing ? 604:566,area.size.width-222,room*1.69)
+            let spacious = area.size.width >= 970 && area.size.height >= 735
+            let width = min(spacious ? 850 : testing ? 604:566,area.size.width-222,room*1.69)
             ScrollView {
                 VStack(spacing:0) {
-                    Spacer(minLength:short ? 10:20)
-                    pad(width)
-                    Spacer(minLength:short ? 7:14)
+                    if spacious && !testing {
+                        HStack {
+                            Label("Try an edge",systemImage:"hand.draw").font(.title2.bold())
+                            Spacer()
+                            Text("Preview only  ·  " + m.profile.name).foregroundStyle(.secondary).lineLimit(1)
+                        }.padding(.bottom,20)
+                    }
+                    pad(width).padding(.top,short ? 10:20).padding(.bottom,short ? 7:14)
                     if testing {
                         testDetail
                             .transition(still ? .identity:.opacity.combined(with:.move(edge:.bottom)))
                     } else {
-                        Label(m.profile.excluded ? "This app is excluded." : action == .off ? "Enable this edge to try it." : tuning.usesTurn ? "The dotted line shows the turn. Drag to preview the level." : "Drag to try it, or select another edge.",systemImage:"hand.raised")
+                        Label(m.profile.excluded ? "This app is excluded." : action == .off ? "Enable this edge to try it." : tuning.usesTurn ? "Follow the dots. Drag on the picture to try it." : "Drag on the picture, or choose another edge.",systemImage:"hand.raised")
                             .foregroundStyle(.secondary).font(.system(size:14))
                             .padding(.vertical,short ? 8:15)
                         inspector(short)
                             .transition(still ? .identity:.opacity.combined(with:.offset(y:9)))
                     }
                 }
+                .frame(maxWidth:920)
                 .padding(.horizontal,inset)
                 .padding(.bottom,short ? 14:25)
                 .frame(maxWidth:.infinity,minHeight:area.size.height)

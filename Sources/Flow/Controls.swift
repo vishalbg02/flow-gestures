@@ -32,6 +32,8 @@ struct LevelEdit<Snapshot:Equatable> {
 }
 
 struct Controls: View {
+    var wide = false
+    @State private var inspected: Trigger = .right
     @EnvironmentObject private var m: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var brightness = LevelEdit<ScreenLevel>()
@@ -43,21 +45,38 @@ struct Controls: View {
     var still: Bool { reduced || m.reduce }
     var value: Double { brightness.draft ?? m.light?.value ?? 0 }
     var body: some View {
-        VStack(alignment:.leading,spacing:16) {
-            display
-            SoundCard(sound:m.sound)
-            HStack(alignment:.top,spacing:14) {
-                media
-                tools
-            }
-            if !m.controlNote.isEmpty {
-                Label(m.controlNote,systemImage:"info.circle").font(.callout).foregroundStyle(.secondary)
+        VStack(alignment:.leading,spacing:18) {
+            HStack(alignment:.top,spacing:22) {
+                VStack(alignment:.leading,spacing:16) {
+                    display
+                    SoundCard(sound:m.sound)
+                    HStack(alignment:.top,spacing:14) {
+                        media
+                        tools
+                    }
+                    if !m.controlNote.isEmpty {
+                        Label(m.controlNote,systemImage:"info.circle").font(.callout).foregroundStyle(.secondary)
+                    }
+                }.frame(maxWidth:.infinity)
+                if wide {
+                    VStack(alignment:.leading,spacing:12) {
+                        EdgeMap(config:m.config,app:m.selected,pin:nil,edge:$inspected,still:still,
+                                compact:false,canEdit:!blocked) {
+                            if inspected.doubleTap { m.edit() }
+                            else { m.edge = inspected; m.page = .gestures }
+                        }
+                        Label("Preview only · " + m.profile.name,systemImage:"eye")
+                            .font(.callout).lineLimit(1).foregroundStyle(.secondary)
+                        Text("Choose a slide or double tap above to learn the movement.").foregroundStyle(.secondary)
+                            .fixedSize(horizontal:false,vertical:true)
+                    }.frame(width:354)
+                }
             }
             gestures
         }
         .task {
             while !Task.isCancelled {
-                if NSApp.isActive && !adjusting { m.refreshDevices() }
+                if m.canRefreshDevices && NSApp.isActive && !adjusting { m.refreshDevices() }
                 do { try await Task.sleep(for:.seconds(4)) } catch { return }
             }
         }
@@ -166,13 +185,13 @@ struct Controls: View {
                 if m.live {
                     Button("Stop gestures") { m.endLive() }.controlSize(.large)
                 } else {
-                    Button("Test Gesture") { m.guided = false; m.page = .test }.controlSize(.large)
+                    Button("Try a preview") { if !Studio.edges.contains(m.edge) { m.edge = .right }; m.page = .gestures }.controlSize(.large)
                     Button(expanded ? "Hide rules":"Review rules") { expanded.toggle() }.controlSize(.large)
                 }
             }
-            Text(m.live ? m.liveNote+" • Switch apps to use the trackpad." : "Use the controls above directly. Physical gestures are off.")
+            Text(m.live ? m.liveNote+" • Switch apps to use the trackpad." : "Gestures are off. Try a preview, or review your rules to turn them on.")
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            Text("Live profile • " + (m.pinned.flatMap { id in m.config.profiles.first { $0.id == id }?.name } ?? "Automatic"))
+            Text("Live profile · " + (m.pinned.flatMap { id in m.config.profiles.first { $0.id == id }?.name } ?? "Follows the active app"))
                 .font(.callout)
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             if !m.live && m.liveNote != "Off" { Text(m.liveNote).foregroundStyle(.orange) }

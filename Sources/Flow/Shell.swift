@@ -11,7 +11,7 @@ struct Dashboard: View {
         GeometryReader { geo in
             let compact = geo.size.width < 965
             HStack(spacing:0) {
-                sidebar.frame(width:compact ? 184:218)
+                sidebar(short:geo.size.height < 630).frame(width:compact ? 184:218)
                 Divider()
                 VStack(spacing:0) {
                     header.frame(height:geo.size.height < 690 ? 57:69)
@@ -30,7 +30,7 @@ struct Dashboard: View {
                                 VStack(alignment:.leading,spacing:18) {
                                     switch m.page {
                                     case .overview: Home()
-                                    case .controls: Controls()
+                                    case .controls: Controls(wide:geo.size.width >= 1240)
                                     case .gestures: EmptyView()
                                     case .profiles: Profiles()
                                     case .test: Practice(session:m.runtime)
@@ -41,7 +41,8 @@ struct Dashboard: View {
                                     case .diagnostics: Diagnostics()
                                     case .tools: ToolShelf()
                                     }
-                                }.frame(maxWidth:780,alignment:.leading).padding(28).frame(maxWidth:.infinity)
+                                }.frame(maxWidth:m.page == .controls && geo.size.width >= 1240 ? 1230 : geo.size.width >= 1240 ? 920 : 780,alignment:.leading)
+                                    .padding(geo.size.width >= 1240 ? 32 : 28).frame(maxWidth:.infinity)
                             }
                         }
                     }
@@ -72,10 +73,10 @@ struct Dashboard: View {
         .alert("FLOW",isPresented:Binding(get:{m.issue != nil},set:{ if !$0 { m.issue = nil } })) { Button("OK") { m.issue = nil } } message: { Text(m.issue ?? "") }
     }
 
-    var sidebar: some View {
+    func sidebar(short:Bool) -> some View {
         VStack(alignment:.leading,spacing:5) {
-            Button { m.page = .overview } label: { Wordmark() }
-                .buttonStyle(.plain).padding(.top,62).padding(.leading,6).padding(.bottom,26)
+            Button { m.page = .overview } label: { Wordmark().frame(height:40).fixedSize() }
+                .buttonStyle(.plain).padding(.top,short ? 36:52).padding(.leading,4).padding(.bottom,short ? 8:18)
             ForEach([Page.controls,.overview,.gestures,.test,.profiles,.tools,.settings],id:\.self) { item in
                 if item == .settings { Divider().padding(.horizontal,7).padding(.vertical,10) }
                 let current = item == m.page || (m.page == .compare && item == .gestures) || (m.page == .audit && item == .test) || (m.page == .diagnostics && item == .settings)
@@ -88,11 +89,21 @@ struct Dashboard: View {
                     HStack(spacing:12) {
                         Image(systemName:item.icon).font(.system(size:17)).frame(width:21)
                         Text(item.rawValue).font(.system(size:15,weight:current ? .semibold:.medium))
-                    }.padding(.horizontal,12).frame(maxWidth:.infinity,minHeight:42,alignment:.leading)
+                    }.padding(.horizontal,12).frame(maxWidth:.infinity,minHeight:short ? 38:42,alignment:.leading)
                         .contentShape(Rectangle())
                 }.buttonStyle(NavStyle(selected:current,dark:m.dark))
             }
             Spacer()
+            Button {
+                m.page = .setup
+            } label: {
+                Label(m.live ? "Stop & learn" : "Learn FLOW",systemImage:"book")
+                    .font(.system(size:14,weight:.medium))
+                    .frame(maxWidth:.infinity,minHeight:35,alignment:.leading)
+                    .padding(.leading,12).contentShape(Rectangle())
+            }.buttonStyle(NavStyle(selected:m.page == .setup,dark:m.dark))
+                .disabled(m.paused || m.runtime.running || m.runtime.capturing)
+                .help(m.live ? "Stop gestures and open guided setup" : "See how FLOW works")
             Divider()
             HStack(spacing:8) {
                 Circle().fill(m.paused ? Color.orange:m.live ? .green:.cyan).frame(width:7,height:7).shadow(color:.cyan.opacity(0.4),radius:4)
@@ -117,6 +128,7 @@ struct Dashboard: View {
             }
             Text(m.page.rawValue).font(.system(size:24,weight:.bold)).lineLimit(1).minimumScaleFactor(0.78)
             Spacer()
+            WindowModeButton()
             Button {
                 m.input.invalidate()
                 commands = true
@@ -142,12 +154,12 @@ struct Dashboard: View {
             } label: {
                 HStack(spacing:9) {
                     Image(systemName:"square.3.layers.3d").font(.system(size:16))
-                    Text(m.selected == "*" ? "Default profile":m.profile.name).lineLimit(1)
+                    Text(m.selected == "*" ? "Default profile":m.profile.name).lineLimit(1).truncationMode(.middle).frame(maxWidth:126)
                     Image(systemName:"chevron.down").font(.caption)
                 }.font(.system(size:14,weight:.medium)).padding(.horizontal,12).frame(height:35)
                     .background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:10))
                     .overlay(RoundedRectangle(cornerRadius:10).stroke(.primary.opacity(0.1)))
-            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(maxWidth:190)
                 .disabled(m.page == .test && m.runtime.running)
                 .accessibilityLabel("Preview profile")
         }.padding(.horizontal,28)

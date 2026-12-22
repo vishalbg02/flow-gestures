@@ -1,0 +1,128 @@
+import SwiftUI
+import FlowCore
+
+extension LiveRoute {
+    /// Short instructions for the selected physical edge, independent of the
+    /// temporary availability of the player or sound device.
+    var movementHint: String {
+        if match.action == .off { return match.reason }
+        if match.action == .zoom { return "Zoom is available in preview only." }
+        let hold = tuning.key.map { tuning.fresh ? "Press \($0.rawValue) just before touching. " : "Hold \($0.rawValue). " } ?? ""
+        if trigger.doubleTap { return hold + "Tap twice in the same spot." }
+        if tuning.centerTurn { return "From bottom center, move up a little, then left or right. Lift." }
+        let along = trigger.vertical ? "up or down" : "left or right"
+        if tuning.usesTurn {
+            let direction: String = switch trigger {
+            case .left: "right"
+            case .right: "left"
+            case .bottom: "up"
+            default: "down"
+            }
+            return hold + "Move \(direction) a little, then \(along). Lift."
+        }
+        let delay = tuning.holdMS.map { "Hold still for \($0) ms. " } ?? ""
+        return hold + delay + "Slide \(along) along the edge. Lift."
+    }
+}
+
+/// Selecting a location only changes this illustration. The surrounding
+/// surface decides whether to allow editing. This view has no action driver.
+struct EdgeMap: View {
+    let config: Config
+    let app: String
+    let pin: String?
+    @Binding var edge: Trigger
+    let still: Bool
+    let compact: Bool
+    let canEdit: Bool
+    let edit: () -> Void
+    @State private var hover: Trigger?
+    private var route: LiveRoute { LiveRoute(edge,config:config,app:app,pinned:pin,soundEnabled:true) }
+
+    var body: some View {
+        VStack(spacing:compact ? 8 : 16) {
+            HStack {
+                Text("Trackpad").font(.headline)
+                Spacer()
+                ForEach([false,true],id:\.self) { taps in
+                    Button {
+                        edge = taps ? .corner : .right
+                    } label: {
+                        Text(taps ? "Double taps":"Slides")
+                            .font(.system(size:12,weight:.medium))
+                            .padding(.horizontal,9).frame(height:26)
+                            .background(.white.opacity(edge.doubleTap == taps ? 0.18:0),in:Capsule())
+                            .contentShape(Capsule())
+                    }.accessibilityValue(edge.doubleTap == taps ? "Selected":"")
+                }
+            }
+            ZStack {
+                RoundedRectangle(cornerRadius:17)
+                    .fill(LinearGradient(colors:[.white.opacity(0.10),.white.opacity(0.025)],startPoint:.topLeading,endPoint:.bottomTrailing))
+                    .overlay(RoundedRectangle(cornerRadius:17).stroke(.white.opacity(0.21)))
+                Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:compact ? 34:54)
+                    .shadow(color:.cyan.opacity(0.5),radius:12).accessibilityHidden(true)
+                if edge.doubleTap {
+                    VStack(spacing:0) {
+                        HStack { Spacer(); target(.corner) }
+                        Spacer()
+                        target(.media)
+                    }
+                } else {
+                    VStack { target(.top); Spacer(); target(.bottom) }
+                    HStack { target(.left); Spacer(); target(.right) }
+                }
+            }.frame(height:compact ? 122 : 201)
+            VStack(alignment:.leading,spacing:4) {
+                HStack(spacing:6) {
+                    Text(edge.rawValue).fontWeight(.semibold)
+                    Text("·").foregroundStyle(.white.opacity(0.7))
+                    Text(route.match.action.rawValue).foregroundStyle(.white.opacity(0.88))
+                    Spacer(minLength:2)
+                    if canEdit {
+                        Button(action:edit) {
+                            Label("Edit",systemImage:"pencil").font(.callout.weight(.semibold))
+                                .foregroundStyle(Color(rgb:0x9cdcfe)).contentShape(Rectangle())
+                        }.accessibilityLabel("Edit " + edge.rawValue)
+                    }
+                }.font(.headline).lineLimit(1).minimumScaleFactor(0.88)
+                Text(route.movementHint)
+                    .font(compact ? .callout:.body).foregroundStyle(.white.opacity(0.84))
+                    .fixedSize(horizontal:false,vertical:true)
+                    .frame(minHeight:compact ? 30:40,alignment:.topLeading)
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(compact ? 12:18).foregroundStyle(.white)
+        .background(LinearGradient(colors:[Color(rgb:0x10213e),Color(rgb:0x10416e),Color(rgb:0x10213e)],
+                                   startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:20))
+        .animation(still ? nil:.easeInOut(duration:0.18),value:edge)
+    }
+
+    private func target(_ item:Trigger) -> some View {
+        let active = edge == item
+        let action = config.resolve(item,app:app,pinned:pin).action
+        let tint = action.tint
+        let title:String = switch action {
+        case .tracks: "Tracks"
+        case .tools: "Tools"
+        default: action.rawValue
+        }
+        return Button { edge = item } label: {
+            Label(item.doubleTap ? (item == .corner ? "Top right":"Bottom") : title,systemImage:action.icon)
+                .font(.system(size:compact ? 12:13,weight:.semibold))
+                .padding(.vertical,compact ? 7:10).padding(.horizontal,10)
+                .background(tint.opacity(active ? 0.38 : hover == item ? 0.2:0.07),in:Capsule())
+                .overlay(Capsule().stroke(.white.opacity(active ? 0.6:0),lineWidth:1))
+                .padding(7)
+                .overlay(alignment:item == .left ? .leading:item == .right ? .trailing:item == .top ? .top:item == .corner ? .topTrailing:.bottom) {
+                    Capsule().fill(tint).frame(width:item.vertical ? 4:item == .corner ? 18:60,height:item.vertical ? 34:4)
+                        .shadow(color:tint.opacity(active ? 0.95:0.35),radius:active ? 6:2)
+                        .padding(.trailing,item == .corner ? 16:0)
+                }
+                .contentShape(Rectangle())
+        }.onHover { entered in hover = entered ? item:nil }
+        .accessibilityLabel(item.rawValue + " · " + action.rawValue)
+        .accessibilityValue(active ? "Selected":"")
+    }
+}

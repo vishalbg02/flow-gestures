@@ -1,6 +1,17 @@
 import SwiftUI
 import FlowCore
 
+extension Workspace {
+    var menuCanSetSound: Bool {
+        menuPresented && canUseTools && !live && !page.isPracticePage &&
+            picker == nil && !sound.pending && !sound.enabled
+    }
+    func enableMenuSound() {
+        guard menuCanSetSound else { return }
+        sound.enabled = true
+    }
+}
+
 extension Page {
     var isPracticePage: Bool {
         self == .audit || self == .test || self == .setup || self == .compare
