@@ -10,6 +10,7 @@ struct Editor: View {
     @State private var title = ""
     @State private var shortcut = ""
     @State private var toolMessage = ""
+    @State private var sideSwaps: [String:SideSwap] = [:]
     @State private var reviewedShortcuts = false
     @State private var reviewedExclusions = false
     private var lostExclusions:Int { value.removedExclusions(from:m.config).count }
@@ -29,7 +30,7 @@ struct Editor: View {
                 Text("Bindings").tag(0); Text("Quick Tools").tag(1); Text("Trackpad").tag(2); Text("Check changes").tag(3)
             }.labelsHidden().pickerStyle(.segmented)
             ScrollView {
-                VStack(alignment:.leading,spacing:15) {
+                VStack(alignment:.leading,spacing:tab == 0 ? 10:15) {
                     switch tab {
                     case 0: rules
                     case 1: tools
@@ -60,7 +61,10 @@ struct Editor: View {
         }.padding(22).frame(width:630,height:545)
         .background(Color(rgb:m.dark ? 0x121620 : 0xf8faff))
         .interactiveDismissDisabled()
-        .onChange(of:value) { _,_ in reviewedShortcuts = false; reviewedExclusions = false }
+        .onChange(of:value) { _,draft in
+            reviewedShortcuts = false; reviewedExclusions = false
+            sideSwaps = sideSwaps.filter { $0.value.stillApplied(in:draft) }
+        }
         .onChange(of:m.config) { _,_ in reviewedShortcuts = false; reviewedExclusions = false }
         .onChange(of:selected) { _,_ in
             link = ""; title = ""; shortcut = ""; toolMessage = ""
@@ -80,12 +84,16 @@ struct Editor: View {
                 }
             }
             HStack {
-                Button("Swap left and right") {
-                    let left = value.resolve(.left,app:profile.id).action
-                    let right = value.resolve(.right,app:profile.id).action
-                    value.profiles[index].bindings[.left] = right
-                    value.profiles[index].bindings[.right] = left
-                }.disabled(profile.excluded)
+                if let previous = sideSwaps[selected], previous.stillApplied(in:value) {
+                    Button("Undo swap",systemImage:"arrow.uturn.backward") {
+                        if previous.undo(in:&value) { sideSwaps[selected] = nil }
+                    }.disabled(profile.excluded)
+                } else {
+                    let swap = SideSwap(value,app:selected)
+                    Button("Swap left and right",systemImage:"arrow.left.arrow.right") {
+                        if let swap, swap.apply(to:&value) { sideSwaps[selected] = swap }
+                    }.disabled(swap == nil)
+                }
                 Spacer()
                 if index > 0 {
                     Button("Remove profile",role:.destructive) {
@@ -93,7 +101,12 @@ struct Editor: View {
                     }
                 }
             }
-            Text("Each trigger has one action per profile. Disabled explicitly blocks an inherited action. The top-right corner takes priority over adjacent slides.").foregroundStyle(.secondary)
+            Text(index == 0 ?
+                 "Swaps inherited actions across apps. Zones and activation stay on their original sides." :
+                 "Swaps actions for this app only. Undo restores each side’s original binding.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Text("Disabled blocks inheritance. The top-right corner takes priority over adjacent slides.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
     }
     var tools: some View {
