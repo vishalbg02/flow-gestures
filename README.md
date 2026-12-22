@@ -24,6 +24,8 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current preview
 
+[FLOW 0.7.0](Documentation/Native-Preview/Precision-0.7.0/README.md) aligns the on-screen preview with live level steps, separates precision slides from bottom taps and preserves inherited bindings on swap undo. Optional GitHub release checks start off. See the test report for simulated timing, real process handoffs and Homebrew upgrade results.
+
 [FLOW 0.6.1](Documentation/Native-Preview/Setup-0.6.1/README.md) previews recommended turns during setup, flags apps that would lose exclusions and cancels pending level changes if pointer stabilization loses access. [Everyday use](Documentation/Native-Preview/Everyday-0.5.9/README.md) describes the separate passive check and its limits.
 
 <img src="Documentation/Native-Preview/Setup-0.6.1/SetupTurns.png" alt="Preview a recommended right-edge turn without changing the volume" width="440">
@@ -32,6 +34,7 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Project guide
 
+- [Source inventory and hardware status](Documentation/Planning/Source-Inventory.md), [contribution guide](CONTRIBUTING.md) and [private reporting](SECURITY.md)
 - [Product plan](FLOW-PLAN.md) and [launch checklist](Documentation/Planning/Launch-Features.md)
 - [Native app previews](Documentation/Native-Preview/README.md) and [physical gesture lab](TrackpadLab/README.md)
 - [Developer ID staging](Documentation/Planning/Release-Preparation.md) and [Homebrew packaging](Documentation/Planning/Homebrew.md)

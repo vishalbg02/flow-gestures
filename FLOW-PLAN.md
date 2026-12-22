@@ -3,7 +3,7 @@
 
 **Product review · Updated 22 December 2026 · P0 in progress**
 
-[FLOW 0.6.1 · Setup and app exclusions](Documentation/Native-Preview/Setup-0.6.1/README.md) · [Everyday testing](Documentation/Native-Preview/Everyday-0.5.9/README.md)
+[FLOW 0.7.0 · Precision and reliability](Documentation/Native-Preview/Precision-0.7.0/README.md) · [FLOW 0.6.1 · Setup and app exclusions](Documentation/Native-Preview/Setup-0.6.1/README.md) · [Everyday testing](Documentation/Native-Preview/Everyday-0.5.9/README.md)
 
 [Launch feature checklist](Documentation/Planning/Launch-Features.md) · [Native app design](Documentation/Planning/Native-Design.md) · [Feasibility and first 14 days](Documentation/Planning/Feasibility.md)
 
@@ -122,7 +122,7 @@ These are the original solo full-time estimates for the core. The expanded launc
 - **Repository** — [vishalbg02/flow-macos](https://github.com/vishalbg02/flow-macos) is private. A public distribution location is still needed for Homebrew.
 - **Domains** — the [.app registry lookup](https://pubapi.registry.google/rdap/domain/flowmac.app) returned “not found” for flowmac.app. The .io WHOIS lookup reported “Domain not found” for flowmac.io and DNS returned NXDOMAIN. Neither is a purchase guarantee. Confirm registrar terms and control before committing to io.flowmac.Flow. Decide a stable signing identity before permission testing.
 - **License** — keep [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) proposed pending confirmation and dependency review. Publish license, notices as applicable, contribution and conduct guidelines, security reporting, supported hardware table, decisions, reproducible build steps, uninstall guide, changelog and dependency inventory.
-- **Distribution** — publish reviewed source on [GitHub Free](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and prepare a third-party Homebrew formula that builds locally. No App Store submission, subscriptions or required paid publishing services. Keep prebuilt apps outside the source launch and retain signature checks for any future binary route. Updates remain manual. See the [source guide](Documentation/Planning/Source-Release.md).
+- **Distribution** — publish reviewed source on [GitHub Free](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and prepare a third-party Homebrew formula that builds locally. No App Store submission, subscriptions or required paid publishing services. Keep prebuilt apps outside the source launch and retain signature checks for any future binary route. Installation remains manual. Public release checks are optional and off by default. See the [source inventory](Documentation/Planning/Source-Inventory.md) and [source guide](Documentation/Planning/Source-Release.md).
 
 ## Decisions to finalize
 
@@ -130,7 +130,9 @@ These are the original solo full-time estimates for the core. The expanded launc
 2. **First support target** — start on Apple silicon, propose macOS 15 as a candidate floor and test 15, 26 and 27 before publishing compatibility. Keep Intel open pending actual test hardware.
 3. **Release** — retain FLOW provisionally, Apache 2.0 proposed, free source distribution first. Settle the public brand and identifier before release investment.
 
-**Current state · 22 December 2026** — [FLOW 0.6.1](Documentation/Native-Preview/Setup-0.6.1/README.md) includes the turn setup and exclusion review. Default left and right now use inward turns. Top and bottom require a fresh Option press and a turn. The migration preserves app overrides and the previous settings for Undo. The latest baseline had 20 unintended matches across 170 simulated ordinary movements. The new rules had none, retained 50 of 50 intended matches and recovered all 120 follow-up slides after interruptions.
+**Current state · 22 December 2026** — [FLOW 0.7.0](Documentation/Native-Preview/Precision-0.7.0/README.md) separates fine adjustments from taps and adds source update verification. Automated checks include real helper process handoffs with a simulated clock, 32,000 isolated timing samples and a local Homebrew upgrade from 0.6.1. The everyday test is deferred.
+
+[FLOW 0.6.1](Documentation/Native-Preview/Setup-0.6.1/README.md) includes the turn setup and exclusion review. Default left and right now use inward turns. Top and bottom require a fresh Option press and a turn. The migration preserves app overrides and the previous settings for Undo. The latest baseline had 20 unintended matches across 170 simulated ordinary movements. The new rules had none, retained 50 of 50 intended matches and recovered all 120 follow-up slides after interruptions.
 
 Two partial everyday checks on 0.5.6 observed 380 and 489 touches with zero proposed actions. The second stopped at the helper restart boundary. The passive test in 0.5.9 uses one bounded helper for the entire half hour. A later check was manually stopped after 123 seconds. The [everyday report](Documentation/Native-Preview/Everyday-0.5.9/README.md) records the partial evidence and limits. [Earlier physical results](Documentation/Native-Preview/Reliability-0.5.5/README.md) and the [P0 lab](TrackpadLab/Evidence/RESULTS.md) remain historical baselines.
 
