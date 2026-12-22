@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."
 case "${1:-}" in
   --full-screen) driver=CheckDesktop ;;
   --offscreen-pad) driver=CheckFlowPad ;;
-  *) echo "Usage: $0 --full-screen | --offscreen-pad" >&2; exit 2 ;;
+  --offscreen-sessions) driver=CheckSessions ;;
+  *) echo "Usage: $0 --full-screen | --offscreen-pad | --offscreen-sessions [settings.json]" >&2; exit 2 ;;
 esac
 d=".build/Desktop-${1#--}"
 mkdir -p "$d"
@@ -18,6 +19,7 @@ swiftc -swift-version 5 -package-name FLOW -emit-module -emit-object -whole-modu
 swiftc -swift-version 5 -package-name FLOW -parse-as-library -D DEBUG -j 4 -I "$d" \
   "$d/FlowCore.o" "${files[@]}" "Scripts/$driver.swift" -o "$d/FLOW-Desktop"
 if [[ "$1" == --offscreen-pad ]]; then exec "$d/FLOW-Desktop"; fi
+if [[ "$1" == --offscreen-sessions ]]; then shift; exec "$d/FLOW-Desktop" "$@"; fi
 app="$PWD/$d/FLOW Desktop Check.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$d/FLOW-Desktop" "$app/Contents/MacOS/"
