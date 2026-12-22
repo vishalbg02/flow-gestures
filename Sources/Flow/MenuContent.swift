@@ -108,7 +108,7 @@ struct MenuContent: View {
             }.font(.callout).padding(.horizontal,3)
             if let plan = review {
                 MenuSessionReview(plan:plan,inventory:inventory,current:MenuSession.snapshot(m,playback:Playback.available) == plan,
-                                  controls:{ show(.controls) },confirm:{
+                                  controls:{ show(.controls) },inspect:{ show(.audit) },confirm:{
                     guard review == plan, plan.canStart(m,inventory:inventory,playback:Playback.available) else { return }
                     cancelReview()
                     m.enableLive()

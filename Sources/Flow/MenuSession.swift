@@ -49,6 +49,14 @@ struct MenuSession: Equatable {
     func issue(_ route: LiveRoute) -> String? {
         Self.issue(route.match.action,sound:sound != nil,display:display != nil,playback:playback)
     }
+    // Restrict the warning to this app and actions that can actually run now.
+    var unintended:[Trigger] {
+        let profile = config.profiles.first { $0.id == app } ?? config.profiles[0]
+        let audit = GestureAudit(profile,config:config,pinned:pin)
+        let enabled = Set(routes.filter { issue($0) == nil }.map(\.trigger))
+        return audit.rows.filter { enabled.contains($0.id) && !$0.collisions.isEmpty }.map(\.id)
+    }
+
     var hasAction: Bool { routes.contains { issue($0) == nil } }
     var allowsKeyless: Bool {
         config.profiles.contains { profile in
@@ -70,6 +78,7 @@ struct MenuSessionReview: View {
     let inventory: HardwareInventory?
     let current: Bool
     let controls: () -> Void
+    let inspect: () -> Void
     let confirm: () -> Void
 
     private var message: String {
@@ -80,6 +89,7 @@ struct MenuSessionReview: View {
 
     var body: some View {
         let ready = current && plan.hasAction && inventory?.usable == true
+        let risks = current ? plan.unintended : []
         VStack(alignment:.leading,spacing:11) {
             VStack(alignment:.leading,spacing:9) {
                 Text("Gestures for this session").font(.headline)
@@ -89,6 +99,10 @@ struct MenuSessionReview: View {
                         Image(systemName:route.match.action.icon).frame(width:17)
                             .foregroundStyle(issue == nil ? route.match.action.tint:Color.gray)
                         Text(route.trigger.rawValue)
+                        if risks.contains(route.trigger) {
+                            Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                .accessibilityLabel("Also matched ordinary movement in simulation")
+                        }
                         Spacer(minLength:0)
                         Text(issue ?? route.match.action.rawValue).foregroundStyle(.white.opacity(issue == nil ? 1:0.66))
                     }.font(.callout)
@@ -110,7 +124,12 @@ struct MenuSessionReview: View {
                 }
             }.font(.callout).fixedSize(horizontal:false,vertical:true)
             HStack {
-                Button("Review controls",action:controls)
+                if risks.isEmpty {
+                    Button("Review controls",action:controls)
+                } else {
+                    Button("Check flagged rules",action:inspect).foregroundStyle(.orange)
+                        .help("These rules matched ordinary movement in simulation. Open Gesture check.")
+                }
                 Spacer()
                 Button(action:confirm) {
                     Text("Enable gestures").font(.headline).foregroundStyle(.white)

@@ -35,7 +35,8 @@ extension Workspace {
         return ok
     }
     func enableLive() {
-        guard !paused, !live, !runtime.running, draft == nil, picker == nil, page != .test, page != .audit, page != .setup, page != .compare else { return }
+        guard !paused, !live, !needsRecovery, !runtime.running, !runtime.capturing, !page.isPracticePage,
+              draft == nil, picker == nil, !volumeStrip.visible, !sound.pending, config.error == nil else { return }
         lastAction = ""
         live = true; liveNote = "Connecting…"
         input.begin(self)

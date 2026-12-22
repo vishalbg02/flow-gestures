@@ -81,6 +81,21 @@ final class MenuSessionTests: XCTestCase {
         XCTAssertFalse(m.live)
     }
 
+    @MainActor func testWarningsTrackAvailableActionsAndPinWithoutStartingLiveInput() async throws {
+        let m = workspace()
+        let baseline = try XCTUnwrap(MenuSession.snapshot(m,playback:true))
+        XCTAssertEqual(Set(baseline.unintended),[.top,.bottom])
+        XCTAssertEqual(MenuSession.snapshot(m,playback:false)?.unintended,[.top])
+        m.pinned = "com.apple.Safari"
+        m.config.update(.bottom,app:"com.apple.Safari",tuning:.bottomCenter(from:m.config.tuning(for:.bottom,app:"*")))
+        let safari = try XCTUnwrap(MenuSession.snapshot(m,playback:true))
+        XCTAssertEqual(Set(safari.unintended),[.right,.top])
+        m.pinned = "*"
+        XCTAssertEqual(MenuSession.snapshot(m,playback:true)?.unintended,baseline.unintended)
+        XCTAssertFalse(m.live || m.runtime.running || m.runtime.capturing || m.sound.enabled || m.stabilize)
+        XCTAssertFalse(FileManager.default.fileExists(atPath:m.store.file.path))
+    }
+
     @MainActor func testSessionReviewFitsMenuAndNeverConfirmsOnRender() async throws {
         _ = NSApplication.shared
         let m = workspace()
@@ -89,7 +104,7 @@ final class MenuSessionTests: XCTestCase {
         XCTAssertTrue(plan.allowsKeyless)
         for (name,inventory) in [("Ready",HardwareInventory.found(1,1)),("Unavailable",.found(3,2)),("Stale",.missing)] {
             let root = MenuSessionReview(plan:plan,inventory:inventory,current:name != "Stale",
-                                         controls:{ XCTFail("Opened controls") },confirm:{ XCTFail("Started gestures") })
+                                         controls:{ XCTFail("Opened controls") },inspect:{ XCTFail("Opened audit") },confirm:{ XCTFail("Started gestures") })
                 .frame(width:334).buttonStyle(.plain).padding(16)
                 .environment(\.colorScheme,.dark).background(Color(rgb:0x121620))
             let view = NSHostingView(rootView:root)

@@ -181,6 +181,8 @@ struct Controls: View {
                     HStack {
                         Button("Enable gestures") { m.enableLive() }.buttonStyle(PrimaryButton())
                         Text("For this session").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Check all gestures") { m.page = .audit }.controlSize(.large)
                     }
                 }
             }
