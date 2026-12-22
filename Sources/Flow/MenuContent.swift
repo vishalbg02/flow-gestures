@@ -6,6 +6,7 @@ import FlowCore
 struct MenuContent: View {
     @EnvironmentObject private var m:Workspace
     @ObservedObject var session:Session
+    @AppStorage("theme.mode") private var theme = FlowTheme.system.rawValue
     @Environment(\.openWindow) private var open
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -183,7 +184,12 @@ struct MenuContent: View {
             if m.live { Button("Stop background gestures") { m.endLive() } }
             if m.needsRecovery { Button("Try saved settings") { m.togglePause() } }
             if m.pinned != nil { Button("Use automatic profile") { if interactive { m.pinned = nil } }.disabled(locked || review != nil) }
-            Toggle("Dark appearance",isOn:$m.dark)
+            Picker("Appearance",selection:Binding(
+                get:{ FlowTheme(rawValue:theme) ?? .system },
+                set:{ SetupCoordinator.apply($0,to:m) }
+            )) {
+                ForEach(FlowTheme.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+            }
             Toggle("Reduce motion",isOn:$m.reduce)
             Button("Controls") { show(.controls) }.disabled(busy)
             Button("Check all gestures") { show(.audit) }.disabled(busy || m.paused)
