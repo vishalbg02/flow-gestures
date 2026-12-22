@@ -235,7 +235,9 @@ private struct Results {
         else { print("No suggested changes. Checking the saved rules directly.") }
         for (title,config) in cases {
             var totals = Results()
+            var sequence = SequenceAudit()
             for (index,p) in config.profiles.enumerated() {
+                sequence.check(p,config:config)
                 let next = config.profiles[(index+1)%config.profiles.count].id
                 for trace in corpus {
                     for condition in Condition.all {
@@ -253,6 +255,12 @@ private struct Results {
                         }
                     }
                 }
+            }
+            print("\(title) • repeated slides: \(sequence.blocked)/\(sequence.interruptions) interruptions blocked, \(sequence.matched)/\(sequence.expected) follow-up matches")
+            try require(sequence.blocked == sequence.interruptions,"Unexpected interrupted action in " + title)
+            if file == nil {
+                try require(sequence.expected == 120 && sequence.interruptions == 120 && sequence.matched == 120,
+                            "Repeated slide reference coverage changed in " + title)
             }
             try require(totals.records == corpus.count * config.profiles.count * Condition.all.count,"Incomplete modifier coverage")
             print("\(title) • public traces × profiles × \(Condition.all.count) key conditions: \(totals.records) replays, \(totals.proposals) proposals, \(totals.previewFrames) preview frames")

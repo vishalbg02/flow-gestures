@@ -4,6 +4,7 @@ import FlowCore
 struct GestureAuditView: View {
     @EnvironmentObject var m:Workspace
     @State private var reports:[GestureAudit] = []
+    @State private var sequence = SequenceAudit()
     @State private var proposal:GestureAudit.Proposal?
     @State private var candidate:GestureAudit.Proposal?
     @State private var chosen = Set<Trigger>()
@@ -50,6 +51,7 @@ struct GestureAuditView: View {
                     Divider().frame(height:44)
                     metric("Unintended matches",reports.map(\.collisions).reduce(0,+),reports.map(\.ordinary).reduce(0,+))
                 }.padding(20).foregroundStyle(.white).background(LinearGradient(colors:[Color(rgb:0x0b182d),Color(rgb:0x133c61)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:18))
+                if source == snapshot { SequenceResults(result:sequence) }
                 if let candidate, source == snapshot {
                     Card {
                         Label("Try a turn before the slide",systemImage:"arrow.turn.up.left").font(.headline)
@@ -153,10 +155,16 @@ struct GestureAuditView: View {
             trial = false; centerBottom = false; bottomOnly = nil; tryingBottom = false
             reports = []; proposal = nil; candidate = nil; source = nil; calculating = false
             var completed = [GestureAudit]()
+            var repeated = SequenceAudit()
             for profile in snapshot.config.profiles {
-                await Task.yield()
+                let pair = await Task.detached(priority:.userInitiated) { [repeated] in
+                    var next = repeated
+                    next.check(profile,config:snapshot.config,pinned:snapshot.pin)
+                    return (GestureAudit(profile,config:snapshot.config,pinned:snapshot.pin),next)
+                }.value
                 guard !Task.isCancelled else { return }
-                completed.append(GestureAudit(profile,config:snapshot.config,pinned:snapshot.pin))
+                completed.append(pair.0)
+                repeated = pair.1
             }
             if snapshot.pin == nil {
                 let (comparison, single) = await Task.detached(priority:.userInitiated) { [completed] in
@@ -164,12 +172,13 @@ struct GestureAuditView: View {
                      GestureAudit.compareDefaults(snapshot.config,reports:completed,selecting:[.bottom],centerBottom:true))
                 }.value
                 guard !Task.isCancelled else { return }
-                source = snapshot
                 bottomOnly = single
                 candidate = comparison
                 chosen = Set(comparison?.changed ?? [])
                 proposal = comparison
             }
+            sequence = repeated
+            source = snapshot
             reports = completed
             if m.consumeTrialLaunch(available:proposal != nil) { trial = true }
             open = completed.first(where: { $0.rows.contains(where:\.needsReview) })?.id
