@@ -46,7 +46,7 @@ struct VoiceOverGuide: View {
                 Text("Try a sample slider with VoiceOver. Your volume and brightness stay the same.")
                 Button("Start VoiceOver check") { trial.start(enabled:enabled) }
             case .waiting:
-                Text("Turn on VoiceOver in System Settings → Accessibility → VoiceOver. If a welcome window opens, choose Use VoiceOver. Return here when you hear speech.")
+                Text("Turn on VoiceOver in System Settings → Accessibility → VoiceOver. If a welcome window opens, press Return. Return here when you hear speech.")
             case .listen, .confirm:
                 Text("Adjust the sample slider one step. Listen for the new percentage, then check it against the number shown here.")
                 HStack {

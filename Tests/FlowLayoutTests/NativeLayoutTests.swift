@@ -14,6 +14,7 @@ final class NativeLayoutTests: XCTestCase {
         model.simulatedFront = "com.apple.finder"
         #endif
         model.page = page
+        if suffix == "LiveGuide" { model.live = true } // View state only. Never start the input service.
         if suffix.hasPrefix("Full") {
             model.reduce = true
             model.config.update(.right,app:"*",tuning:Tuning(key:nil,fresh:false,gain:1,inward:true))
@@ -65,6 +66,7 @@ final class NativeLayoutTests: XCTestCase {
         host.frame = CGRect(origin:.zero,size:size)
         host.layoutSubtreeIfNeeded()
         XCTAssertEqual(host.bounds.size,size)
+        if suffix == "LiveGuide" { XCTAssertTrue(model.live) }
         XCTAssertEqual(model.runtime.running,confirming || suffix == "InwardDown" || suffix == "InwardRetry")
         XCTAssertFalse(FileManager.default.fileExists(atPath:temp.path))
         let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in:host.bounds))
@@ -111,6 +113,9 @@ final class NativeLayoutTests: XCTestCase {
         try await render(.gestures,dark:true,size:CGSize(width:1080,height:718))
         try await render(.gestures,dark:true,size:CGSize(width:790,height:565),suffix:"Compact")
         try await render(.gestures,dark:false,size:CGSize(width:1112,height:758),suffix:"Light")
+    }
+    func testSettingsWithLiveGesturesPreservesSessionUntilUserStopsIt() async throws {
+        try await render(.settings,dark:false,size:CGSize(width:790,height:565),suffix:"LiveGuide")
     }
     func testSupportingScreens() async throws {
         for page in [Page.overview,.profiles,.tools,.settings,.diagnostics,.test] {

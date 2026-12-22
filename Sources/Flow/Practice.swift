@@ -149,7 +149,18 @@ struct Preferences: View {
     var body: some View {
         Heading("Appearance and controls","Changes are stored on this Mac.")
         if m.paused { PausedRecoveryView() }
-        VoiceOverGuide(enabled:m.voiceOverEnabled)
+        // Leaving the app to enable VoiceOver must never leave the sample
+        // check running alongside live effects. Swapping branches resets it.
+        if m.live {
+            Card {
+                Label("VoiceOver check",systemImage:"accessibility").font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Stop background gestures before trying the sample slider. This also turns off sound controls and pointer stabilization.")
+                Button("Stop background gestures") { m.endLive() }
+            }
+        } else {
+            VoiceOverGuide(enabled:m.voiceOverEnabled)
+        }
         MaintenanceView()
         FeedbackSettings()
         ScreenEdgeSettings()
