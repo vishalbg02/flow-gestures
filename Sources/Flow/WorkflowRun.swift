@@ -17,7 +17,7 @@ struct WorkflowRun: Identifiable {
     var current: WorkflowStep? { !stopped && steps.indices.contains(index) ? steps[index] : nil }
 
     init?(steps:[WorkflowStep], config:Config, pinned:String?, imported:Bool, ignoringPin:Bool) {
-        guard !imported, !ignoringPin, (1...WorkflowRecipe.maxSteps).contains(steps.count),
+        guard !imported, !steps.contains(where:\.imported), !ignoringPin, (1...WorkflowRecipe.maxSteps).contains(steps.count),
               !config.profiles.isEmpty,
               pinned == nil || config.profiles.contains(where:{ $0.id == pinned && !$0.excluded }),
               steps.contains(where:{ config.resolve($0.trigger,app:$0.app,pinned:pinned).action == .tools })

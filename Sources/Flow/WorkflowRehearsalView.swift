@@ -11,6 +11,7 @@ struct WorkflowRehearsalView: View {
     @State private var recipeError: String?
     @State private var preview: WorkflowPreviewClock?
     @State private var imported = false
+    @State private var shareActions = false
     @State private var manual: WorkflowRun?
 
     init(steps: [WorkflowStep] = []) {
@@ -28,7 +29,11 @@ struct WorkflowRehearsalView: View {
             }
             Text("Choose the app in front and the gesture for each step. Delays add to the timeline. This preview never runs actions or saves changes.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            recipeControls
+            recipeControls(report)
+            if let comparison = report.comparison {
+                Label(comparison,systemImage:"checklist").font(.headline)
+                Text("These checks compare action names only. Changing an app or gesture removes its check. Tool destinations and device availability may still differ.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }
             if let pin = m.config.profiles.first(where:{ $0.id == m.pinned }) {
                 Toggle("Ignore the \(pin.name) pin in this preview",isOn:$ignorePin)
             }
@@ -57,7 +62,7 @@ struct WorkflowRehearsalView: View {
             }
             if report.results.contains(where:{ $0.match.action == .tools }) {
                 Divider()
-                if imported || beforeImport != nil {
+                if imported || beforeImport != nil || steps.contains(where:\.imported) {
                     Text("Imported recipes stay in preview. Reset the example to create a local run.").font(.callout)
                 } else {
                     HStack {
@@ -87,7 +92,7 @@ struct WorkflowRehearsalView: View {
         .onChange(of:m.config) { _,_ in preview = nil; manual = nil }
     }
 
-    @ViewBuilder private var recipeControls: some View {
+    @ViewBuilder private func recipeControls(_ report:Workflow) -> some View {
         if let original = beforeImport {
             HStack {
                 Label("Imported preview",systemImage:"doc.text.magnifyingglass").font(.headline)
@@ -99,11 +104,13 @@ struct WorkflowRehearsalView: View {
         } else {
             HStack {
                 Button("Import recipe…",systemImage:"square.and.arrow.down") { importRecipe() }
-                Button("Export recipe…",systemImage:"square.and.arrow.up") { exportRecipe() }.disabled(steps.isEmpty)
+                Button("Export recipe…",systemImage:"square.and.arrow.up") { exportRecipe(report) }.disabled(steps.isEmpty)
                 Spacer()
                 Text("\(steps.count)/\(WorkflowRecipe.maxSteps)").monospacedDigit().foregroundStyle(.secondary)
             }
-            Text("Recipes share app IDs, gestures and delays. Each Mac uses its own bindings and tools.").font(.callout).foregroundStyle(.secondary)
+            Toggle("Include expected actions from this preview",isOn:$shareActions)
+            Text(shareActions ? "Shares app IDs, gestures, delays and the action name shown for each step. Requires FLOW 0.9 or later. Tool destinations stay private." : "Shares app IDs, gestures and delays only. Each Mac uses its own bindings and tools.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
         if let recipeError {
             Label(recipeError,systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
@@ -118,15 +125,16 @@ struct WorkflowRehearsalView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let imported = try WorkflowRecipe.read(url)
+            shareActions = false
             beforeImport = steps
             steps = imported
             recipeError = nil
         } catch { recipeError = error.localizedDescription }
     }
 
-    private func exportRecipe() {
+    private func exportRecipe(_ report:Workflow) {
         do {
-            let data = try WorkflowRecipe.encode(steps)
+            let data = try shareActions ? WorkflowRecipe.encodeChecks(report) : WorkflowRecipe.encode(steps)
             let panel = NSSavePanel()
             panel.allowedContentTypes = [.json]
             panel.nameFieldStringValue = "FLOW Recipe.json"
@@ -138,6 +146,7 @@ struct WorkflowRehearsalView: View {
 
     private func example() {
         imported = false
+        shareActions = false
         beforeImport = nil
         let first = m.profile
         let next = m.config.profiles.first { $0.id != first.id && !$0.excluded } ?? first
@@ -187,7 +196,10 @@ struct WorkflowRehearsalView: View {
             Label(result.match.action.rawValue + "  ·  " + result.match.reason,systemImage:result.match.action.icon)
                 .font(.body.weight(.medium)).fixedSize(horizontal:false,vertical:true)
             VStack(alignment:.leading,spacing:4) {
-                if beforeImport != nil { Text(step.app).textSelection(.enabled) }
+                if step.imported { Text(step.app).textSelection(.enabled) }
+                if let expected = step.expectedAction, expected == result.match.action {
+                    Label("Matches the shared action",systemImage:"checkmark.circle")
+                }
                 if let instruction = result.instruction { Text(instruction) }
                 if let skipped = result.skipped { Text(skipped) }
                 if !result.match.tools.isEmpty { Text(result.match.tools.map(\.title).joined(separator:"  ·  ")) }
