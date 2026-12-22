@@ -1,8 +1,46 @@
 import SwiftUI
 import FlowCore
 
+/// Keyboard and accessibility actions move one meaningful preview step.
+struct PadPreview {
+    let match: Match
+    let precise: Bool
+
+    var adjustable: Bool {
+        switch match.action {
+        case .volume, .brightness, .zoom, .tracks: true
+        case .tools: match.tools.count > 1
+        case .off, .play, .mute: false
+        }
+    }
+
+    func step(from level: Double, increasing: Bool) -> Double? {
+        guard adjustable else { return nil }
+        let direction = increasing ? 1 : -1
+        switch match.action {
+        case .volume, .brightness:
+            return LiveRoute.level(base:level,change:Double(direction) / (precise ? 64 : 16),
+                                   precise:precise,minimum:match.action == .brightness ? 0.05 : 0)
+        case .tools:
+            let count = match.tools.count
+            let index = max(0,min(count-1,Int(level * Double(count))))
+            let next = index + direction
+            guard match.tools.indices.contains(next) else { return level }
+            return (Double(next) + 0.5) / Double(count)
+        case .tracks:
+            // The middle band represents "Now playing" in Studio.readout.
+            let current = level < 0.38 ? 0.0 : level > 0.62 ? 1.0 : 0.5
+            return max(0,min(1,current + Double(direction) * 0.5))
+        case .zoom:
+            return max(0,min(1,level + Double(direction) * 0.02))
+        case .off, .play, .mute: return nil
+        }
+    }
+}
+
 struct GestureStudio: View {
     @EnvironmentObject var m: Workspace
+    @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.scenePhase) private var phase
     @State private var levels: [Action:Double] = [.volume:0.68,.brightness:0.82]
@@ -24,7 +62,14 @@ struct GestureStudio: View {
     var value: Double { demo ?? levels[action] ?? 0.5 }
     var label: String { Studio.readout(match,level:value,reverse:m.config.reverse) }
     var levelSlide: Bool { action == .volume || action == .brightness }
-    var steps: Double { m.config.precise ? 64 : 16 }
+    var preview: PadPreview { PadPreview(match:match,precise:m.config.precise) }
+    var interactive: Bool { enabled && !m.paused && !m.profile.excluded }
+    var instruction: String {
+        if m.profile.excluded { return "This app is excluded. Choose another app to try a gesture." }
+        if action == .off { return "Use the switch below to enable this edge." }
+        let drag = tuning.usesTurn ? "Drag along the dots" : "Drag on the pad"
+        return drag + ", or click the pad and use the arrow keys."
+    }
     var still: Bool { reduce || m.reduce }
     var animation: Animation? { still ? nil:.smooth(duration:0.26) }
     var gain: Double { slider ?? tuning.gain }
@@ -52,7 +97,7 @@ struct GestureStudio: View {
                         testDetail
                             .transition(still ? .identity:.opacity.combined(with:.move(edge:.bottom)))
                     } else {
-                        Label(m.profile.excluded ? "This app is excluded." : action == .off ? "Enable this edge to try it." : tuning.usesTurn ? "Follow the dots. Drag on the picture to try it." : "Drag on the picture, or choose another edge.",systemImage:"hand.raised")
+                        Label(instruction,systemImage:"hand.raised")
                             .foregroundStyle(.secondary).font(.system(size:14))
                             .padding(.vertical,short ? 8:15)
                         inspector(short)
@@ -72,17 +117,19 @@ struct GestureStudio: View {
     }
     private func pad(_ width: CGFloat) -> some View {
         GlassPad(edge:edge,action:action,value:value,label:label,active:start != nil || replay != nil,
-                 impulse:impulse,showMeter:m.config.hud,onSelect:select,onAdjust:adjust)
+                 impulse:impulse,showMeter:m.config.hud,onSelect:interactive ? select : nil,
+                 onAdjust:interactive && preview.adjustable ? adjust : nil)
             .overlay { if tuning.usesTurn && action != .off && start == nil { TurnGuide(edge:edge) } }
             .frame(width:width,height:width/1.69)
-            .focusable().focused($focused)
+            .focusable(interactive).focused($focused)
             .onKeyPress(keys:[.upArrow,.downArrow,.leftArrow,.rightArrow]) { key in
-                let step = levelSlide ? 1 / steps : 0.02
-                adjust(key.key == .upArrow || key.key == .rightArrow ? step : -step)
+                guard interactive, preview.adjustable, start == nil else { return .ignored }
+                adjust(key.key == .upArrow || key.key == .rightArrow)
                 return .handled
             }
             .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local)
                 .onChanged { drag in
+                    guard interactive else { return }
                     if start == nil {
                         let side = Studio.select(x:drag.startLocation.x/width,y:drag.startLocation.y*1.69/width,current:edge)
                         if side != edge { select(side) }
@@ -103,7 +150,9 @@ struct GestureStudio: View {
                     withAnimation(still ? nil:.spring(duration:0.35,bounce:0.2)) { impulse = 0 }
                 })
             .contextMenu {
-                ForEach(Studio.edges) { item in Button(item.rawValue) { select(item) } }
+                if interactive {
+                    ForEach(Studio.edges) { item in Button(item.rawValue) { select(item) } }
+                }
             }
     }
     private func setLevel(_ n: Double) {
@@ -112,12 +161,12 @@ struct GestureStudio: View {
         if changed { Feedback.tick(m.config) }
         levels[action] = v
     }
-    private func adjust(_ n: Double) {
-        guard action != .off else { return }
-        let next = value+n
+    private func adjust(_ increasing: Bool) {
+        guard interactive, start == nil, let next = preview.step(from:value,increasing:increasing) else { return }
         cancelReplay(); setLevel(next)
     }
     private func select(_ e: Trigger) {
+        guard interactive else { return }
         cancelReplay()
         slider = nil
         withAnimation(animation) {
@@ -168,12 +217,14 @@ struct GestureStudio: View {
                         Image(systemName:"chevron.down").font(.caption2).foregroundStyle(.secondary)
                     }
                 }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel("Choose edge")
+                    .accessibilityValue(edge.rawValue)
                 Spacer()
                 if overridden { Button("Use default") { save(inherit:true) }.buttonStyle(.link) }
                 Toggle("Enable edge",isOn:Binding(get:{action != .off},set:{ on in
                     if !on { enabledActions[edgeKey] = action }
                     save(on ? (enabledActions[edgeKey] ?? .volume):.off)
-                })).labelsHidden().toggleStyle(.switch).tint(.blue)
+                })).toggleStyle(.switch).tint(.blue)
             }.frame(height:short ? 43:54).disabled(m.profile.excluded)
             Divider()
             row(action.icon,"Action",height) {
@@ -263,7 +314,8 @@ struct GestureStudio: View {
     }
     private var testDetail: some View {
         VStack(spacing:13) {
-            Text(tuning.usesTurn ? (edge.vertical ? "Move inward, then slide up or down" : "Move inward, then slide left or right") : edge.vertical ? "Drag up or down on the trackpad":"Drag left or right on the trackpad").font(.title2.bold())
+            Text(tuning.usesTurn ? (edge.vertical ? "Move inward, then slide up or down" : "Move inward, then slide left or right") : edge.vertical ? "Drag up or down on the picture":"Drag left or right on the picture").font(.title2.bold())
+            Text("Or click the pad and use the arrow keys. This preview won’t change your Mac.").foregroundStyle(.secondary)
             HStack(spacing:13) {
                 if tuning.usesTurn { Label(tuning.caption,systemImage:edge == .right ? "arrow.left":edge == .top ? "arrow.down":edge == .bottom ? "arrow.up":"arrow.right") }
                 if let key = tuning.key {

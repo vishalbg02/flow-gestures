@@ -11,7 +11,7 @@ struct GlassPad: View {
     var contact: CGPoint?
     var showMeter = true
     var onSelect: ((Trigger)->Void)?
-    var onAdjust: ((Double)->Void)?
+    var onAdjust: ((Bool)->Void)?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @EnvironmentObject private var m: Workspace
@@ -35,7 +35,7 @@ struct GlassPad: View {
                 outer.strokeBorder(LinearGradient(colors:rim,startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:3.2)
                     .overlay(outer.inset(by:3).stroke(Color.primary.opacity(0.20),lineWidth:0.8))
                 ForEach(Studio.edges) { side in
-                    rail(side, size:geo.size)
+                    accessibleRail(side, size:geo.size)
                 }
                 if let point = contact {
                     Circle().fill(Color.white).frame(width:13,height:13)
@@ -50,6 +50,7 @@ struct GlassPad: View {
                     let shift = edge.vertical ? sign * (width/2 + (outside ? 63:-75)) : 0
                     readout.offset(x:shift,y:edge.vertical ? (0.5-value)*height*0.84:0)
                         .allowsHitTesting(false)
+                        .accessibilityHidden(onSelect != nil)
                 }
             }
             .onContinuousHover { phase in
@@ -76,6 +77,33 @@ struct GlassPad: View {
         .overlay(RoundedRectangle(cornerRadius:12).stroke(.primary.opacity(0.14)))
         .shadow(color:.black.opacity(0.15),radius:6,y:3)
         .accessibilityLabel(action.rawValue + " " + label)
+    }
+
+    @ViewBuilder private func accessibleRail(_ side: Trigger, size: CGSize) -> some View {
+        let shape = rail(side,size:size).accessibilityElement(children:.ignore)
+        if side == edge, let onAdjust, enabled {
+            shape.accessibilityLabel(side.rawValue + ", simulated " + action.rawValue)
+                .accessibilityValue(label)
+                .accessibilityAddTraits(.isSelected)
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: onAdjust(true)
+                    case .decrement: onAdjust(false)
+                    @unknown default: break
+                    }
+                }
+                .help("Adjust the preview. Your Mac settings stay the same.")
+        } else if let onSelect, enabled, side != edge {
+            shape.accessibilityLabel("Select " + side.rawValue.lowercased())
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onSelect(side) }
+        } else if side == edge, onSelect != nil {
+            shape.accessibilityLabel(side.rawValue)
+                .accessibilityAddTraits(.isSelected)
+                .accessibilityValue(label)
+        } else {
+            shape.accessibilityHidden(true)
+        }
     }
 
     private func rail(_ side: Trigger, size: CGSize) -> some View {
@@ -114,15 +142,6 @@ struct GlassPad: View {
         .frame(width:vertical ? 32:length,height:vertical ? length:32)
         .position(x:size.width*x,y:size.height*y)
         .animation(still ? nil:.easeOut(duration:0.18),value:hovered)
-        .accessibilityElement(children:.ignore)
-        .accessibilityLabel(side.rawValue)
-        .accessibilityValue(isOn ? label:"")
-        .accessibilityAddTraits(isOn ? [.isSelected,.isButton]:.isButton)
-        .accessibilityAction { onSelect?(side) }
-        .accessibilityAdjustableAction { direction in
-            if isOn { onAdjust?(direction == .increment ? 0.02:-0.02) }
-        }
-        .accessibilityHidden(onSelect == nil)
     }
 }
 
