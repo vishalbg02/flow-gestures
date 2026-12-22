@@ -14,8 +14,8 @@ final class CommandPaletteTests:XCTestCase {
             "edit quick tools":.page(.tools), "open quick tools":.picker,
             "dark mode":.page(.settings), "menu bar":.page(.settings),
             "open at login":.page(.settings), "reduce motion":.page(.settings),
-            "voiceover":.page(.settings), "voice over check":.page(.settings), "control option space":.page(.settings),
-            "pointer stabilization":.page(.settings), "accessibility":.page(.diagnostics),
+            "voiceover":.page(.settings), "voice over check":.page(.settings), "control option space":.settings(.tools),
+            "pointer stabilization":.settings(.feedback), "homebrew":.settings(.updates), "factory reset":.settings(.recovery), "accessibility":.page(.diagnostics),
             "support report":.page(.diagnostics), "not working":.page(.diagnostics),
             "top-right double-tap":.practice(.corner), "bottom doubletap":.practice(.media),
             "swipe left":.practice(.left), "pause":.pause

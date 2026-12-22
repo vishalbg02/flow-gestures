@@ -90,6 +90,46 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(LocalUpdateCheck.verify(folder,installed:folder),.invalid)
     }
 
+    @MainActor func testEverySettingsSectionFitsAndRespectsMotionAndCommandRouting() async throws {
+        _ = NSApplication.shared
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let m = Workspace(file:url,appearance:true)
+        m.reduce = true
+        let snapshot = m.config
+        for pane in PreferencePane.allCases.reversed() {
+            let target:FlowCommand.Destination = pane == .general ? .page(.settings) : .settings(pane)
+            let command = try XCTUnwrap(FlowCommand.results("",in:m).first { $0.id == target })
+            command.perform(in:m)
+            XCTAssertEqual(m.page,.settings)
+            XCTAssertEqual(m.preferencesPane,pane)
+            for dark in [true,false] {
+                m.dark = dark
+                let rect = NSRect(x:0,y:0,width:dark ? 1112:790,height:dark ? 758:565)
+                let view = NSHostingView(rootView:Dashboard().environmentObject(m)
+                    .environment(\.colorScheme,dark ? .dark:.light)
+                    .environment(\.dynamicTypeSize,.xxxLarge)
+                    .frame(width:rect.width,height:rect.height))
+                let window = NSWindow(contentRect:rect,styleMask:[.borderless],backing:.buffered,defer:false)
+                window.contentView = view
+                defer { window.contentView = nil }
+                window.appearance = NSAppearance(named:dark ? .darkAqua:.aqua)
+                view.frame = rect
+                view.layoutSubtreeIfNeeded()
+                XCTAssertEqual(view.fittingSize,rect.size)
+                let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in:view.bounds))
+                view.cacheDisplay(in:view.bounds,to:bitmap)
+                if let dir = ProcessInfo.processInfo.environment["FLOW_RENDER_DIR"] {
+                    let name = "Pane" + pane.rawValue + (dark ? "Dark":"Light") + ".png"
+                    let path = URL(fileURLWithPath:dir).appendingPathComponent(name)
+                    try XCTUnwrap(bitmap.representation(using:.png,properties:[:])).write(to:path)
+                }
+                XCTAssertFalse(m.live || m.runtime.running || m.sound.enabled || m.stabilize)
+                XCTAssertEqual(m.config,snapshot)
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath:url.path))
+    }
+
     func testSetupAndMaintenanceFitWithoutChangingSettings() async throws {
         try await MainActor.run {
             _ = NSApplication.shared

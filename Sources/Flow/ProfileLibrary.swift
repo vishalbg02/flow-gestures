@@ -5,23 +5,51 @@ import FlowCore
 struct Profiles: View {
     @EnvironmentObject var m: Workspace
 
+    private enum Section:String,CaseIterable {
+        case apps = "Apps", presets = "Presets", copies = "Snapshots"
+    }
+    @State private var section = Section.apps
     var body: some View {
-        Heading("App profiles","Choose an app to adjust its gestures and Quick Tools. Unassigned gestures follow Default.")
+        HStack(spacing:12) {
+            Picker("Profile library",selection:$section) {
+                ForEach(Section.allCases,id:\.self) { item in
+                    Text(item.rawValue).tag(item)
+                }
+            }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
+                .accessibilityLabel("Profile library")
+            Spacer(minLength:0)
+            Menu {
+                Button("Review backup",systemImage:"clock.arrow.circlepath") { reviewBackup() }
+                    .disabled(!m.canUndo)
+                Divider()
+                Button("Import…",systemImage:"square.and.arrow.down") { m.importFile() }
+                Button("Export…",systemImage:"square.and.arrow.up") { m.exportFile() }
+            } label: {
+                Image(systemName:"ellipsis.circle").font(.title2)
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("Backup, import and export").help("Backup, import and export")
+            Button("Add app…",systemImage:"plus") { m.addProfile() }.buttonStyle(PrimaryButton())
+        }
+        switch section {
+        case .apps:
+            ProfileResultsView()
+            Text("Apps inherit unassigned gestures from Default. Pin a profile to use its rules across apps.")
+                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        case .presets:
+            Card {
+                Label("Start with a preset",systemImage:"square.grid.2x2").font(.headline)
+                presets
+            }
+        case .copies:
+            ProfileSnapshotView(review:{ value in review(value,selected:"*") },expanded:true)
+        }
+        Divider()
         HStack {
-            Button("Add app…",systemImage:"plus") { m.addProfile() }.buttonStyle(.borderedProminent)
+            Text("Share profiles").font(.headline)
             Spacer()
-            Button("Review backup",systemImage:"clock.arrow.circlepath") { reviewBackup() }
-                .disabled(!m.canUndo)
             Button("Import…") { m.importFile() }
             Button("Export…") { m.exportFile() }
         }
-        ProfileSnapshotView { value in review(value,selected:"*") }
-        Card {
-            DisclosureGroup("Start with a preset") {
-                presets
-            }.font(.headline)
-        }
-        ProfileResultsView()
         Text("Exports include app identifiers, links and shortcut names. Imported profiles keep the global keyboard shortcut off. Review each target before saving.").foregroundStyle(.secondary)
     }
 

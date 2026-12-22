@@ -3,7 +3,7 @@ import FlowCore
 
 struct FlowCommand: Identifiable, Equatable {
     enum Destination:Hashable {
-        case page(Page), practice(Trigger), pin(String?), pause, picker
+        case page(Page), settings(PreferencePane), practice(Trigger), pin(String?), pause, picker
     }
     let id: Destination
     let title, detail, icon, keywords: String
@@ -38,8 +38,18 @@ struct FlowCommand: Identifiable, Equatable {
             add(.page(.test),"Test Gesture","Practice one movement at a time",Page.test.icon,"try trackpad")
             add(.page(.compare),"Compare gestures","See how straight slides and inward turns differ",Page.compare.icon,"activation methods")
         }
-        add(.page(.settings),"Settings","Appearance, login, menu bar, updates and feedback",Page.settings.icon,
-            "preferences dark light mode theme open at launch startup hide dock icon reduce motion haptics fine steps precision hud screen edge keyboard shortcuts voiceover voice over speech check control option space restore factory reset undo homebrew upgrade uninstall cursor pointer stabilization stabilize")
+        add(.page(.settings),"Settings","Appearance, login, menu bar and VoiceOver check",Page.settings.icon,
+            "preferences dark light mode theme open at launch startup hide dock icon reduce motion voiceover voice over speech check")
+        if !m.paused {
+            add(.settings(.feedback),"Slide feedback","Haptics, level display and pointer stabilization","waveform.path",
+                "settings fine steps precision hud cursor stabilize haptic ticks")
+            add(.settings(.tools),"Quick Tools shortcut","Keyboard shortcut and screen edges","keyboard",
+                "settings control option space shortcuts hotkey")
+            add(.settings(.updates),"Updates","Check the current version and upgrade options","shippingbox",
+                "settings homebrew uninstall remove source archive")
+            add(.settings(.recovery),"Settings recovery","Practice, review backups or restore factory settings","clock.arrow.circlepath",
+                "reset undo previous")
+        }
         add(.page(.diagnostics),"Diagnostics","Check permissions, device status and practice reports",Page.diagnostics.icon,
             "accessibility support troubleshoot problems not working hardware")
         if !m.paused {
@@ -84,7 +94,11 @@ struct FlowCommand: Identifiable, Equatable {
               Self.results("",in:m).contains(self) else { return }
         m.notice = ""
         switch id {
+        case .settings(let pane):
+            m.preferencesPane = pane
+            m.page = .settings
         case .page(let p):
+            if p == .settings { m.preferencesPane = .general }
             if p == .test { m.guided = false }
             if p == .compare && !m.edge.vertical { m.edge = .right }
             m.page = p

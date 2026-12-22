@@ -26,6 +26,7 @@ enum Page: String, CaseIterable, Identifiable {
 
 @MainActor final class Workspace: ObservableObject {
     @Published var config = Config.factory
+    @Published var preferencesPane: PreferencePane = .general
     var editorTab = 0
     @Published var draft: Config? { didSet { if draft == nil { editorTab = 0 } else { input.invalidate() } } }
     @Published var selected = "*"

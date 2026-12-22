@@ -12,11 +12,11 @@ struct ProfileResultsView: View {
             HStack {
                 Image(systemName:"magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                 TextField("Find an app, tool, gesture or action",text:$search.query)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain).font(.system(size:14))
                 Text("\(results.count) of \(m.config.profiles.count)").monospacedDigit()
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("\(results.count) of \(m.config.profiles.count) profiles")
-            }
+            }.padding(.horizontal,13).frame(height:40).background { FlowSurface(radius:11) }
             HStack {
                 Picker("Gesture",selection:$search.trigger) {
                     Text("All gestures").tag(nil as Trigger?)
@@ -55,13 +55,23 @@ struct ProfileResultsView: View {
     private func row(_ result: ProfileSearch.Result) -> some View {
         let profile = result.profile
         let pinned = m.pinned == profile.id
+        let app = profile.id == "*" ? nil : NSWorkspace.shared.urlForApplication(withBundleIdentifier:profile.id)
         return Card {
-            HStack {
+            HStack(spacing:10) {
+                if profile.id == "*" {
+                    Image(nsImage:Brand.icon).resizable().scaledToFit().frame(width:33,height:33).accessibilityHidden(true)
+                } else if let app {
+                    Image(nsImage:NSWorkspace.shared.icon(forFile:app.path)).resizable().scaledToFit()
+                        .frame(width:33,height:33).accessibilityHidden(true)
+                } else {
+                    Image(systemName:"app.dashed").font(.title2).frame(width:33,height:33).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
                 if pinned {
                     Image(systemName:"pin.fill").foregroundStyle(Color.accentColor).accessibilityLabel("Pinned")
                 }
-                Text(profile.name).font(.headline).lineLimit(1).help(profile.name)
-                if profile.id != "*" && NSWorkspace.shared.urlForApplication(withBundleIdentifier:profile.id) == nil {
+                Text(profile.name).font(.system(size:15,weight:.semibold)).lineLimit(1).help(profile.name)
+                if profile.id != "*" && app == nil {
                     Text("Missing app").foregroundStyle(.orange)
                 }
                 Spacer()
@@ -69,7 +79,7 @@ struct ProfileResultsView: View {
                     m.pinned = pinned ? nil : profile.id
                 }.disabled(profile.excluded || m.runtime.running || m.live)
                     .accessibilityLabel((pinned ? "Unpin " : "Pin ") + profile.name)
-                Button("Edit") { m.selected = profile.id; m.edit() }
+                Button("Edit") { m.selected = profile.id; m.edit() }.controlSize(.large)
                     .accessibilityLabel("Edit " + profile.name)
             }
             if profile.excluded {

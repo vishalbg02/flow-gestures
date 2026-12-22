@@ -150,16 +150,15 @@ enum PreferencePane:String,CaseIterable {
 
 struct Preferences: View {
     @EnvironmentObject var m: Workspace
-    @State private var selection: PreferencePane = .general
     var body: some View {
         if m.paused { PausedRecoveryView() }
-        Picker("Settings section",selection:$selection) {
+        Picker("Settings section",selection:$m.preferencesPane) {
             ForEach(PreferencePane.allCases,id:\.self) { pane in
                 Text(pane.rawValue).tag(pane)
             }
         }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
             .accessibilityLabel("Settings section")
-        PreferenceContent(selection:selection)
+        PreferenceContent(selection:m.preferencesPane)
     }
 }
 

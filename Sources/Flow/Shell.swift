@@ -289,34 +289,56 @@ struct Home: View {
 
 struct ToolShelf: View {
     @EnvironmentObject var m: Workspace
-    @State private var preview = ""
+    @State private var preview:Tool?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        Heading(m.profile.name + " tools","Choose a tool to preview it. Use the live picker to open an app or site.")
-        LazyVGrid(columns:[GridItem(.adaptive(minimum:145))],spacing:12) {
+        HStack {
+            Heading(m.profile.name + " tools","Select a tool to preview it without opening it.")
+            Spacer()
+            Button("Edit tools…") { m.edit(tools:true) }.controlSize(.large)
+        }
+        LazyVGrid(columns:[GridItem(.adaptive(minimum:135,maximum:220),spacing:12)],alignment:.leading,spacing:12) {
             ForEach(m.profile.tools) { tool in
-                Button { preview = "Would open " + tool.title } label: {
+                let chosen = preview == tool
+                Button {
+                    withAnimation(reduceMotion || m.reduce ? nil:.easeOut(duration:0.17)) { preview = tool }
+                } label: {
                     VStack(spacing:10) {
                         if let url = m.target(tool), tool.url == nil, tool.shortcutName == nil {
                             Image(nsImage:NSWorkspace.shared.icon(forFile:url.path)).resizable().frame(width:54,height:54)
                         } else { Image(systemName:tool.shortcutName != nil ? "square.stack.3d.up.fill" : "globe").font(.largeTitle).frame(height:54) }
                         Text(tool.title).font(.headline).lineLimit(1)
-                    }.frame(maxWidth:.infinity,minHeight:115).background(.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:16))
-                }.buttonStyle(.plain).help(tool.target).disabled(m.target(tool) == nil || m.profile.excluded)
+                    }.frame(maxWidth:.infinity,minHeight:115).background { FlowSurface() }
+                        .overlay {
+                            if chosen {
+                                RoundedRectangle(cornerRadius:17,style:.continuous).strokeBorder(Color.flow,lineWidth:2)
+                                Image(systemName:"checkmark.circle.fill").foregroundStyle(Color.flow)
+                                    .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topTrailing)
+                                    .padding(11).accessibilityHidden(true)
+                            }
+                        }
+                }.buttonStyle(.plain).accessibilityAddTraits(chosen ? .isSelected:[]).help(tool.target).disabled(m.target(tool) == nil || m.profile.excluded)
             }
         }
         Card {
-            Label(preview.isEmpty ? "No tool selected" : preview,systemImage:"checkmark.shield")
+            if let preview {
+                Label("Would open " + preview.title,systemImage:"eye").font(.headline)
+                Text(preview.target).textSelection(.enabled).lineLimit(2).foregroundStyle(.secondary)
+            } else {
+                Label("Live picker",systemImage:"square.grid.2x2.fill").font(.headline)
+            }
             Divider()
             Picker("Live profile",selection:$m.pinned) {
                 Text("Automatic").tag(nil as String?)
                 ForEach(m.config.profiles.filter { !$0.excluded }) { Text($0.name).tag(Optional($0.id)) }
             }
             HStack {
-                Button("Edit tools…") { m.edit(tools:true) }
+                Text("Choose a tool in the picker to launch it.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 Spacer()
                 Button("Open live picker") { m.openTools() }.buttonStyle(PrimaryButton())
             }
-        }.onChange(of:m.selected) { _,_ in preview = "" }
+        }.onChange(of:m.selected) { _,_ in preview = nil }
+            .onChange(of:m.config) { _,_ in preview = nil }
         WindowPairsView()
         WorkflowRehearsalView()
     }
