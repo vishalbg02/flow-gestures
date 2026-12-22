@@ -144,11 +144,46 @@ struct Practice: View {
     }
 }
 
+enum PreferencePane:String,CaseIterable {
+    case general = "General", feedback = "Feedback", tools = "Quick Tools", updates = "Updates", recovery = "Recovery"
+}
+
 struct Preferences: View {
     @EnvironmentObject var m: Workspace
+    @State private var selection: PreferencePane = .general
     var body: some View {
-        Heading("Appearance and controls","Changes are stored on this Mac.")
         if m.paused { PausedRecoveryView() }
+        Picker("Settings section",selection:$selection) {
+            ForEach(PreferencePane.allCases,id:\.self) { pane in
+                Text(pane.rawValue).tag(pane)
+            }
+        }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
+            .accessibilityLabel("Settings section")
+        PreferenceContent(selection:selection)
+    }
+}
+
+struct PreferenceContent:View {
+    @EnvironmentObject var m:Workspace
+    let selection:PreferencePane
+    var body:some View {
+        switch selection {
+        case .general:
+            MaintenanceView()
+            voiceOver
+        case .feedback:
+            FeedbackSettings()
+        case .tools:
+            shortcut
+            ScreenEdgeSettings()
+        case .updates:
+            MaintenanceView(updates:true)
+        case .recovery:
+            recovery
+        }
+    }
+
+    @ViewBuilder private var voiceOver:some View {
         // Leaving the app to enable VoiceOver must never leave the sample
         // check running alongside live effects. Swapping branches resets it.
         if m.live {
@@ -161,15 +196,9 @@ struct Preferences: View {
         } else {
             VoiceOverGuide(enabled:m.voiceOverEnabled)
         }
-        MaintenanceView()
-        FeedbackSettings()
-        ScreenEdgeSettings()
-        Card {
-            Toggle("Reduce motion",isOn:$m.reduce)
-            Text("The system’s Reduce Motion setting also applies.").foregroundStyle(.secondary)
-            Divider()
-            Button("Diagnostics") { m.page = .diagnostics }
-        }
+    }
+
+    private var shortcut:some View {
         Card {
             Toggle("Open Quick Tools with ⌃⌥Space",isOn:Binding(get:{m.config.shortcut},set:{ flag in
                 var next = m.config; next.shortcut = flag; m.commit(next)
@@ -189,15 +218,22 @@ struct Preferences: View {
             Divider()
             Text("Closing the main window keeps FLOW in the menu bar. Pause to release the shortcut and stop practice.").fixedSize(horizontal:false,vertical:true)
         }
+    }
+
+    @ViewBuilder private var recovery:some View {
         Card {
-            Text("Trackpad practice").font(.headline)
-            Text("\(m.config.key.rawValue)  ·  \(m.config.fresh ? "Fresh press":"Held press")  ·  \(Int((m.config.width*100).rounded()))% edge width")
+            Label("Practice",systemImage:"hand.draw").font(.headline)
+            Text("Right edge  ·  \(m.config.tuning(for:.right,app:m.selected).caption)  ·  \(Int((m.config.width*100).rounded()))% edge width")
             Button("Configure gestures…") { m.edit() }
             Button("Run guided confirmation") { m.guided = true; m.page = .test }.disabled(m.paused)
-            Divider()
+        }
+        Card {
+            Label("Settings recovery",systemImage:"clock.arrow.circlepath").font(.headline)
+            Text("Review a copy before replacing your settings.").foregroundStyle(.secondary)
             Button("Review previous settings…") { m.reviewPreviousSettings() }.disabled(!m.canUndo || m.paused)
             Button("Review factory settings…") { m.selected = "*"; m.editorTab = 3; m.draft = Config.factory }.disabled(m.needsRecovery)
         }
+        Button("Diagnostics") { m.page = .diagnostics }
     }
 }
 struct Diagnostics: View {

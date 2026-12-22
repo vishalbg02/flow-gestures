@@ -51,6 +51,11 @@ struct SetupTurns {
 struct SetupTurnPreview:View {
     let plan:SetupTurns
     @Binding var tried:Bool
+    @EnvironmentObject private var m:Workspace
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
+    @Environment(\.colorScheme) private var scheme
+    private var still:Bool { systemReduce || m.reduce }
+    private var accent:Color { Color(rgb:scheme == .dark ? 0x74cfff : 0x1756c4) }
     @State private var selected = Trigger.right
     @State private var forward = true
     @State private var replay = 0
@@ -61,7 +66,8 @@ struct SetupTurnPreview:View {
         let route = LiveRoute(edge,config:plan.preview,app:"*",pinned:nil,soundEnabled:true)
         Card {
             HStack {
-                Label(plan.proposal == nil ? "Your current turns" : "Recommended turns",systemImage:"arrow.turn.up.left").font(.headline)
+                Text(plan.proposal == nil ? "One-finger turns" : "Recommended turns")
+                    .font(.system(size:16,weight:.semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Label("Preview only",systemImage:"lock.shield").foregroundStyle(.secondary)
             }
@@ -71,18 +77,23 @@ struct SetupTurnPreview:View {
             HStack(spacing:20) {
                 GlassPad(edge:edge,action:route.match.action,value:0.5,label:"",showMeter:false)
                     .overlay { TurnGuide(edge:edge,up:forward).id(replay) }
-                    .frame(width:198,height:124)
-                VStack(alignment:.leading,spacing:7) {
-                    Text(route.match.action.rawValue).font(.headline)
+                    .frame(width:193,height:122)
+                    .accessibilityHidden(true)
+                VStack(alignment:.leading,spacing:10) {
+                    Label(route.match.action.rawValue,systemImage:route.match.action.icon)
+                        .font(.headline).foregroundStyle(accent)
                     Text(instruction(route)).fixedSize(horizontal:false,vertical:true)
-                    HStack {
-                        Button(edge.vertical ? "Show up" : "Show right") { play(true) }
-                        Button(edge.vertical ? "Show down" : "Show left") { play(false) }
+                    HStack(spacing:8) {
+                        directionButton(true)
+                        directionButton(false)
                     }
                 }
-            }
+            }.padding(.vertical,4)
             if let result {
-                Label(result,systemImage:"checkmark.circle.fill").font(.callout).fixedSize(horizontal:false,vertical:true)
+                Label(result,systemImage:tried ? "checkmark.circle.fill" : "info.circle")
+                    .font(.callout.weight(.medium)).foregroundStyle(accent)
+                    .fixedSize(horizontal:false,vertical:true)
+                    .transition(still ? .identity:.opacity)
             }
             Divider()
             DisclosureGroup("How these turns were checked") {
@@ -98,8 +109,27 @@ struct SetupTurnPreview:View {
         }
     }
 
+    private func directionButton(_ positive:Bool) -> some View {
+        let direction = edge.vertical ? (positive ? "up":"down") : (positive ? "right":"left")
+        let chosen = result != nil && forward == positive
+        return Button {
+            play(positive)
+        } label: {
+            Label(direction.capitalized,systemImage:"arrow."+direction)
+                .font(.callout.weight(.semibold))
+                .frame(minWidth:70,minHeight:32).padding(.horizontal,6)
+                .foregroundStyle(accent)
+                .background(accent.opacity(chosen ? 0.18:0.09),in:RoundedRectangle(cornerRadius:9))
+                .overlay(RoundedRectangle(cornerRadius:9).stroke(accent.opacity(chosen ? 0.58:0.13)))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel("Show \(direction)")
+            .accessibilityHint("Preview a turn on the \(edge.rawValue.lowercased()).")
+    }
+
     private func instruction(_ route:LiveRoute) -> String {
-        let start = edge.vertical ? "Start inside the highlighted side." : "Start in the middle of this edge."
+        if route.tuning.centerTurn { return route.movementHint }
+        let start = edge.vertical ? "Start at the \(edge.rawValue.lowercased())." : "Start at the center of the \(edge.rawValue.lowercased())."
         return start + " " + route.movementHint
     }
 
@@ -108,6 +138,8 @@ struct SetupTurnPreview:View {
         forward = direction
         replay += 1
         tried = example.previewResult != nil
-        result = example.previewResult.map { $0 + " in the preview. Nothing changed on your Mac." } ?? example.explanation
+        withAnimation(still ? nil:.smooth(duration:0.18)) {
+            result = example.previewResult.map { $0 + " in the preview. Your Mac is unchanged." } ?? example.explanation
+        }
     }
 }

@@ -10,8 +10,7 @@ struct Card<Content:View>: View {
     var body: some View {
         VStack(alignment:.leading,spacing:13,content:content)
             .padding(18).frame(maxWidth:.infinity,alignment:.leading)
-            .background(.primary.opacity(0.035),in:RoundedRectangle(cornerRadius:16))
-            .overlay(RoundedRectangle(cornerRadius:16).stroke(Color.primary.opacity(0.09)))
+            .background { FlowSurface() }
     }
 }
 struct DraftBox: Identifiable { let id = 1; var value: Config }
@@ -21,8 +20,8 @@ struct Heading: View {
     init(_ title: String,_ subtitle: String) { self.title = title; self.subtitle = subtitle }
     var body: some View {
         VStack(alignment:.leading,spacing:5) {
-            Text(title).font(.system(size:26,weight:.bold))
-            Text(subtitle).font(.body).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Text(title).font(.system(size:23,weight:.semibold)).tracking(-0.45).accessibilityAddTraits(.isHeader)
+            Text(subtitle).font(.system(size:14)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
     }
 }

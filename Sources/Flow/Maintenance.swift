@@ -28,6 +28,7 @@ struct SourceMaintenance {
 }
 
 struct MaintenanceView: View {
+    var updates = false
     @EnvironmentObject var m: Workspace
     @Environment(\.scenePhase) private var phase
     @AppStorage("theme.mode") private var theme = FlowTheme.system.rawValue
@@ -41,16 +42,26 @@ struct MaintenanceView: View {
     @State private var loginError = ""
 
     var body: some View {
+        if updates { updateOptions } else { general }
+    }
+    private var general: some View {
         Card {
-            Picker("Appearance",selection:Binding(
-                get:{ FlowTheme(rawValue:theme) ?? .system },
-                set:{ SetupCoordinator.apply($0,to:m) }
-            )) {
-                ForEach(FlowTheme.allCases,id:\.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.segmented)
+            Label("Appearance",systemImage:"circle.lefthalf.filled").font(.headline)
+            HStack(spacing:12) {
+                ForEach(FlowTheme.allCases,id:\.self) { choice in
+                    let current = (FlowTheme(rawValue:theme) ?? .system) == choice
+                    Button { SetupCoordinator.apply(choice,to:m) } label: {
+                        AppearanceChoice(choice:choice,selected:current)
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel(choice.rawValue + " appearance")
+                        .accessibilityAddTraits(current ? .isSelected:[])
+                }
+            }
+            Toggle("Reduce motion",isOn:$m.reduce)
+                .help("FLOW also respects the macOS Reduce Motion setting.")
             Divider()
             Toggle("Menu bar only",isOn:Binding(get:{menuOnly},set:setMenuOnly))
-            Text("Hide the Dock icon and start without a window. Use the ribbon in the menu bar to reopen FLOW.")
+            Text("Hide the Dock icon and window at startup. Reopen FLOW from the menu bar.")
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Toggle("Open at login",isOn:Binding(
                 get:{ login == .enabled || login == .requiresApproval },set:setLogin
@@ -59,7 +70,7 @@ struct MaintenanceView: View {
                 Text("Approve FLOW in General › Login Items & Extensions to finish.")
                 Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
             } else if login == .notFound {
-                Text("macOS has not made login registration available to this copy. To add it manually, choose FLOW under Open at Login.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                Text("To start this copy automatically, add FLOW in Login Items.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
             }
             if !loginError.isEmpty { Text(loginError).foregroundStyle(.orange) }
@@ -70,6 +81,8 @@ struct MaintenanceView: View {
             }
         }
         .onChange(of:phase) { _,_ in login = SMAppService.mainApp.status }
+    }
+    private var updateOptions: some View {
         Card {
             HStack {
                 Label(maintenance.homebrew ? "Homebrew updates" : "Updating FLOW",systemImage:"shippingbox").font(.headline)
@@ -315,5 +328,29 @@ enum LocalUpdateCheck {
         guard mostRecent == request, selected() else { return nil }
         settings.set(Date().formatted() + " • " + outcome.message,forKey:"update.lastTrustResult")
         return outcome
+    }
+}
+
+private struct AppearanceChoice:View {
+    let choice:FlowTheme
+    let selected:Bool
+    var body:some View {
+        VStack(spacing:7) {
+            ZStack {
+                if choice == .system {
+                    HStack(spacing:0) { Color(rgb:0xe2ecfd); Color(rgb:0x101c31) }
+                } else { Color(rgb:choice == .light ? 0xe2ecfd:0x101c31) }
+                FlowStrands().frame(height:65)
+                HStack(spacing:4) {
+                    ForEach(0..<3) { _ in Circle().fill(Color(rgb:choice == .dark ? 0x8196b9:0x8396b6)).frame(width:5,height:5) }
+                }.padding(10).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+            }.frame(height:70).clipShape(RoundedRectangle(cornerRadius:10,style:.continuous))
+                .padding(3).overlay(RoundedRectangle(cornerRadius:13,style:.continuous)
+                    .strokeBorder(selected ? Color.flow:Color.primary.opacity(0.09),lineWidth:selected ? 2:1))
+            HStack(spacing:5) {
+                if selected { Image(systemName:"checkmark.circle.fill").foregroundStyle(Color.flow) }
+                Text(choice.rawValue).fontWeight(selected ? .semibold:.regular)
+            }.frame(height:17)
+        }.contentShape(Rectangle())
     }
 }
