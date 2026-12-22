@@ -39,6 +39,10 @@ package struct LiveRoute {
         }
         return tuning.caption
     }
+    package var acceptsPrecisionChord: Bool {
+        supported && (tuning.key == .shift || tuning.key == .option)
+            && (match.action == .volume || match.action == .brightness)
+    }
     package var supported: Bool {
         switch match.action {
         case .brightness,.play,.tracks,.tools: true
@@ -157,8 +161,7 @@ package struct LiveRouter {
             let activation = mode.centerTurn && current != .clear ? mode.tapMode : mode
             let wanted = activation.key.map(Press.one) ?? .clear
             let fresh = pressedAt.map { (-0.02...0.5).contains(frame.time-$0) } ?? false
-            let chord = config.precisionChord == true && current == .precision &&
-                (mode.key == .shift || mode.key == .option) && [.brightness,.volume].contains(route.match.action)
+            let chord = config.precisionChord == true && current == .precision && route.acceptsPrecisionChord
             guard current == wanted || chord else {
                 reject("Expected " + route.instruction + ".",current == .clear && mode.key != nil ? .keyMissing : .key)
                 return nil
@@ -197,7 +200,10 @@ package struct LiveRouter {
             reject("Release the key before a center turn. The key is only for double taps.",.key)
             return nil
         }
-        let hit = detector.receive(frame,config:config,held:true,recent:true,turn:route.tuning.usesTurn,centerTurn:center)
+        // The bottom strip shares its initial contact with a separate tap binding.
+        // A fine adjustment must never arm or complete that binding.
+        let hit = detector.receive(frame,config:config,held:true,recent:true,turn:route.tuning.usesTurn,
+                                   centerTurn:center,allowTap:current != .precision)
         if frame.count > 0 {
             if let issue = detector.turnMiss { turnMiss = issue }
             if let hit, hit.trigger == route.trigger {
@@ -225,7 +231,8 @@ package struct LiveRouter {
             return LiveRoute(hit.trigger,config:config,app:app,pinned:pinned,soundEnabled:soundEnabled).effect(delta:0,config:config)
         }
         guard let amount = displacement else {
-            if route.trigger == .bottom || route.trigger == .corner { reason = detector.message }
+            if current == .precision { reason = "Shift + Option is for level slides only." }
+            else if route.trigger == .bottom || route.trigger == .corner { reason = detector.message }
             return nil
         }
         guard route.tuning.reachedSlide(amount) else { return nil }

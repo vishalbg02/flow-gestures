@@ -94,14 +94,14 @@ package struct Recognizer {
     }
 
     // Only summaries leave this state machine. A contact can never re-arm after cancellation.
-    package mutating func receive(_ f: Frame, config: Config, held: Bool, recent: Bool, button: Bool = false, turn: Bool = false, centerTurn: Bool = false) -> Detection? {
+    package mutating func receive(_ f: Frame, config: Config, held: Bool, recent: Bool, button: Bool = false, turn: Bool = false, centerTurn: Bool = false, allowTap: Bool = true) -> Detection? {
         defer { previous = f }
         if let last = previous, last.count > 0 && !(0...0.10).contains(f.time - last.time) {
             cancel("Contact interrupted. Lift to retry.")
         }
         if f.count == 0 {
             defer { origin = nil; turnAnchor = nil; lead = nil; turnColumn = nil; bendSampled = false; turnMiss = nil; verticalLeg = false; edge = nil; blocked = false; fired = false; maxTravel = 0 }
-            guard !centerTurn, !blocked, held, !button, let start = origin, let edge, !fired,
+            guard allowTap, !centerTurn, !blocked, held, !button, let start = origin, let edge, !fired,
                   f.time - start.time < 0.4, maxTravel < 0.03, edge == .corner || edge == .bottom
             else { if origin != nil { pending = nil }; return nil }
             let tap: Trigger = edge == .corner ? .corner : .media
