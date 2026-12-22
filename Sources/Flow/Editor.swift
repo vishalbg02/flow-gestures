@@ -140,12 +140,8 @@ struct Editor: View {
     }
     var settings: some View {
         Group {
-            Text("Trackpad defaults").font(.headline)
-            Picker("Required key",selection:$value.key) { ForEach(Key.allCases,id:\.self) { Text($0.rawValue) } }
-            Toggle("Require a fresh press within 500 ms",isOn:$value.fresh)
-            Text("Option can change drag behavior. Control can open a context menu. Shift or Command can extend selection. Fn may activate system shortcuts. Test your key in each app before enabling gestures.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            ZoneMap(config:value,app:profile.id)
             slider("Edge width",$value.width,0.06...0.20)
-            ZoneMap(config:value)
             slider("Side zone starts",$value.start,0...0.85)
             slider("Side zone ends",$value.end,0.15...1)
             HStack {
@@ -156,7 +152,11 @@ struct Editor: View {
             }
             Toggle("Exclude the other three corners",isOn:Binding(
                 get:{ value.excludeCorners ?? false },set:{ value.excludeCorners = $0 }))
-            Text("Top right stays reserved for double tap. The zone map previews your changes.").font(.callout).foregroundStyle(.secondary)
+            Divider()
+            Text("Trackpad defaults").font(.headline)
+            Picker("Required key",selection:$value.key) { ForEach(Key.allCases,id:\.self) { Text($0.rawValue) } }
+            Toggle("Require a fresh press within 500 ms",isOn:$value.fresh)
+            Text("Option can change drag behavior. Control can open a context menu. Shift or Command can extend selection. Fn may activate system shortcuts. Test your key in each app before enabling gestures.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             slider("Sensitivity",$value.sensitivity,0.5...2)
             Toggle("Use 64 steps instead of 16",isOn:$value.precise)
             Toggle("Flip vertical direction",isOn:$value.flip)

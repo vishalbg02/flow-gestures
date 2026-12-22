@@ -71,6 +71,16 @@ package struct Recognizer {
         blocked = true; pending = nil; origin = nil; edge = nil; message = reason
     }
 
+    // The editor uses the same start windows as the live detector. Tap pairs
+    // use the full bottom zone and are evaluated independently on lift.
+    static func insideCenterTurn(_ start: Frame, edge: Trigger) -> Bool {
+        edge == .bottom && (1.0/3...2.0/3).contains(start.x) && start.y <= 0.06
+    }
+
+    static func insideTurn(_ start: Frame, edge: Trigger) -> Bool {
+        edge.vertical || (0.25...0.75).contains(start.x)
+    }
+
     package func zone(_ f: Frame, _ c: Config) -> Trigger? {
         guard (0...1).contains(f.x), (0...1).contains(f.y) else { return nil }
         let w = c.width
@@ -118,14 +128,14 @@ package struct Recognizer {
         guard edge != .corner else { return nil }
         if turn {
             // Confine keyless bottom input to the central third of a shallow strip.
-            if centerTurn && (edge != .bottom || !(1.0/3...2.0/3).contains(start.x) || start.y > 0.06) {
+            if centerTurn && !Self.insideCenterTurn(start,edge:edge) {
                 turnMiss = .offEdge
                 cancel("Start at the very bottom, near the center.")
                 return nil
             }
             let limitInward = centerTurn ? 0.20 : 0.14
             // Keep the whole bottom strip available for a stationary tap pair.
-            if !edge.vertical, !(0.25...0.75).contains(start.x) {
+            if !Self.insideTurn(start,edge:edge) {
                 if maxTravel >= 0.03 { cancel("Start in the middle half of the top or bottom edge.") }
                 return nil
             }
