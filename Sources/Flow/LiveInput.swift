@@ -32,7 +32,16 @@ struct StabilizationWatch {
     private var lastHUD: Int?
     private var source: String?
     private var lastFrame = 0.0
-    private var time: Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW))/1e9 }
+    #if DEBUG
+    var simulatedClock: (() -> Double)?
+    var configureTestProcess: ((Process, Pipe) -> Void)?
+    #endif
+    private var time: Double {
+        #if DEBUG
+        if let simulatedClock { return simulatedClock() }
+        #endif
+        return Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW))/1e9
+    }
 
     func invalidate() {
         stream.invalidate(at:time,touching:contacting)
@@ -68,6 +77,9 @@ struct StabilizationWatch {
         let process = Process(), output = Pipe(), control = Pipe()
         process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ContactSource")
         process.arguments = ["--speed"]
+        #if DEBUG
+        configureTestProcess?(process, control)
+        #endif
         process.standardInput = control; process.standardOutput = output; process.standardError = FileHandle.nullDevice
         stream = LiveStream(start:time,wall:Date(),waitForLift:waitForLift)
         do { try process.run() } catch { owner.endLive("Trackpad unavailable. Open the packaged app."); return }
