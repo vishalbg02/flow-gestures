@@ -5,7 +5,7 @@ import XCTest
 @testable import FlowCore
 
 final class ProfileEditorTests: XCTestCase {
-    @MainActor private func render(_ tab: Int, dark: Bool) throws {
+    @MainActor private func render(_ tab: Int, dark: Bool, center: Bool = false) throws {
         _ = NSApplication.shared
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let workspace = Workspace(file:file,appearance:dark)
@@ -16,9 +16,13 @@ final class ProfileEditorTests: XCTestCase {
         let index = try XCTUnwrap(draft.profiles.firstIndex { $0.id == preset.template.id })
         draft.profiles[index].tools.append(shortcut)
         draft.update(.left,app:"*",action:.off)
+        if center {
+            draft = original
+            draft.update(.bottom,app:"*",tuning:.bottomCenter(from:original.tuning(for:.bottom,app:"*")))
+        }
         XCTAssertNil(draft.error)
         workspace.draft = draft
-        let host = NSHostingView(rootView:Editor(value:draft,selected:preset.template.id,tab:tab)
+        let host = NSHostingView(rootView:Editor(value:draft,selected:center ? "*" : preset.template.id,tab:tab)
             .environmentObject(workspace).environment(\.colorScheme,dark ? .dark : .light))
         let frame = CGRect(x:0,y:0,width:630,height:545)
         let window = NSWindow(contentRect:frame,styleMask:[.borderless],backing:.buffered,defer:false)
@@ -32,7 +36,7 @@ final class ProfileEditorTests: XCTestCase {
         host.cacheDisplay(in:host.bounds,to:bitmap)
         XCTAssertGreaterThanOrEqual(bitmap.pixelsWide,630)
         if let directory = ProcessInfo.processInfo.environment["FLOW_RENDER_DIR"] {
-            let output = URL(fileURLWithPath:directory).appendingPathComponent("Editor\(tab).png")
+            let output = URL(fileURLWithPath:directory).appendingPathComponent(center ? "ActivationScope\(dark ? "Dark" : "Light").png" : "Editor\(tab).png")
             try XCTUnwrap(bitmap.representation(using:.png,properties:[:])).write(to:output)
         }
         XCTAssertEqual(workspace.config,original)
@@ -48,6 +52,9 @@ final class ProfileEditorTests: XCTestCase {
                 XCTAssertNotNil(NSImage(systemSymbolName:preset.symbol,accessibilityDescription:preset.rawValue))
             }
         }
+    }
+    func testCenterTurnScopeReviewStaysUncommitted() async throws {
+        for dark in [false,true] { try await render(3,dark:dark,center:true) }
     }
     func testEditorTabsLeaveDraftUncommitted() async throws {
         for tab in 0...3 {

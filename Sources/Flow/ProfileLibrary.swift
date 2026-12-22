@@ -105,7 +105,12 @@ struct ProfileReviewView: View {
     @Binding var tab: Int
     @State private var filter: Trigger?
     @State private var choosingApps = false
-    private struct FullDraft { let original: Config; let selection: Config; let app: String }
+    private struct FullDraft {
+        let original: Config
+        let selection: Config
+        let app: String
+        var limit: String? = nil
+    }
     @State private var fullDraft: FullDraft?
 
     private var readiness: RuleReadiness {
@@ -164,9 +169,10 @@ struct ProfileReviewView: View {
             Text("Automatic app selection · No actions run here. Saving replaces all profiles and keeps one backup.").foregroundStyle(.secondary)
             if let previous = fullDraft, previous.selection == value {
                 HStack {
-                    Label("Reviewing selected apps only",systemImage:"checkmark.circle")
+                    Label(previous.limit ?? "Reviewing selected apps only",systemImage:"checkmark.circle")
+                        .fixedSize(horizontal:false,vertical:true)
                     Spacer()
-                    Button("Restore full draft") {
+                    Button(previous.limit == nil ? "Restore full draft" : "Undo limit") {
                         value = previous.original
                         selected = previous.app
                         fullDraft = nil
@@ -177,6 +183,12 @@ struct ProfileReviewView: View {
                 HStack {
                     Button("Choose apps…") { choosingApps = true }
                     Text("Keep your local defaults and other apps.").foregroundStyle(.secondary)
+                }
+            }
+            if value.error == nil {
+                ForEach(Studio.edges) { edge in
+                    let targets = value.activationTargets(edge,baseline:m.config)
+                    if !targets.isEmpty { activationScope(edge,targets:targets) }
                 }
             }
             if impacts.contains(where:{ $0.rows.contains { Studio.edges.contains($0.trigger) && $0.changed } }) {
@@ -212,6 +224,39 @@ struct ProfileReviewView: View {
                 filter = nil
             }
         }
+    }
+
+    private func activationScope(_ edge: Trigger, targets: [Profile]) -> some View {
+        let mode = value.tuning(for:edge,app:"*")
+        return VStack(alignment:.leading,spacing:5) {
+            HStack {
+                VStack(alignment:.leading,spacing:3) {
+                    Text("Default · \(edge.rawValue)").font(.headline)
+                    Text(detail(mode,for:edge)).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Menu("Limit activation to…") {
+                    ForEach(targets) { app in
+                        Button(targets.contains(where:{ $0.id != app.id && $0.name == app.name }) ?
+                               "\(app.name) · \(app.id)" : app.name) {
+                            var proposal = value
+                            guard proposal.narrowActivation(edge,to:app.id,baseline:m.config) else { return }
+                            fullDraft = FullDraft(original:value,selection:proposal,app:selected,
+                                                  limit:"\(edge.rawValue) activation limited to \(app.name)")
+                            value = proposal
+                            selected = app.id
+                            filter = nil
+                        }
+                    }
+                }.fixedSize()
+            }
+            Text("Choose one app for this activation and sensitivity. Other edits stay in the draft.")
+                .font(.callout).fixedSize(horizontal:false,vertical:true)
+            if edge == .bottom {
+                Text("Bottom double taps share this edge’s key setting.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }.padding(12).background(Color.flow.opacity(0.08),in:RoundedRectangle(cornerRadius:12))
     }
 
     private func review(_ impact: ProfileImpact, device: RuleReadiness) -> some View {

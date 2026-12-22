@@ -304,6 +304,42 @@ extension Config {
         return true
     }
 
+    /// Restrict a Default edge edit to an inheriting app, independently of its action.
+    /// Global edits are separate. Restoring an inherited Default must restore the
+    /// original behavior without freezing a global preference into a local override.
+    package func activationTargets(_ edge: Trigger, baseline: Config) -> [Profile] {
+        guard Studio.edges.contains(edge), profiles.first?.id == "*",
+              baseline.profiles.first?.id == "*",
+              profiles[0].tuning?[edge] != baseline.profiles[0].tuning?[edge],
+              tuning(for:edge,app:"*") != baseline.tuning(for:edge,app:"*") else { return [] }
+        if baseline.profiles[0].tuning?[edge] == nil &&
+            (key != baseline.key || fresh != baseline.fresh || sensitivity != baseline.sensitivity) {
+            return []
+        }
+        return profiles.dropFirst().filter { app in
+            !app.excluded && app.tuning?[edge] == nil &&
+                (app.bindings[edge] ?? profiles[0].bindings[edge] ?? .off) != .off
+        }
+    }
+
+    @discardableResult package mutating func narrowActivation(_ edge: Trigger, to app: String, baseline: Config) -> Bool {
+        guard activationTargets(edge,baseline:baseline).contains(where:{ $0.id == app }) else { return false }
+        let desired = tuning(for:edge,app:"*")
+        var result = self
+        if let original = baseline.profiles[0].tuning?[edge] {
+            result.update(edge,app:"*",tuning:original)
+        } else {
+            result.profiles[0].tuning?[edge] = nil
+            if result.profiles[0].tuning?.isEmpty == true && baseline.profiles[0].tuning == nil {
+                result.profiles[0].tuning = nil
+            }
+        }
+        result.update(edge,app:app,tuning:desired)
+        guard result.error == nil else { return false }
+        self = result
+        return true
+    }
+
     /// Move only a changed Default action to one narrower scope. Other edits survive.
     @discardableResult package mutating func narrow(_ trigger: Trigger, to app: String, baseline: Config) -> Bool {
         guard app != "*", let index = profiles.firstIndex(where: { $0.id == app }),
