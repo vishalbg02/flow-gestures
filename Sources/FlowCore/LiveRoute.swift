@@ -149,6 +149,10 @@ package struct LiveRouter {
         if let last = previous, last.count > 0 && !(0...0.10).contains(frame.time-last.time) {
             reject("Input stalled. Lift and retry.")
         }
+        if let released = frame.releasedID, let first, released != first.id {
+            reject("Finger changed at lift. Try again.")
+            return nil
+        }
         if first == nil && frame.count > 0 {
             first = frame
             if !blocked { turnMiss = nil }

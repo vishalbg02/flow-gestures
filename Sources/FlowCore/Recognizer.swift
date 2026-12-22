@@ -8,6 +8,9 @@ package struct Frame {
     package let y: Double
     package let area: Double
     package private(set) var approaching = false
+    // The helper can report a release with a specific finger or an empty
+    // contact list. Only the former has an identity we can compare.
+    package private(set) var releasedID: Int?
     package init(_ time: Double, _ x: Double, _ y: Double, count: Int = 1, id: Int = 1, area: Double = 0) {
         self.time = time; self.x = x; self.y = y; self.count = count; self.id = id; self.area = area
     }
@@ -20,6 +23,7 @@ package struct Frame {
               x.isFinite, y.isFinite, area.isFinite, n >= 0, (0...7).contains(phase) else { return nil }
         self.init(time,x,y,count:n == 1 && phase != 3 && phase != 4 ? 0 : n,id:id,area:area)
         approaching = n == 1 && (phase == 1 || phase == 2)
+        if n == 1 && count == 0 && !approaching { releasedID = id }
     }
 }
 
@@ -103,6 +107,7 @@ package struct Recognizer {
             cancel("Contact interrupted. Lift to retry.")
         }
         if f.count == 0 {
+            if let start = origin, let released = f.releasedID, released != start.id { cancel("Finger changed at lift.") }
             defer { origin = nil; turnAnchor = nil; lead = nil; turnColumn = nil; bendSampled = false; confirmingBend = false; peakApproach = 0; retreated = false; turnMiss = nil; verticalLeg = false; edge = nil; blocked = false; fired = false; maxTravel = 0 }
             guard allowTap, !centerTurn, !blocked, held, !button, let start = origin, let edge, !fired,
                   f.time - start.time < 0.4, maxTravel < 0.03, edge == .corner || edge == .bottom
