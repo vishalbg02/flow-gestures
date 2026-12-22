@@ -1,15 +1,47 @@
 import SwiftUI
 import FlowCore
 
+/// Drag edits commit once on release. Keyboard or accessibility edits can
+/// arrive without drag callbacks and commit directly against their snapshot.
+struct LevelEdit<Snapshot:Equatable> {
+    private var source:Snapshot?
+    private(set) var draft:Double?
+    var editing:Bool { source != nil }
+
+    mutating func begin(_ snapshot:Snapshot) {
+        source = snapshot
+        draft = nil
+    }
+
+    mutating func change(_ value:Double) -> Double? {
+        guard value.isFinite else { draft = nil; return nil }
+        guard editing else { return value }
+        draft = value
+        return nil
+    }
+
+    mutating func end(_ current:Snapshot?) -> Double? {
+        defer { cancel() }
+        return current == source ? draft : nil
+    }
+
+    mutating func cancel() {
+        source = nil
+        draft = nil
+    }
+}
+
 struct Controls: View {
     @EnvironmentObject private var m: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var adjusting = false
+    @State private var brightness = LevelEdit<ScreenLevel>()
+    private var adjusting:Bool { brightness.editing }
+    private var blocked:Bool { m.paused || m.needsRecovery || m.runtime.running || m.runtime.capturing }
     @State private var expanded = false
     @State private var lastPress: MediaCommand?
     @State private var pressCount = 0
     var still: Bool { reduced || m.reduce }
-    var value: Double { m.light?.value ?? 0 }
+    var value: Double { brightness.draft ?? m.light?.value ?? 0 }
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
             display
@@ -29,6 +61,8 @@ struct Controls: View {
                 do { try await Task.sleep(for:.seconds(4)) } catch { return }
             }
         }
+        .onDisappear { brightness.cancel() }
+        .onChange(of:blocked) { _,off in if off { brightness.cancel() } }
         .animation(still ? nil:.easeInOut(duration:0.22),value:expanded)
         .animation(still ? nil:.easeInOut(duration:0.2),value:m.live)
     }
@@ -46,15 +80,21 @@ struct Controls: View {
                     .font(.system(size:m.light == nil ? 26:46,weight:.semibold,design:.rounded)).monospacedDigit()
                 if let light = m.light {
                     HStack(spacing:12) {
-                        Button { m.brightness(value-0.0625,display:light.display) } label: { Image(systemName:"sun.min") }
-                            .accessibilityLabel("Decrease brightness")
-                        Slider(value:Binding(get:{max(0.05,value)},set:{m.brightness($0,display:light.display)}),in:0.05...1) { active in
-                            adjusting = active
-                            if !active { m.refreshDevices() }
+                        Button { m.brightness(light.value-0.0625,from:light) } label: { Image(systemName:"sun.min") }
+                            .accessibilityLabel("Decrease brightness").disabled(adjusting)
+                        Slider(value:Binding(get:{ max(0.05,value) },set:{ target in
+                            guard !blocked, light == m.light else { return }
+                            if let level = brightness.change(target) { m.brightness(level,from:light) }
+                        }),in:0.05...1) { active in
+                            if active && !blocked { brightness.begin(light) }
+                            else if let target = brightness.end(m.light), !blocked, light == m.light {
+                                m.brightness(target,from:light)
+                            }
                         }.accessibilityLabel("Display brightness").tint(.cyan)
-                        Button { m.brightness(value+0.0625,display:light.display) } label: { Image(systemName:"sun.max.fill") }
-                            .accessibilityLabel("Increase brightness")
-                    }.buttonStyle(.plain).font(.system(size:17)).frame(width:218)
+                            .onDisappear { brightness.cancel() }
+                        Button { m.brightness(light.value+0.0625,from:light) } label: { Image(systemName:"sun.max.fill") }
+                            .accessibilityLabel("Increase brightness").disabled(adjusting)
+                    }.buttonStyle(.plain).font(.system(size:17)).frame(width:218).disabled(blocked)
                 } else {
                     Button("Check again") { m.refreshDevices() }.buttonStyle(.bordered)
                 }

@@ -11,10 +11,8 @@ struct MenuContent: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var edge:Trigger = .right
-    @State private var volume:Double?
-    @State private var output:SoundSnapshot?
-    @State private var brightness:Double?
-    @State private var display:ScreenLevel?
+    @State private var volume = LevelEdit<SoundSnapshot>()
+    @State private var brightness = LevelEdit<ScreenLevel>()
     @State private var hover:Trigger?
     @State private var review:MenuSession?
     @State private var inventory:HardwareInventory?
@@ -206,7 +204,8 @@ struct MenuContent: View {
     }
 
     private func clearLevels() {
-        display = nil; brightness = nil; volume = nil; output = nil
+        brightness.cancel()
+        volume.cancel()
     }
     private func playback(_ title:String,_ icon:String,_ command:MediaCommand) -> some View {
         Button { if interactive && Playback.available { _ = m.media(command) } } label: { Image(systemName:icon).frame(width:26,height:26) }
@@ -282,19 +281,17 @@ struct MenuContent: View {
         HStack(spacing:11) {
             Image(systemName:"sun.max.fill").foregroundStyle(.orange).frame(width:19)
             if let screen = m.light {
-                Slider(value:Binding(get:{ brightness ?? screen.value },set:{ value in
-                    if display == nil { display = screen }
-                    brightness = value
+                Slider(value:Binding(get:{ max(0.05,brightness.draft ?? screen.value) },set:{ value in
+                    guard interactive, screen == m.light else { return }
+                    if let level = brightness.change(value) { m.brightness(level,from:screen) }
                 }),in:0.05...1,onEditingChanged:{ editing in
-                    if editing { display = screen }
-                    else {
-                        if let display, let brightness, interactive, display == m.light {
-                            m.brightness(brightness,display:display.display)
-                        }
-                        self.display = nil; self.brightness = nil
+                    if editing && interactive { brightness.begin(screen) }
+                    else if let level = brightness.end(m.light), interactive, screen == m.light {
+                        m.brightness(level,from:screen)
                     }
                 }).tint(.orange).accessibilityLabel("Built-in display brightness").disabled(locked)
-                Text("\(Int(((brightness ?? screen.value)*100).rounded()))%").monospacedDigit().frame(width:42,alignment:.trailing)
+                    .onDisappear { brightness.cancel() }
+                Text("\(Int(((brightness.draft ?? screen.value)*100).rounded()))%").monospacedDigit().frame(width:42,alignment:.trailing)
             } else {
                 Text("Built-in brightness unavailable").foregroundStyle(.secondary)
                 Spacer()
@@ -311,19 +308,19 @@ struct MenuContent: View {
                     Image(systemName:current.muted ? "speaker.slash.fill":"speaker.wave.2.fill")
                         .foregroundStyle(Color.flow).frame(width:19)
                 }.accessibilityLabel(current.muted ? "Unmute":"Mute").disabled(locked || m.sound.pending || !current.canMute)
-                Slider(value:Binding(get:{volume ?? current.value},set:{ value in
-                    if output == nil { output = current }
-                    volume = value
+                Slider(value:Binding(get:{volume.draft ?? current.value},set:{ value in
+                    guard interactive, m.sound.enabled, !m.sound.pending, !current.muted,
+                          current == m.sound.current else { return }
+                    if let level = volume.change(value) { m.sound.apply(level,from:current) }
                 }),in:0...1,onEditingChanged:{ editing in
-                    if editing { output = current }
-                    else {
-                        if let output, let volume, interactive, m.sound.enabled, !m.sound.pending, output == m.sound.current {
-                            m.sound.apply(volume,from:output)
-                        }
-                        self.output = nil; self.volume = nil
+                    if editing && interactive { volume.begin(current) }
+                    else if let level = volume.end(m.sound.current), interactive, m.sound.enabled,
+                            !m.sound.pending, !current.muted, current == m.sound.current {
+                        m.sound.apply(level,from:current)
                     }
                 }).tint(.flow).disabled(locked || m.sound.pending || current.muted).accessibilityLabel("Volume")
-                Text("\(Int(((volume ?? current.value)*100).rounded()))%").monospacedDigit().frame(width:42,alignment:.trailing)
+                    .onDisappear { volume.cancel() }
+                Text("\(Int(((volume.draft ?? current.value)*100).rounded()))%").monospacedDigit().frame(width:42,alignment:.trailing)
             } else {
                 Image(systemName:"speaker.wave.2.fill").foregroundStyle(Color.flow).frame(width:19)
                 Text(m.sound.status == "Sound controls off" ? "Sound controls off" : "Sound unavailable")

@@ -14,7 +14,32 @@ private func symbol<T>(_ framework: String, _ name: String, as: T.Type) -> T? {
 struct ScreenLevel: Equatable {
     let display: CGDirectDisplayID
     let value: Double
+    var valid: Bool { display != 0 && (0...1).contains(value) }
 }
+
+/// Apply only to the same built-in display at the originally observed level.
+/// A successful setter alone doesn't tell us what the panel actually did.
+struct BrightnessDriver {
+    let read: () -> ScreenLevel?
+    let write: (Double,CGDirectDisplayID) -> Bool
+
+    func apply(_ target: Double, from source: ScreenLevel) -> (level:ScreenLevel?, note:String) {
+        guard let before = read(), before.valid else { return (nil,"Built-in display unavailable.") }
+        guard before == source else { return (before,"Display or brightness changed. Try again.") }
+        guard target.isFinite else { return (before,"Invalid brightness.") }
+        let value = min(1,max(0.05,target))
+        if abs(before.value-value) < 0.0001 {
+            return (before,"Brightness \(Int((before.value*100).rounded()))%")
+        }
+        let accepted = write(value,source.display)
+        guard let after = read(), after.valid else { return (nil,"Unable to verify built-in brightness.") }
+        guard after.display == source.display else { return (after,"Display changed. Check brightness.") }
+        guard accepted else { return (after,"Unable to set built-in brightness.") }
+        guard abs(after.value-value) < 0.002 else { return (after,"Brightness change unverified. Check the display.") }
+        return (after,"Brightness set to \(Int((after.value*100).rounded()))%")
+    }
+}
+
 enum DisplayLight {
     typealias Read = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
     typealias Write = @convention(c) (UInt32, Float) -> Int32
@@ -25,15 +50,16 @@ enum DisplayLight {
         guard let get, set != nil else { return nil }
         var list = [CGDirectDisplayID](repeating:0,count:32)
         var count: UInt32 = 0
-        guard CGGetActiveDisplayList(32,&list,&count) == .success,
-              let display = list.prefix(Int(count)).first(where:{CGDisplayIsBuiltin($0) != 0 && CGDisplayIsAsleep($0) == 0}) else { return nil }
+        guard CGGetActiveDisplayList(32,&list,&count) == .success else { return nil }
+        let builtIn = list.prefix(Int(count)).filter { CGDisplayIsBuiltin($0) != 0 && CGDisplayIsAsleep($0) == 0 }
+        guard builtIn.count == 1, let display = builtIn.first, display != 0 else { return nil }
         var level: Float = 0
         guard get(display,&level) == 0, (0...1).contains(level) else { return nil }
         return ScreenLevel(display:display,value:Double(level))
     }
-    static func write(_ value: Double, on display: CGDirectDisplayID) -> Bool {
-        guard value.isFinite, read()?.display == display, let set else { return false }
-        return set(display,Float(min(1,max(0.05,value)))) == 0
+    static let driver = BrightnessDriver(read:read) { value,display in
+        guard let set else { return false }
+        return set(display,Float(value)) == 0
     }
 }
 

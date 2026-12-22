@@ -4,6 +4,7 @@ import XCTest
 private final class SimulatedOutput: SoundDriver {
     var reads = 0
     var device: UInt32 = 11
+    var property: UInt32 = 7
     var level = 0.42
     var muted = false
     var canMute = true
@@ -15,7 +16,7 @@ private final class SimulatedOutput: SoundDriver {
     func read() throws -> SoundSnapshot {
         reads += 1
         if let error { throw error }
-        return SoundSnapshot(device:device,property:7,value:level,muted:muted,canMute:canMute)
+        return SoundSnapshot(device:device,property:property,value:level,muted:muted,canMute:canMute)
     }
     func write(_ change: SoundChange, on output: SoundSnapshot) throws {
         guard output.device == device, !reject else { throw SoundFailure.rejected }
@@ -151,6 +152,55 @@ final class OutputSoundTests: XCTestCase {
             XCTAssertNil(sound.current)
             XCTAssertEqual(output.writes.count,scenario == 0 ? 0:1)
         }
+    }
+
+    @MainActor func testInvalidRouteIdentifiersNeverArmSound() async {
+        for missingDevice in [true,false] {
+            let output = SimulatedOutput()
+            if missingDevice { output.device = 0 } else { output.property = 0 }
+            let sound = OutputSound(driver:output)
+            sound.enabled = true
+            XCTAssertFalse(sound.enabled)
+            XCTAssertNil(sound.current)
+            XCTAssertTrue(output.writes.isEmpty)
+        }
+    }
+
+    @MainActor func testMuteCannotReportSuccessAfterUnrelatedLevelOrRouteChange() async throws {
+        for scenario in 0..<3 {
+            let output = SimulatedOutput()
+            let sound = OutputSound(driver:output)
+            sound.enabled = true
+            let sample = try XCTUnwrap(sound.snapshot())
+            output.onWrite = { [weak output] in
+                if scenario == 0 { output?.level = 0.77 }
+                if scenario == 1 { output?.property = 8 }
+                if scenario == 2 { output?.canMute = false }
+            }
+            sound.toggleMute(from:sample)
+            XCTAssertFalse(sound.enabled)
+            XCTAssertNil(sound.current)
+            XCTAssertFalse(sound.pending)
+            XCTAssertEqual(output.writes,[.mute(true)])
+            XCTAssertEqual(sound.status,(scenario == 0 ? SoundFailure.unverified : .route).message)
+        }
+    }
+
+    @MainActor func testLateLevelReadbackOnDifferentDeviceDisarmsWithoutRetry() async throws {
+        let output = SimulatedOutput()
+        let sound = OutputSound(driver:output)
+        sound.enabled = true
+        output.deferWrite = true
+        sound.apply(0.2,from:try XCTUnwrap(sound.snapshot()))
+        XCTAssertTrue(sound.pending)
+        output.device = 22
+        output.level = 0.2
+        for _ in 0..<50 where sound.pending { try await Task.sleep(for:.milliseconds(20)) }
+        XCTAssertFalse(sound.enabled)
+        XCTAssertFalse(sound.pending)
+        XCTAssertEqual(sound.status,SoundFailure.route.message)
+        XCTAssertNil(sound.current)
+        XCTAssertEqual(output.writes,[.level(0.2)])
     }
 
     @MainActor func testLateReadbackBlocksOverlappingWrite() async throws {

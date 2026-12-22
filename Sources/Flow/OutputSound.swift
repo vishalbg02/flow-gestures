@@ -10,6 +10,7 @@ struct SoundSnapshot: Equatable {
     let muted: Bool
     let canMute: Bool
 
+    var valid: Bool { device != kAudioObjectUnknown && property != 0 && (0...1).contains(value) }
     var levelText: String { "\(Int((value * 100).rounded()))%" }
     var summary: String { muted ? "Muted • \(levelText)" : "Volume \(levelText)" }
     func sameRoute(_ other: Self) -> Bool {
@@ -100,7 +101,9 @@ private struct SystemSoundDriver: SoundDriver {
             key = address(kAudioDevicePropertyMute)
             bits = target ? 1 : 0
         }
-        guard writable(id,key.mSelector), try activeDevice() == id else { throw SoundFailure.route }
+        // Read both properties immediately before the write. The default route
+        // can stay the same while volume, mute or a capability changes.
+        guard try read() == output else { throw SoundFailure.route }
         guard AudioObjectSetPropertyData(id,&key,0,nil,UInt32(MemoryLayout<UInt32>.size),&bits) == noErr else {
             throw SoundFailure.rejected
         }
@@ -143,7 +146,7 @@ private struct SystemSoundDriver: SoundDriver {
         guard enabled, !pending else { return }
         do {
             let next = try driver.read()
-            guard (0...1).contains(next.value) else { throw SoundFailure.unreadable }
+            guard next.valid else { throw SoundFailure.unreadable }
             if let current, !current.sameRoute(next) { throw SoundFailure.route }
             if current != next { current = next; status = next.summary }
         } catch { fail(error) }
@@ -204,12 +207,14 @@ private struct SystemSoundDriver: SoundDriver {
         do {
             let actual = try driver.read()
             guard actual.sameRoute(original) else { throw SoundFailure.route }
-            guard (0...1).contains(actual.value) else { throw SoundFailure.unreadable }
+            guard actual.valid else { throw SoundFailure.unreadable }
+            guard actual.canMute == original.canMute else { throw SoundFailure.route }
             switch change {
             case .level(let level):
                 guard actual.muted == original.muted else { throw SoundFailure.unverified }
                 guard abs(level-actual.value) < 0.002 else { return false }
             case .mute(let expected):
+                guard actual.value == original.value else { throw SoundFailure.unverified }
                 guard actual.muted == expected else { return false }
             }
             current = actual

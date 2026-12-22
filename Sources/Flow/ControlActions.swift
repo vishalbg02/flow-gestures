@@ -14,15 +14,11 @@ extension Workspace {
             self.isPlaying = name == nil ? nil : playing
         }
     }
-    func brightness(_ target: Double, display: CGDirectDisplayID) {
-        guard !paused, !runtime.running else { return }
-        guard DisplayLight.write(target,on:display) else {
-            light = DisplayLight.read()
-            controlNote = "Unable to set built-in brightness."
-            return
-        }
-        light = ScreenLevel(display:display,value:min(1,max(0.05,target)))
-        controlNote = "Brightness set to \(Int(((light?.value ?? 0)*100).rounded()))%"
+    func brightness(_ target: Double, from source: ScreenLevel, driver: BrightnessDriver = DisplayLight.driver) {
+        guard !paused, !needsRecovery, !runtime.running, !runtime.capturing else { return }
+        let result = driver.apply(target,from:source)
+        light = result.level
+        controlNote = result.note
     }
     @discardableResult func media(_ command: MediaCommand) -> Bool {
         guard !paused, !runtime.running else { return false }
@@ -62,13 +58,12 @@ extension Workspace {
             guard sound.enabled, let base = soundBase else { return }
             label = sound.toggleMute(from:base); symbol = "speaker.slash"
         case .brightness(let delta):
-            guard let base = baseline, let current = DisplayLight.read(), base.display == current.display,
-                  abs(base.value-current.value) < 0.015 else {
+            guard let base = baseline else {
                 lastAction = "Display changed or unavailable"
                 if config.hud { feedback.show(lastAction,icon:"sun.max",still:reduce,style:config.hudStyle) }
                 return
             }
-            brightness(LiveRoute.level(base:base.value,change:delta,precise:precise ?? config.precise),display:base.display)
+            brightness(LiveRoute.level(base:base.value,change:delta,precise:precise ?? config.precise),from:base)
             label = controlNote; symbol = "sun.max.fill"
         case .media(let command):
             media(command)
