@@ -83,6 +83,27 @@ final class DraftTrialTests:XCTestCase {
         session.dismissDraftPractice()
         XCTAssertEqual(session.remainingTrialEdge(turns.changed),turns.changed.first)
     }
+    @MainActor func testCenterGuideRequiresFullSlideAndNoKeyForEitherDirection() async throws {
+        let saved = Config()
+        let reports = saved.profiles.map { GestureAudit($0,config:saved) }
+        let trial = try XCTUnwrap(GestureAudit.compareDefaults(saved,reports:reports,selecting:[.bottom],centerBottom:true))
+        XCTAssertEqual(trial.changed,[.bottom])
+        let session = Session()
+        session.startCheckFixture(trial.draft,quick:true,edge:.bottom,draft:true)
+        session.checkFixture([Frame(1,0.5,0.03),Frame(1.04,0.5,0.11),Frame(1.08,0.65,0.11)],modifier:.clear)
+        XCTAssertNotEqual(session.turnCue,.lift)
+        session.checkFixture([Frame(1.12,0.68,0.11)],modifier:.clear)
+        XCTAssertEqual(session.turnCue,.lift)
+        session.checkFixture([Frame(1.16,0,0,count:0)],modifier:.clear)
+        XCTAssertEqual(session.checks,["Right"])
+        let left = Movement.turn.frames(edge:.bottom,up:false,config:trial.draft)
+        session.checkFixture(left.map { Frame(2+$0.time,$0.x,$0.y) } + [Frame(2.82,0,0,count:0)],modifier:.clear)
+        XCTAssertEqual(session.checks,["Right","Left"])
+        XCTAssertEqual(session.trialResults[.bottom]?.attempts,[1,1])
+        XCTAssertFalse(session.running || session.capturing)
+        XCTAssertNil(session.lastTurns)
+        XCTAssertEqual(saved,Config())
+    }
     #endif
 
     @MainActor func testLaunchCanPresentOnceAndNeverStartsContactCapture() async {

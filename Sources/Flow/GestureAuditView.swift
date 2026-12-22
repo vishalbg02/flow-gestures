@@ -12,6 +12,8 @@ struct GestureAuditView: View {
     @State private var calculating = false
     @State private var source:Snapshot?
     @State private var trial = false
+    @State private var bottomOnly:GestureAudit.Proposal?
+    @State private var tryingBottom = false
     @State private var lastPractice = DraftReport.absent
     @State private var reviewOnly = false
     @State private var open:String?
@@ -21,6 +23,14 @@ struct GestureAuditView: View {
         let review = reports.filter { $0.rows.contains(where:\.needsReview) }
         VStack(alignment:.leading,spacing:18) {
             Heading("Check all gestures","Simulated slides, taps and everyday movements. No trackpad input or system actions.")
+            if bottomOnly != nil && source == snapshot {
+                Button("Try bottom edge without a key",systemImage:"hand.draw") {
+                    tryingBottom = true
+                    trial = true
+                }
+                .buttonStyle(PrimaryButton())
+                .disabled(m.runtime.running || m.live || m.paused || m.draft != nil || m.picker != nil)
+            }
             DraftResultsView(report:lastPractice)
             if let pinned = m.config.profiles.first(where:{ $0.id == m.pinned }) {
                 Label("Using your \(pinned.name) pin. Excluded apps stay off.",systemImage:"pin")
@@ -127,15 +137,15 @@ struct GestureAuditView: View {
             }
         }
         .onChange(of:trial,initial:true) { _,showingTrial in
-            if !showingTrial { lastPractice = DraftReport.load(from:Session.folder) }
+            if !showingTrial { tryingBottom = false; lastPractice = DraftReport.load(from:Session.folder) }
         }
         .sheet(isPresented:$trial,onDismiss:{ m.runtime.dismissDraftPractice() }) {
-            if let proposal {
-                DraftTrialView(proposal:proposal,session:m.runtime).environmentObject(m)
+            if let selectedTrial = tryingBottom ? bottomOnly : proposal {
+                DraftTrialView(proposal:selectedTrial,session:m.runtime).environmentObject(m)
             }
         }
         .task(id:snapshot) {
-            trial = false; centerBottom = false
+            trial = false; centerBottom = false; bottomOnly = nil; tryingBottom = false
             reports = []; proposal = nil; candidate = nil; source = nil; calculating = false
             var completed = [GestureAudit]()
             for profile in snapshot.config.profiles {
@@ -144,11 +154,13 @@ struct GestureAuditView: View {
                 completed.append(GestureAudit(profile,config:snapshot.config,pinned:snapshot.pin))
             }
             if snapshot.pin == nil {
-                let comparison = await Task.detached(priority:.userInitiated) { [completed] in
-                    GestureAudit.compareDefaults(snapshot.config,reports:completed)
+                let (comparison, single) = await Task.detached(priority:.userInitiated) { [completed] in
+                    (GestureAudit.compareDefaults(snapshot.config,reports:completed),
+                     GestureAudit.compareDefaults(snapshot.config,reports:completed,selecting:[.bottom],centerBottom:true))
                 }.value
                 guard !Task.isCancelled else { return }
                 source = snapshot
+                bottomOnly = single
                 candidate = comparison
                 chosen = Set(comparison?.changed ?? [])
                 proposal = comparison
