@@ -25,6 +25,7 @@ struct Practice: View {
     var body: some View {
         if easy && !more {
             TurnLesson(session:session,edge:selected,more:$more)
+            if !session.running { PracticeReasonPanel() }
         } else {
             if easy && !session.running {
                 Button("Back to two turns",systemImage:"chevron.left") { more = false }.buttonStyle(.link)
@@ -33,7 +34,7 @@ struct Practice: View {
         }
     }
     @ViewBuilder private var advanced: some View {
-        Heading("Physical trackpad","Follow the cues here. Volume, pointer filtering and tool launches stay off.")
+        Heading("Physical trackpad",guided ? "Guided practice uses a sample Option + Volume rule. Your profiles and pins are ignored. No actions run." : "Follow the cues here. Volume, pointer filtering and tool launches stay off.")
         HStack {
             Picker("Mode",selection:$m.guided) {
                 Text("Guided confirmation").tag(true)
@@ -87,7 +88,7 @@ struct Practice: View {
                     Button("Stop") { session.stop() }.keyboardShortcut(.cancelAction).controlSize(.large)
                 } else {
                     Text(guided ? "Practice at your pace" : selected.doubleTap ? "Practice two taps" : "Check your own movements").font(.title2.bold())
-                    Text(!guided && selected.doubleTap ? tapInstruction : guided ? "Two examples, then eight movements. Read each cue before you move. Every preview waits for your choice." : (match.action == .off ? "This edge is off for the selected profile." : "\(tuning.caption) on the \(selected.rawValue.lowercased()). \(tuning.usesTurn ? turnInstruction : tuning.fresh ? "Touch within half a second of pressing the key." : "Start with a clean contact.")"))
+                    Text(match.action == .off ? "Disabled for \(m.profile.name). Open “Why this rule?” below." : !guided && selected.doubleTap ? tapInstruction : guided ? "Two examples, then eight movements. Read each cue before you move. Every preview waits for your choice." : "\(tuning.caption) on the \(selected.rawValue.lowercased()). \(tuning.usesTurn ? turnInstruction : tuning.fresh ? "Touch within half a second of pressing the key." : "Start with a clean contact.")")
                         .foregroundStyle(.white.opacity(0.84)).fixedSize(horizontal:false,vertical:true)
                     if !guided && !selected.doubleTap && match.action != .zoom {
                         Text("Two slides and five ordinary movements. Only the latest completed summary is saved locally.").font(.callout).fixedSize(horizontal:false,vertical:true)
@@ -106,6 +107,7 @@ struct Practice: View {
         }.padding(23).frame(minHeight:218)
         .background(LinearGradient(colors:[Color(red:0.05,green:0.12,blue:0.22),Color(red:0.08,green:0.24,blue:0.37)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:20))
         .foregroundStyle(.white)
+        if !guided && !session.running { PracticeReasonPanel() }
         if !guided && !session.running && Studio.edges.contains(selected) {
             if !session.quickTurn && !session.checks.isEmpty {
                 Card {
@@ -135,7 +137,7 @@ struct Practice: View {
                 if m.config.hud { ProgressView(value:session.level).tint(Color.flow) }
                 Text(session.explanation).foregroundStyle(.secondary)
             }
-            Text(session.checking ? "Follow the cue above. Lift fully between movements. Compact results stay here until you start another practice session." : guided ? "Keep FLOW in front. Start halfway up the right edge. Move about a fifth of the trackpad height, then lift before releasing Option. Confirm a matching slide. Skip any preview when pointing." : selected.doubleTap ? tapInstruction : tuning.usesTurn ? turnInstruction : "Start with one finger near the middle of the \(selected.rawValue.lowercased()). Move \(selected.vertical ? "up or down":"left or right") to preview \(match.action.rawValue). Keep any required key held through lift.")
+            Text(match.action == .off ? "To try a different rule, choose another profile or edge above." : session.checking ? "Follow the cue above. Lift fully between movements. Compact results stay here until you start another practice session." : guided ? "Keep FLOW in front. Start halfway up the right edge. Move about a fifth of the trackpad height, then lift before releasing Option. Confirm a matching slide. Skip any preview when pointing." : selected.doubleTap ? tapInstruction : tuning.usesTurn ? turnInstruction : "Start with one finger near the middle of the \(selected.rawValue.lowercased()). Move \(selected.vertical ? "up or down":"left or right") to preview \(match.action.rawValue). Keep any required key held through lift.")
                 .fixedSize(horizontal:false,vertical:true)
             Text(guided ? "After both examples, FLOW connects to the built-in trackpad through a private macOS framework. Capture pauses while you decide. Switching apps ends practice. Only completed scores are saved locally." : "Start connects to the built-in trackpad through a private macOS framework. Switching apps ends capture.").font(.callout).foregroundStyle(.secondary)
         }
