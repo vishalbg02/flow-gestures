@@ -24,6 +24,10 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current preview
 
+[FLOW 0.8.1](Documentation/Native-Preview/Access-0.8.1/README.md) adds task search, keyboard preview steps and a self-paced **Settings → Start VoiceOver check**. The full-screen button completed a real macOS Space transition in both directions. VoiceOver speech and extended physical use still need confirmation.
+
+Press **⌘K** and try “help”, “right edge”, “voice over check” or “dark mode”. Search explains when a destination stops background gestures. The selected preview in Gestures supports arrow keys without changing system levels.
+
 [FLOW 0.8.0](Documentation/Native-Preview/Controls-0.8.0/README.md) adds **Learn FLOW**, interactive slide and double-tap guides in the menu bar, a full-screen button beside Search and a larger trackpad preview. Both previous synthetic turn misses are covered by regression tests.
 
 <img src="Documentation/Native-Preview/Controls-0.8.0/ControlsFull.png" alt="FLOW Controls in the wide layout" width="820">
