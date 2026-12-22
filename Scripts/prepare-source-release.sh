@@ -87,10 +87,14 @@ rm "$out/actual" "$out/expected"
     printf '%s\n' "$revision" > REVISION
 )
 mkdir "$out/Formula"
+template=Packaging/Homebrew/flow-macos-source.rb.in
+[[ $(git ls-tree "$revision" -- "$template" | cut -d' ' -f1) == 100644 ]] || fail "Missing formula template."
+git show "$revision:$template" > "$out/template"
 sha=$(awk '{print $1}' "$out/SHA256SUMS")
 [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || fail "Invalid archive checksum."
 sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$sha/g" -e "s/@ARCHIVE@/$name.tar.gz/g" \
-    Packaging/Homebrew/flow-macos-source.rb.in > "$out/Formula/flow-macos-source.rb"
+    "$out/template" > "$out/Formula/flow-macos-source.rb"
+rm "$out/template"
 ruby -c "$out/Formula/flow-macos-source.rb" >&2
 trap - EXIT
 echo "Local $1 for $revision. Review licensing and contents before public distribution." >&2

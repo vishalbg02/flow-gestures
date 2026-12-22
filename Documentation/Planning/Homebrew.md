@@ -11,6 +11,8 @@ Run these from a clean repository checkout.
 ./Scripts/prepare-source-release.sh --draft
 ```
 
+From the same reviewed checkout, run `./Scripts/check-source-snapshot.sh /path/to/output` before sharing a candidate. This rebuilds the expected files from HEAD and compares the complete directory, including the formula, with no execution of candidate files. It checks consistency with the local checkout. Publisher identity and license approval are separate checks.
+
 The second command prints the local output folder containing a source archive, checksum, commit ID and `Formula/flow-macos-source.rb`. The source archive uses the committed tree. The formula builds the app locally with Xcode and places it under its own Homebrew prefix. The `flow-macos` launcher opens that copy. `flow-macos --version` reads its packaged version without opening a window. The test checks the generated formula with Homebrew’s parser. It then installs a separate temporary copy of Homebrew, creates a local test tap, substitutes a file URL for the archive, and runs install, test and removal. It checks the launcher, signatures and a settings fixture. Only the temporary Homebrew copy sees the tap and test installation. Homebrew may fetch its own test dependencies.
 
 To exercise an upgrade as well, pass a trusted earlier source release commit with a lower version. The script executes the build scripts and formulae from both commits. For the 0.5.7 to 0.5.8 trial use

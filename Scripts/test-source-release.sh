@@ -32,6 +32,31 @@ cmp "$first"/*.tar.gz "$second"/*.tar.gz
 cmp "$first/Formula/flow-macos-source.rb" "$second/Formula/flow-macos-source.rb"
 root="$PWD"
 echo "PASS repeat archives are byte-identical"
+check=./Scripts/check-source-snapshot.sh
+"$check" "$first"
+expect_mismatch() {
+    if "$check" "$second" > "$work/mismatch" 2>&1; then
+        echo "FAIL accepted a modified snapshot" >&2
+        exit 1
+    fi
+    grep -Fq "FLOW snapshot: $1" "$work/mismatch"
+}
+for file in "$second"/{REVISION,SHA256SUMS,*.tar.gz,Formula/flow-macos-source.rb}; do
+    relative=${file#"$second/"}
+    printf 'changed' >> "$file"
+    expect_mismatch "Changed $relative."
+    cp "$first/$relative" "$file"
+done
+touch "$second/.hidden"
+expect_mismatch "Unexpected snapshot contents."
+rm "$second/.hidden"
+touch "$second/Formula/extra.rb"
+expect_mismatch "Unexpected formula contents."
+rm "$second/Formula/extra.rb"
+rm "$second/REVISION"
+ln -s "$first/REVISION" "$second/REVISION"
+expect_mismatch "Missing or linked REVISION."
+echo "PASS rejected four altered files, two extra files and a linked revision"
 (cd "$first" && shasum -a 256 -c SHA256SUMS)
 gzip -dc "$first"/*.tar.gz >"$work/source.tar"
 test "$(git get-tar-commit-id < "$work/source.tar")" = "$(cat "$first/REVISION")"
