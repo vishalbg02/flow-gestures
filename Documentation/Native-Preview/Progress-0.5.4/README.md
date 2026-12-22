@@ -9,7 +9,7 @@ The saved 0.5.3 practice summary contained two completed bottom-edge directions.
 ## What changed
 
 - **Gesture check** keeps the detailed selection aligned with the bottom-only exercise. **Review bottom edge only** opens the compared draft. Saving the local practice counts never applies it. [Review card](BottomReview.png)
-- **Last saved practice** labels each direction with its activation method. Older reports say “Method unrecorded.” Saving remains optional. The support preview can include totals without revealing methods, key names or the individual edges. [Sample report](Draft-results.png)
+- **Last saved practice** labels each direction with its activation method. Older reports say “Method unrecorded.” Saving remains optional. The support preview can include totals without revealing methods, key names or the individual edges. [Sample report using the test fixture](MethodFixture.png)
 - **Gestures** shows the selected profile’s physical start regions and which edge owns a point. It explains when a corner occupies the selected zone and where an upward and downward slide can start from the same place. [Short zone](Short.png) · [Reserved corner](Reserved.png)
 - **Test Gesture → Why this rule?** compares the selected profile with the last active app. It explains pins, exclusions, inherited activation and skipped rules. [Example with a pinned profile](PracticeReason.png)
 - **Menu bar** previews six assignments, checks the built-in device count on request and flags available rules that also matched ordinary movements in simulation. Start requires confirmation with the same app, profile and capabilities. Stop is immediate. Appearance follows the same System, Light and Dark preference as Settings. [Session preview](MenuReady.png)
