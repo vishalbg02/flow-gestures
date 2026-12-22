@@ -1,8 +1,17 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/.."
-swift build -c release --product Flow
-bin="$(swift build -c release --show-bin-path)"
+if [[ $# == 1 && $1 == --package-release ]]; then
+    # Homebrew builds with its own Swift flags in its formula sandbox.
+    bin="$PWD/.build/release"
+    test -x "$bin/Flow"
+elif [[ $# == 0 ]]; then
+    swift build -c release --product Flow
+    bin="$(swift build -c release --show-bin-path)"
+else
+    echo "Usage: $0 [--package-release]" >&2
+    exit 2
+fi
 app="$PWD/.build/FLOW.app"
 mkdir -p "$app/Contents/"{MacOS,Helpers,Resources}
 cp Resources/Info.plist "$app/Contents/"

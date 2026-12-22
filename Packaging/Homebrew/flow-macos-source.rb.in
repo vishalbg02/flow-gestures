@@ -10,7 +10,8 @@ class FlowMacosSource < Formula
   depends_on macos: :sequoia
 
   def install
-    system "./Scripts/build.sh"
+    system "swift", "build", *std_swift_args, "--product", "Flow"
+    system "./Scripts/build.sh", "--package-release"
     libexec.install ".build/FLOW.app"
     bin.mkpath
     (bin/"flow-macos").write <<~SH
