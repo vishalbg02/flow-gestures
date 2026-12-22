@@ -1,6 +1,19 @@
 import AppKit
 import FlowCore
 
+extension OutputSound {
+    /// Derive feedback from the readback, never from the requested mute state.
+    var feedbackSymbol: String {
+        if pending { return "hourglass" }
+        guard let current, current.summary == status else { return "exclamationmark.triangle" }
+        return current.muted ? "speaker.slash" : "speaker.wave.2.fill"
+    }
+    var muteFeedback: String {
+        guard let current, !current.muted, current.summary == status else { return status }
+        return "Unmuted • \(current.levelText)"
+    }
+}
+
 extension Workspace {
     func refreshDevices() {
         sound.refresh()
@@ -47,21 +60,36 @@ extension Workspace {
               app == NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
               app != Bundle.main.bundleIdentifier else { return }
         let origin = NSRunningApplication.runningApplications(withBundleIdentifier:app).first?.localizedName ?? "App"
+        let prefix = "\(origin) • \(trigger.rawValue) • "
         let label: String
         let symbol: String
+        let id = UUID()
+        let settled: (OutputSound) -> Void = { [weak self] sound in
+            guard let self, self.live else { return }
+            let update = self.feedback.timeline.update(for:id)
+            guard update != .ignore else { return }
+            let result = effect == .mute ? sound.muteFeedback : sound.status
+            self.lastAction = prefix + result
+            guard update == .historyAndHUD, self.config.hud, self.acceptsBackgroundGestures,
+                  NSWorkspace.shared.frontmostApplication?.bundleIdentifier == app else { return }
+            self.feedback.show(result,icon:sound.feedbackSymbol,still:self.reduce,style:self.config.hudStyle,action:id)
+        }
         switch effect {
         case .volume(let change):
             guard sound.enabled, let base = soundBase else { return }
-            label = sound.apply(LiveRoute.level(base:base.value,change:change,precise:precise ?? config.precise,minimum:0),from:base)
-            symbol = "speaker.wave.2.fill"
+            label = sound.apply(LiveRoute.level(base:base.value,change:change,precise:precise ?? config.precise,minimum:0),
+                                from:base,onDeferredResult:settled)
+            symbol = sound.feedbackSymbol
         case .mute:
             guard sound.enabled, let base = soundBase else { return }
-            label = sound.toggleMute(from:base); symbol = "speaker.slash"
+            sound.toggleMute(from:base,onDeferredResult:settled)
+            label = sound.muteFeedback
+            symbol = sound.feedbackSymbol
         case .brightness(let delta):
             guard let base = baseline else {
-                lastAction = "Display changed or unavailable"
-                if config.hud { feedback.show(lastAction,icon:"sun.max",still:reduce,style:config.hudStyle) }
-                return
+                label = "Display changed or unavailable"
+                symbol = "exclamationmark.triangle"
+                break
             }
             brightness(LiveRoute.level(base:base.value,change:delta,precise:precise ?? config.precise),from:base)
             label = controlNote; symbol = "sun.max.fill"
@@ -72,7 +100,14 @@ extension Workspace {
             presentTools(rule,context:origin)
             label = "Quick Tools"; symbol = "square.grid.2x2.fill"
         }
-        lastAction = "\(origin) • \(trigger.rawValue) • \(label)"
-        if config.hud { feedback.show(label,icon:symbol,still:reduce,style:config.hudStyle) }
+        feedback.timeline.latestAction = id
+        // If the user disables sound during verification the callback is
+        // cancelled. Keep history accurate even when there is no readback.
+        switch effect {
+        case .mute where sound.pending: lastAction = prefix + "Mute toggle requested"
+        case .volume where sound.pending: lastAction = prefix + "Volume change requested"
+        default: lastAction = prefix + label
+        }
+        if config.hud { feedback.show(label,icon:symbol,still:reduce,style:config.hudStyle,action:id) }
     }
 }

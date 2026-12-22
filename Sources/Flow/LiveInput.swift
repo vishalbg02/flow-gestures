@@ -29,7 +29,7 @@ struct StabilizationWatch {
     private var watch = StabilizationWatch()
     private var soundBase: SoundSnapshot?
     private var baseline: ScreenLevel?
-    private var lastHUD: Int?
+    private var lastHUD: LevelPreview?
     private var source: String?
     private var lastFrame = 0.0
     #if DEBUG
@@ -45,7 +45,7 @@ struct StabilizationWatch {
 
     func invalidate() {
         stream.invalidate(at:time,touching:contacting)
-        if lastHUD != nil { feedback?.close() }
+        if lastHUD != nil { feedback?.closePreview() }
         router = LiveRouter()
         motion.release(); soundBase = nil
         baseline = nil; lastHUD = nil; source = nil
@@ -107,7 +107,7 @@ struct StabilizationWatch {
                 self.router.sample(Self.modifiers,at:now,button:NSEvent.pressedMouseButtons != 0)
                 if self.router.preview == nil || !owner.stabilize { self.motion.release() }
                 if self.router.preview == nil && self.lastHUD != nil {
-                    owner.feedback.close()
+                    owner.feedback.closePreview()
                     self.lastHUD = nil
                 }
             }
@@ -182,7 +182,14 @@ struct StabilizationWatch {
         let wasDown = contacting
         contacting = frame.count > 0
         lastFrame = now
-        defer { if !contacting { motion.release(); soundBase = nil; baseline = nil; lastHUD = nil; source = nil } }
+        defer {
+            if !contacting {
+                // A focus change can still block the action between matching
+                // the lift and dispatch. Never leave a preview behind.
+                if lastHUD != nil { owner.feedback.closePreview() }
+                motion.release(); soundBase = nil; baseline = nil; lastHUD = nil; source = nil
+            }
+        }
         guard stream.accepts(frame,now:now),
               owner.acceptsBackgroundGestures,
               let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
@@ -203,23 +210,51 @@ struct StabilizationWatch {
         if let change = router.preview, let base, !volume || (owner.sound.enabled && soundBase?.muted == false) {
             if owner.stabilize { motion.renew(now) }
             let level = LiveRoute.level(base:base,change:change,precise:router.precise,minimum:volume ? 0:0.05)
-            let percent = Int((level*100).rounded())
-            if percent != lastHUD {
-                let changed = lastHUD != nil || abs(level-base) > 0.0001
-                lastHUD = percent
-                if changed { Feedback.tick(owner.config) }
-                if owner.config.hud {
+            let preview = LevelPreview(level:level)
+            if preview != lastHUD {
+                if preview.shouldTick(from:lastHUD?.level ?? base) { Feedback.tick(owner.config) }
+                if owner.config.hud, preview.percent != lastHUD?.percent {
                     let label = volume ? "Volume" : "Brightness"
-                    owner.feedback.show("\(label) \(percent)% on lift",icon:volume ? "speaker.wave.2.fill":"sun.max.fill",still:owner.reduce,style:owner.config.hudStyle)
+                    owner.feedback.show("\(label) \(preview.percent)% on lift",icon:volume ? "speaker.wave.2.fill":"sun.max.fill",still:owner.reduce,style:owner.config.hudStyle,untilLift:true)
                 }
+                lastHUD = preview
             }
         } else {
             motion.release()
-            if lastHUD != nil && effect == nil { owner.feedback.close(); lastHUD = nil }
+            if lastHUD != nil && effect == nil { owner.feedback.closePreview(); lastHUD = nil }
         }
         guard let effect, let trigger = router.matched, !contacting,
               NSWorkspace.shared.frontmostApplication?.bundleIdentifier == app else { return }
         owner.perform(effect,from:app,trigger:trigger,baseline:baseline,soundBase:soundBase,precise:router.precise)
+    }
+}
+
+/// Two distinct steps at the clamp can round to the same percentage.
+struct LevelPreview: Equatable {
+    let level: Double
+    var percent: Int { Int((level*100).rounded()) }
+    func shouldTick(from previous: Double) -> Bool { abs(level-previous) > 0.0001 }
+}
+
+/// A new preview replaces the panel but does not replace the last completed
+/// action. Delayed readbacks may still update that row without reopening a HUD.
+struct FeedbackTimeline {
+    enum Update { case ignore, history, historyAndHUD }
+    var latestAction: UUID?
+    private var visibleAction: UUID?
+    private(set) var holding = false
+
+    mutating func present(action: UUID?, untilLift: Bool) {
+        visibleAction = action
+        holding = untilLift
+    }
+    mutating func close() {
+        visibleAction = nil
+        holding = false
+    }
+    func update(for action: UUID) -> Update {
+        guard latestAction == action else { return .ignore }
+        return visibleAction == action ? .historyAndHUD : .history
     }
 }
 
@@ -231,9 +266,17 @@ struct StabilizationWatch {
     }
     private var panel: NSPanel?
     private var hide: Task<Void,Never>?
-    func close() { hide?.cancel(); panel?.orderOut(nil) }
-    func show(_ message: String, icon: String, still: Bool, style: String? = nil) {
-        guard let screen = NSScreen.main else { return }
+    var timeline = FeedbackTimeline()
+    func closePreview() { if timeline.holding { close() } }
+    func close() {
+        timeline.close()
+        hide?.cancel()
+        panel?.orderOut(nil)
+    }
+    func show(_ message: String, icon: String, still: Bool, style: String? = nil,
+              untilLift: Bool = false, action: UUID? = nil) {
+        guard let screen = NSScreen.main else { close(); return }
+        timeline.present(action:action,untilLift:untilLift)
         let box = panel ?? NSPanel(contentRect:NSRect(x:0,y:0,width:330,height:52),
             styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
         panel = box
@@ -248,7 +291,8 @@ struct StabilizationWatch {
         box.setFrameOrigin(NSPoint(x:screen.visibleFrame.midX-165,y:screen.visibleFrame.maxY-90))
         hide?.cancel()
         box.alphaValue = 1; box.orderFrontRegardless()
-        hide = Task { @MainActor in
+        guard !untilLift else { return }
+        hide = Task { @MainActor [weak self] in
             do { try await Task.sleep(for:.milliseconds(1100)) } catch { return }
             if !still && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                 for i in (0..<10).reversed() {
@@ -257,6 +301,8 @@ struct StabilizationWatch {
                     do { try await Task.sleep(for:.milliseconds(16)) } catch { return }
                 }
             }
+            guard !Task.isCancelled else { return }
+            self?.timeline.close()
             box.orderOut(nil)
         }
     }

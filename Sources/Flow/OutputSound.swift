@@ -159,17 +159,18 @@ private struct SystemSoundDriver: SoundDriver {
     }
 
     @discardableResult
-    func apply(_ level: Double, from snapshot: SoundSnapshot) -> String {
+    func apply(_ level: Double, from snapshot: SoundSnapshot, onDeferredResult: ((OutputSound) -> Void)? = nil) -> String {
         guard level.isFinite else { return "Invalid volume" }
-        return commit(.level(min(1,max(0,level))),from:snapshot)
+        return commit(.level(min(1,max(0,level))),from:snapshot,onDeferredResult:onDeferredResult)
     }
 
     @discardableResult
-    func toggleMute(from snapshot: SoundSnapshot) -> String {
-        commit(.mute(!snapshot.muted),from:snapshot)
+    func toggleMute(from snapshot: SoundSnapshot, onDeferredResult: ((OutputSound) -> Void)? = nil) -> String {
+        commit(.mute(!snapshot.muted),from:snapshot,onDeferredResult:onDeferredResult)
     }
 
-    private func commit(_ change: SoundChange, from original: SoundSnapshot) -> String {
+    private func commit(_ change: SoundChange, from original: SoundSnapshot,
+                        onDeferredResult: ((OutputSound) -> Void)?) -> String {
         guard let fresh = snapshot() else { return status }
         guard fresh.sameRoute(original) else { return fail(SoundFailure.route) }
         guard fresh == original else {
@@ -195,9 +196,14 @@ private struct SystemSoundDriver: SoundDriver {
                 for _ in 0..<8 {
                     do { try await Task.sleep(for:.milliseconds(40)) } catch { return }
                     guard let self, self.enabled, self.pending else { return }
-                    if self.verify(change,from:fresh) { return }
+                    if self.verify(change,from:fresh) {
+                        onDeferredResult?(self)
+                        return
+                    }
                 }
-                self?.fail(SoundFailure.unverified)
+                guard let self else { return }
+                self.fail(SoundFailure.unverified)
+                onDeferredResult?(self)
             }
         }
         return status

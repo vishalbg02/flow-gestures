@@ -1,0 +1,123 @@
+import XCTest
+import FlowCore
+@testable import Flow
+
+private final class FeedbackOutput: SoundDriver {
+    var device: UInt32 = 4
+    var muted = true
+    var level = 0.5
+    var writes = [SoundChange]()
+    func read() -> SoundSnapshot {
+        SoundSnapshot(device:device,property:9,value:level,muted:muted,canMute:true)
+    }
+    func write(_ change: SoundChange, on output: SoundSnapshot) throws {
+        // Deliberately defer the device change until the test supplies a readback.
+        writes.append(change)
+    }
+}
+
+final class LiveFeedbackTests: XCTestCase {
+    func testTickFollowsActualStepAtClampEvenWhenPercentDoesNotChange() {
+        for precise in [false,true] {
+            let step = 1.0 / (precise ? 64 : 16)
+            let base = 0.998 - 10 * step
+            let near = LevelPreview(level:LiveRoute.level(base:base,change:10 * step,precise:precise))
+            let limit = LevelPreview(level:LiveRoute.level(base:base,change:11 * step,precise:precise))
+            XCTAssertEqual(near.percent,limit.percent)
+            XCTAssertTrue(near.shouldTick(from:base))
+            XCTAssertTrue(limit.shouldTick(from:near.level))
+            XCTAssertFalse(limit.shouldTick(from:limit.level))
+            XCTAssertTrue(near.shouldTick(from:limit.level))
+            XCTAssertFalse(LevelPreview(level:0.05).shouldTick(from:0.05))
+        }
+    }
+
+    func testDelayedResultCannotReplaceNewPreviewOrReopenDismissedHUD() {
+        var timeline = FeedbackTimeline()
+        let first = UUID()
+        timeline.latestAction = first
+        XCTAssertEqual(timeline.update(for:first),.history)
+        timeline.present(action:first,untilLift:false)
+        XCTAssertEqual(timeline.update(for:first),.historyAndHUD)
+        timeline.present(action:nil,untilLift:true)
+        XCTAssertTrue(timeline.holding)
+        XCTAssertEqual(timeline.update(for:first),.history)
+        timeline.close()
+        XCTAssertFalse(timeline.holding)
+        XCTAssertEqual(timeline.update(for:first),.history)
+        timeline.latestAction = UUID()
+        XCTAssertEqual(timeline.update(for:first),.ignore)
+    }
+
+    @MainActor func testDeferredMuteAndUnmuteUseVerifiedState() async {
+        let driver = FeedbackOutput()
+        let sound = OutputSound(driver:driver)
+        sound.enabled = true
+        for mute in [false,true] {
+            let reply = expectation(description:"Final mute state")
+            sound.toggleMute(from:driver.read()) { output in
+                XCTAssertFalse(output.pending)
+                XCTAssertEqual(output.status,mute ? "Muted • 50%" : "Volume 50%")
+                XCTAssertEqual(output.muteFeedback,mute ? "Muted • 50%" : "Unmuted • 50%")
+                XCTAssertEqual(output.feedbackSymbol,mute ? "speaker.slash" : "speaker.wave.2.fill")
+                reply.fulfill()
+            }
+            XCTAssertTrue(sound.pending)
+            XCTAssertEqual(sound.feedbackSymbol,"hourglass")
+            driver.muted = mute
+            await fulfillment(of:[reply],timeout:2)
+        }
+        XCTAssertEqual(driver.writes,[.mute(false),.mute(true)])
+    }
+
+    @MainActor func testDeferredVolumeOnNewDeviceReportsFailureAndDoesNotRetry() async {
+        let driver = FeedbackOutput()
+        driver.muted = false
+        let sound = OutputSound(driver:driver)
+        sound.enabled = true
+        let reply = expectation(description:"Route changed")
+        sound.apply(0.3,from:driver.read()) { output in
+            XCTAssertFalse(output.enabled)
+            XCTAssertEqual(output.status,SoundFailure.route.message)
+            XCTAssertEqual(output.feedbackSymbol,"exclamationmark.triangle")
+            reply.fulfill()
+        }
+        driver.device += 1
+        driver.level = 0.3
+        await fulfillment(of:[reply],timeout:2)
+        XCTAssertEqual(driver.writes,[.level(0.3)])
+    }
+
+    @MainActor func testStaleMuteAndMutedLevelNeverClaimSuccess() async {
+        let driver = FeedbackOutput()
+        let sound = OutputSound(driver:driver)
+        sound.enabled = true
+        sound.apply(0.8,from:driver.read()) { _ in XCTFail("Muted volume should not verify") }
+        XCTAssertEqual(sound.status,"Muted • Unmute to adjust")
+        let stale = driver.read()
+        driver.level = 0.2
+        sound.toggleMute(from:stale) { _ in XCTFail("Stale mute should not verify") }
+        XCTAssertEqual(sound.status,"Output changed. Try again.")
+        XCTAssertEqual(sound.muteFeedback,sound.status)
+        XCTAssertEqual(sound.feedbackSymbol,"exclamationmark.triangle")
+        XCTAssertTrue(driver.writes.isEmpty)
+    }
+
+    @MainActor func testDisarmingDropsOldCallbackAndTimeoutFailsOnce() async {
+        let driver = FeedbackOutput()
+        let sound = OutputSound(driver:driver)
+        sound.enabled = true
+        sound.toggleMute(from:driver.read()) { _ in XCTFail("Callback belongs to a disabled session") }
+        sound.enabled = false
+        sound.enabled = true
+        let reply = expectation(description:"Current request timed out")
+        sound.toggleMute(from:driver.read()) { output in
+            XCTAssertFalse(output.enabled)
+            XCTAssertEqual(output.status,SoundFailure.unverified.message)
+            XCTAssertEqual(output.feedbackSymbol,"exclamationmark.triangle")
+            reply.fulfill()
+        }
+        await fulfillment(of:[reply],timeout:2)
+        XCTAssertEqual(driver.writes,[.mute(false),.mute(false)])
+    }
+}
