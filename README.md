@@ -20,6 +20,12 @@ The packaged app contains the helper, icon and artwork. Practice waits for Start
 
 Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native renders, packaging and a read-only device inventory. The first replay downloads pinned public recordings. An optional local settings file can be passed as a single argument. Temporary data and test outputs stay under `.build/`. The [source inventory](Documentation/Native-Preview/Turn-0.4/Corpus/README.md) explains the limits of the recordings.
 
+## Current preview
+
+[FLOW 0.5.3](Documentation/Native-Preview/Center-0.5.3/README.md) adds optional keyless bottom turns, a menu-bar panel, local snapshots and a Safari setup guide.
+
+<img src="Documentation/Native-Preview/Center-0.5.3/MenuDark.png" alt="FLOW menu panel showing four edge assignments" width="340">
+
 ## Project guide
 
 - [Product plan](FLOW-PLAN.md) and [launch checklist](Documentation/Planning/Launch-Features.md)

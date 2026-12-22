@@ -1,8 +1,8 @@
 # FLOW launch feature checklist
 
-Updated 21 December 2026 · [Product plan](../../FLOW-PLAN.md) · [P0 results](../../TrackpadLab/Evidence/RESULTS.md) · [SlideSense source review](SlideSense-Comparison.md)
+Updated 22 December 2026 · [Product plan](../../FLOW-PLAN.md) · [P0 results](../../TrackpadLab/Evidence/RESULTS.md) · [SlideSense source review](SlideSense-Comparison.md)
 
-[FLOW 0.5.2 practice and selected changes](../Native-Preview/Check-0.5/Trial/README.md) records the latest physical trial and automated checks. The [launch coverage table](../Native-Preview/Check-0.5/README.md#launch-coverage) describes remaining hardware and release gates. Local Quick Tools workflows now allow manual execution with separate approval for each step. See [0.4.2](../Native-Preview/Turn-0.4/Coach/README.md) for the previous physical results. See [0.4.0](../Native-Preview/Turn-0.4/README.md) for the original test matrix. The boxes below track production acceptance.
+[FLOW 0.5.3](../Native-Preview/Center-0.5.3/README.md) covers keyless bottom turns, menu controls and automated checks. [FLOW 0.5.2](../Native-Preview/Check-0.5/Trial/README.md) records the previous physical practice. The [launch coverage table](../Native-Preview/Check-0.5/README.md#launch-coverage) describes remaining hardware and release gates. Local Quick Tools workflows now allow manual execution with separate approval for each step. See [0.4.2](../Native-Preview/Turn-0.4/Coach/README.md) for the previous physical results. See [0.4.0](../Native-Preview/Turn-0.4/README.md) for the original test matrix. The boxes below track production acceptance.
 
 **Launch goal.** A user can adjust volume and brightness immediately after setup, personalize those same physical edges by app, and try a change without affecting their Mac. Every control below is a target for the first stable release. Empty boxes mean production acceptance is outstanding. The P0 lab and initial beta have narrower scopes.
 

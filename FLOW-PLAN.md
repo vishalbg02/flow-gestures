@@ -1,9 +1,10 @@
 # FLOW
 *Make your Mac flow.*
 
-**Product review · Updated 21 December 2026 · P0 in progress**
+**Product review · Updated 22 December 2026 · P0 in progress**
 
-[FLOW 0.5.2 · Practice results, selective imports and manual workflows](Documentation/Native-Preview/Check-0.5/Trial/README.md)  
+[FLOW 0.5.3 · Center turn, menu bar and verification](Documentation/Native-Preview/Center-0.5.3/README.md)
+
 [Launch feature checklist](Documentation/Planning/Launch-Features.md) · [Native app design](Documentation/Planning/Native-Design.md) · [Feasibility and first 14 days](Documentation/Planning/Feasibility.md)
 
 ## The decision
@@ -118,7 +119,7 @@ These are the original solo full-time estimates for the core. The expanded launc
 ## Identity and release review
 
 - **FLOW** remains the working name. [Logitech Flow](https://www.logitech.com/en-us/software/flow) operates in the mouse/keyboard space and [Flow](https://docs.flow.app/settings/) is already a Mac menu bar timer. This is a concrete discoverability risk. Use “FLOW — Mac Gestures & Automation” as a descriptive working listing. Do a similarity search for software in intended markets before paying for identity work. [IP India](https://tmrsearch.ipindia.gov.in/tmrpublicsearch/) presents authentication and CAPTCHA. [USPTO clearance guidance](https://www.uspto.gov/trademarks/search/comprehensive-clearance-search-similar-trademarks) explains why exact matches alone are insufficient. Legal clearance is open.
-- **Repository** — the authenticated GitHub lookup of [vishalbg02/flow-macos](https://github.com/vishalbg02/flow-macos) returned 404. No visible repository at check time. The name remains unreserved.
+- **Repository** — [vishalbg02/flow-macos](https://github.com/vishalbg02/flow-macos) is private. A public distribution location is still needed for Homebrew.
 - **Domains** — the [.app registry lookup](https://pubapi.registry.google/rdap/domain/flowmac.app) returned “not found” for flowmac.app. The .io WHOIS lookup reported “Domain not found” for flowmac.io and DNS returned NXDOMAIN. Neither is a purchase guarantee. Confirm registrar terms and control before committing to io.flowmac.Flow. Decide a stable signing identity before permission testing.
 - **License** — keep [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) proposed pending confirmation and dependency review. Publish license, notices as applicable, contribution and conduct guidelines, security reporting, supported hardware table, decisions, reproducible build steps, uninstall guide, changelog and dependency inventory.
 - **Distribution** — plan direct Developer ID distribution with hardened runtime, [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), stapling and clean-machine install checks. Apple lists [USD 99 per membership year](https://developer.apple.com/help/account/membership/program-enrollment/) where applicable. Signing access here is unverified. Check the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) separately for public APIs and sandbox constraints. Keep updates manual initially to preserve idle network silence.
@@ -129,4 +130,4 @@ These are the original solo full-time estimates for the core. The expanded launc
 2. **First support target** — start on Apple silicon, propose macOS 15 as a candidate floor and test 15, 26 and 27 before publishing compatibility. Keep Intel open pending actual test hardware.
 3. **Release** — retain FLOW provisionally, Apache 2.0 proposed, direct signed distribution first. Settle the public brand and identifier before release investment.
 
-**Current state · 21 December 2026** — [FLOW 0.5.2](Documentation/Native-Preview/Check-0.5/Trial/README.md) is installed locally. The 0.5.1 physical trial took 15 attempts to complete six directions, including five modifier retries. The revised guide still needs a physical comparison. The unsaved turn draft retained 50 intended matches and removed 15 unintended matches across five simulated profiles. Real usage and distribution checks remain open. In [0.3.1](Documentation/Native-Preview/Movement-0.3.1/README.md) we saw a problem with Slide only. The right-edge Slide only check matched both deliberate slides and one unintended pointing movement out of five controls. The earlier [P0 lab](TrackpadLab/Evidence/RESULTS.md) Option run recognized 12/12 deliberate slides and triggered on 6/24 controls. Physical qualification remains open.
+**Current state · 22 December 2026** — [FLOW 0.5.3](Documentation/Native-Preview/Center-0.5.3/README.md) is installed locally. The private repository tracks source and test history. The Homebrew cask is in pre-release testing. The 0.5.1 physical trial took 15 attempts to complete six directions, including five modifier retries. The revised guide still needs a physical comparison. The unsaved turn draft retained 50 intended matches and removed 15 unintended matches across five simulated profiles. Real usage and distribution checks remain open. In [0.3.1](Documentation/Native-Preview/Movement-0.3.1/README.md) we saw a problem with Slide only. The right-edge Slide only check matched both deliberate slides and one unintended pointing movement out of five controls. The earlier [P0 lab](TrackpadLab/Evidence/RESULTS.md) Option run recognized 12/12 deliberate slides and triggered on 6/24 controls. Physical qualification remains open.

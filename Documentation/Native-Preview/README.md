@@ -1,8 +1,8 @@
 # FLOW native design preview
 
-**Current build** · [FLOW 0.5.2 physical practice, selected changes and manual runs](Check-0.5/Trial/README.md). [FLOW 0.5.1 gesture check, trial and release evidence](Check-0.5/README.md). [FLOW 0.4.2 practice feedback and app previews](Turn-0.4/Coach/README.md). [FLOW 0.4.1 two-turn guide](Turn-0.4/Lesson/README.md). [FLOW 0.4.0 Inward turn, tools and replay results](Turn-0.4/README.md). [FLOW 0.3.1 movement results and automated comparisons](Movement-0.3.1/README.md). [FLOW 0.3.0 capabilities and remaining gates](Studio-0.3/README.md). See [0.2.0 controls and hardware checks](Controls/README.md) for earlier results. Physical actions are opt-in.
+**Current build** · [FLOW 0.5.3 center turn and menu panel](Center-0.5.3/README.md). [FLOW 0.5.2 physical practice, selected changes and manual runs](Check-0.5/Trial/README.md). [FLOW 0.5.1 gesture check, trial and release evidence](Check-0.5/README.md). [FLOW 0.4.2 practice feedback and app previews](Turn-0.4/Coach/README.md). [FLOW 0.4.1 two-turn guide](Turn-0.4/Lesson/README.md). [FLOW 0.4.0 Inward turn, tools and replay results](Turn-0.4/README.md). [FLOW 0.3.1 movement results and automated comparisons](Movement-0.3.1/README.md). [FLOW 0.3.0 capabilities and remaining gates](Studio-0.3/README.md). See [0.2.0 controls and hardware checks](Controls/README.md) for earlier results. Physical actions are opt-in.
 
-21 December 2026 · Apple silicon · macOS 27.2.1
+22 December 2026 · Apple silicon · macOS 27.2.1
 
 The local SwiftUI app uses the approved [design](../../Design/FLOW.html) and [brand assets](../../Design/Brand). The browser prototype stays separate from the native runtime. The app renders a set of animated Bézier curves in SwiftUI Canvas. It pauses the animation when the window becomes inactive, respects reduced motion, and lets the ribbon settle after 3.6 seconds at rest.
 
