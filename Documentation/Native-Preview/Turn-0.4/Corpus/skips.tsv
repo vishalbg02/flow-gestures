@@ -1,0 +1,132 @@
+AlpsPS2-ALPS-DualPoint-TouchPad-non-MT.doubletap.events	no matching device axes
+AlpsPS2-ALPS-DualPoint-TouchPad-non-MT.tap.events	no matching device axes
+CyPS2 Cypress Trackpad.three_finger_press.events	no matching device axes
+CyPS2 Cypress Trackpad.three_finger_tap.events	no matching device axes
+CyPS2 Cypress Trackpad.two_finger_press.events	no matching device axes
+CyPS2 Cypress Trackpad.two_finger_tap.events	no matching device axes
+ETPS2 Elantech Touchpad.Samsung-700Z3A.events	no matching device axes
+SynPS2 Synaptics TouchPad-fdo23890.events	no matching device axes
+SynPS2 Synaptics TouchPad-with-scrollbuttons.events	no matching device axes
+bcm5974.three-finger-click.events	no matching device axes
+alex/null_when_scroll_intended.log	missing axes or slots
+alex/wiggle_when_stationary.log	missing axes or slots
+atlas-1.0/palm-while-typing-3.log	missing initial position
+butterfly1.0/quick_scroll.log	missing axes or slots
+butterfly1.0/stationary_1F.log	missing axes or slots
+butterfly1.0/tap_no_wiggle.log	missing axes or slots
+butterfly2.4/bottom_non_tap.log	missing axes or slots
+butterfly2.4/fat_finger_move.log	missing axes or slots
+butterfly2.4/move_jumped_at_end.log	missing axes or slots
+butterfly2.4/scroll_expected_but_moved.log	missing axes or slots
+eve-1.0/fast_scroll_finger_split.log	missing initial position
+eve-1.0/hover_move.log	missing initial position
+eve-1.0/scroll_no_pinch_6.log	missing initial position
+eve-1.0/scroll_no_pinch_7.log	missing initial position
+eve-1.0/type_touch.log	missing initial position
+gnawty-elan-4.0/swipe_left_traditional.log	duplicate
+gnawty-elan-4.0/swipe_up_traditional.log	duplicate
+link/accidental_2F_click.log	missing axes or slots
+link/base_click.log	missing axes or slots
+link/base_drumroll_click.log	missing axes or slots
+link/base_drumroll_tap.log	missing axes or slots
+link/base_palm_presence_both.log	missing axes or slots
+link/base_palm_thumb_pointing_left.log	missing axes or slots
+link/base_right_click.log	missing axes or slots
+link/base_right_click_1_sec_interval.log	missing axes or slots
+link/base_right_tap.log	missing axes or slots
+link/base_scroll_down.log	missing axes or slots
+link/base_scroll_left.log	missing axes or slots
+link/base_scroll_right.log	missing axes or slots
+link/base_scroll_up.log	missing axes or slots
+link/base_scroll_up_regardless_prior_state.log	missing axes or slots
+link/base_single_finger_click_and_select.log	missing axes or slots
+link/base_single_finger_tap_and_half.log	missing axes or slots
+link/base_tap.log	missing axes or slots
+link/bottom_tap.log	missing axes or slots
+link/button_middle_click_variations.log	missing axes or slots
+link/button_right_click_no_wiggle.log	missing axes or slots
+link/button_right_click_variations.log	duplicate
+link/click_before_finger.log	missing axes or slots
+link/dummy.log	missing axes or slots
+link/generous_tap_drag.log	missing axes or slots
+link/left_when_right_click_intended_1.log	missing axes or slots
+link/left_when_right_click_intended_2.log	missing axes or slots
+link/left_when_right_click_intended_3.log	missing axes or slots
+link/light_tap_click.log	missing axes or slots
+link/merge_1.log	missing axes or slots
+link/merge_2.log	missing axes or slots
+link/merge_3.log	missing axes or slots
+link/merge_4.log	missing axes or slots
+link/merge_5.log	missing axes or slots
+link/middle_button_with_thumb.log	missing axes or slots
+link/move_then_tap1.log	missing axes or slots
+link/move_then_tap2.log	missing axes or slots
+link/move_then_tap3.log	missing axes or slots
+link/move_then_tap4.log	missing axes or slots
+link/move_then_tap5.log	missing axes or slots
+link/move_then_tap6.log	missing axes or slots
+link/move_then_tap7.log	missing axes or slots
+link/move_then_tap8.log	missing axes or slots
+link/resting_2F_with_thumb_click.log	missing axes or slots
+link/resting_thumb_scroll.log	missing axes or slots
+link/scrolling_with_low_press_fingers.log	missing axes or slots
+link/simple_3f_swipe.log	missing axes or slots
+link/stationary_finger.log	missing axes or slots
+link/ttc_with_palm.log	missing axes or slots
+link/zerofingerclick.log	missing axes or slots
+logitech-m650-1.0/fast_initial_scroll.log	not a trackpad
+logitech-t620/accidental_back_fling.log	not a trackpad
+logitech-t620/accidental_scroll.log	not a trackpad
+logitech-t620/extra_move.log	not a trackpad
+logitech-t620/jerky_scroll.log	not a trackpad
+logitech-t620/low_dpi_move.log	not a trackpad
+logitech-t620/reverse_liftoff.log	not a trackpad
+logitech-t620/reverse_scroll_on_lift.log	not a trackpad
+logitech-t620/scroll_on_lift.log	not a trackpad
+lumpy/base_button_drag.log	missing axes or slots
+lumpy/base_click.log	missing axes or slots
+lumpy/base_fling.log	missing axes or slots
+lumpy/base_move.log	missing axes or slots
+lumpy/base_scroll_h.log	missing axes or slots
+lumpy/base_scroll_v.log	missing axes or slots
+lumpy/brush_after_move.log	missing axes or slots
+lumpy/dummy.log	duplicate
+lumpy/scroll_without_fling.log	missing axes or slots
+lumpy/scroll_without_fling2.log	missing axes or slots
+magicmouse/accel_custom.log	not a trackpad
+magicmouse/accel_new.log	not a trackpad
+magicmouse/accel_old.log	not a trackpad
+magicmouse/move_with_resent_packets.log	not a trackpad
+magicmouse/no_scrolls.log	not a trackpad
+magicmouse/scroll_custom.log	not a trackpad
+magicmouse/scroll_normal.log	not a trackpad
+ms-precision-mouse-1.0/fast_scroll.log	missing axes or slots
+ms-precision-mouse-1.0/jerky_scroll.log	missing axes or slots
+parrot1.2/quick_scroll.log	missing axes or slots
+parrot1.2/small-direction-change.log	missing axes or slots
+parrot1.2/thumb_split_merge_move.log	missing axes or slots
+parrot1.2/thumb_split_merge_ratio.log	missing axes or slots
+snow1.3/2F_TTC_with_1F_on_edge.log	missing axes or slots
+snow1.3/base_edge_palm.log	missing axes or slots
+snow1.3/base_right_click.log	missing axes or slots
+snow1.3/brush_after_move.log	missing axes or slots
+snow1.3/move_then_light_tap.log	missing axes or slots
+snow1.3/move_then_tap.log	missing axes or slots
+snow1.3/palm_envelope_move.log	missing axes or slots
+snow1.3/palm_tap.log	missing axes or slots
+snow1.3/scroll_with_pause.log	missing axes or slots
+snow1.3/slowscroll.log	missing axes or slots
+snow1.3/snow_thumb_split.log	missing axes or slots
+snow1.3/top_edge_move.log	missing axes or slots
+snow1.3/top_edge_tap.log	missing axes or slots
+snow1.3/vertical_scrolls_down.log	missing axes or slots
+snow2.3/bottom_tap_click.log	missing axes or slots
+snow2.3/quick_scroll.log	missing axes or slots
+snow2.3/scroll_down_fling.log	missing axes or slots
+snow2.3/scroll_down_fling2.log	missing axes or slots
+snow2.3/slow_start_scroll.log	missing axes or slots
+snow2.3/zerofingerclick.log	missing axes or slots
+spring1/dummy.log	duplicate
+spring1/merge_4.log	duplicate
+spring1/wiggling_when_stationary.log	missing axes or slots
+stout/cursor_jump_when_arrival.log	missing axes or slots

@@ -1,0 +1,193 @@
+file	frames	lifts	single	startsAtSide	partialEnd	direct	turn	turnRight	turnPreviewFrames	hits
+synthetic/OpenGestures-sidl/0.06-up-0.4-clean	94	1	1	1	0	0	1	1	23	94:R+
+synthetic/OpenGestures-sidl/0.06-up-0.4-extra	94	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.06-up-1-clean	94	1	1	1	0	0	1	1	23	94:R+
+synthetic/OpenGestures-sidl/0.06-up-1-extra	94	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.06-up-2.5-clean	94	1	1	1	0	0	1	1	23	94:R+
+synthetic/OpenGestures-sidl/0.06-up-2.5-extra	94	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.06-down-0.4-clean	94	1	1	1	0	0	1	1	23	94:R-
+synthetic/OpenGestures-sidl/0.06-down-0.4-extra	94	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.06-down-1-clean	94	1	1	1	0	0	1	1	23	94:R-
+synthetic/OpenGestures-sidl/0.06-down-1-extra	94	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.06-down-2.5-clean	94	1	1	1	0	0	1	1	23	94:R-
+synthetic/OpenGestures-sidl/0.06-down-2.5-extra	94	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.08-up-0.4-clean	97	1	1	1	0	0	1	1	23	97:R+
+synthetic/OpenGestures-sidl/0.08-up-0.4-extra	97	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.08-up-1-clean	97	1	1	1	0	0	1	1	23	97:R+
+synthetic/OpenGestures-sidl/0.08-up-1-extra	97	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.08-up-2.5-clean	97	1	1	1	0	0	1	1	23	97:R+
+synthetic/OpenGestures-sidl/0.08-up-2.5-extra	97	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.08-down-0.4-clean	97	1	1	1	0	0	1	1	23	97:R-
+synthetic/OpenGestures-sidl/0.08-down-0.4-extra	97	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.08-down-1-clean	97	1	1	1	0	0	1	1	23	97:R-
+synthetic/OpenGestures-sidl/0.08-down-1-extra	97	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.08-down-2.5-clean	97	1	1	1	0	0	1	1	23	97:R-
+synthetic/OpenGestures-sidl/0.08-down-2.5-extra	97	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.1-up-0.4-clean	99	1	1	1	0	0	1	1	23	99:R+
+synthetic/OpenGestures-sidl/0.1-up-0.4-extra	99	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.1-up-1-clean	99	1	1	1	0	0	1	1	23	99:R+
+synthetic/OpenGestures-sidl/0.1-up-1-extra	99	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.1-up-2.5-clean	99	1	1	1	0	0	1	1	23	99:R+
+synthetic/OpenGestures-sidl/0.1-up-2.5-extra	99	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.1-down-0.4-clean	99	1	1	1	0	0	1	1	23	99:R-
+synthetic/OpenGestures-sidl/0.1-down-0.4-extra	99	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.1-down-1-clean	99	1	1	1	0	0	1	1	23	99:R-
+synthetic/OpenGestures-sidl/0.1-down-1-extra	99	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.1-down-2.5-clean	99	1	1	1	0	0	1	1	23	99:R-
+synthetic/OpenGestures-sidl/0.1-down-2.5-extra	99	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.12-up-0.4-clean	102	1	1	1	0	0	1	1	23	102:R+
+synthetic/OpenGestures-sidl/0.12-up-0.4-extra	102	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.12-up-1-clean	102	1	1	1	0	0	1	1	23	102:R+
+synthetic/OpenGestures-sidl/0.12-up-1-extra	102	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.12-up-2.5-clean	102	1	1	1	0	0	1	1	23	102:R+
+synthetic/OpenGestures-sidl/0.12-up-2.5-extra	102	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.12-down-0.4-clean	102	1	1	1	0	0	1	1	23	102:R-
+synthetic/OpenGestures-sidl/0.12-down-0.4-extra	102	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.12-down-1-clean	102	1	1	1	0	0	1	1	23	102:R-
+synthetic/OpenGestures-sidl/0.12-down-1-extra	102	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-sidl/0.12-down-2.5-clean	102	1	1	1	0	0	1	1	23	102:R-
+synthetic/OpenGestures-sidl/0.12-down-2.5-extra	102	1	0	1	0	0	0	0	22	
+synthetic/OpenGestures-slidesense/0.06-up-0.4-clean	160	1	1	1	0	0	1	1	81	160:R+
+synthetic/OpenGestures-slidesense/0.06-up-0.4-extra	160	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.06-up-1-clean	160	1	1	1	0	0	1	1	81	160:R+
+synthetic/OpenGestures-slidesense/0.06-up-1-extra	160	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.06-up-2.5-clean	160	1	1	1	0	0	1	1	81	160:R+
+synthetic/OpenGestures-slidesense/0.06-up-2.5-extra	160	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.06-down-0.4-clean	160	1	1	1	0	0	1	1	81	160:R-
+synthetic/OpenGestures-slidesense/0.06-down-0.4-extra	160	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.06-down-1-clean	160	1	1	1	0	0	1	1	81	160:R-
+synthetic/OpenGestures-slidesense/0.06-down-1-extra	160	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.06-down-2.5-clean	160	1	1	1	0	0	1	1	81	160:R-
+synthetic/OpenGestures-slidesense/0.06-down-2.5-extra	160	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.08-up-0.4-clean	163	1	1	1	0	0	1	1	81	163:R+
+synthetic/OpenGestures-slidesense/0.08-up-0.4-extra	163	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.08-up-1-clean	163	1	1	1	0	0	1	1	81	163:R+
+synthetic/OpenGestures-slidesense/0.08-up-1-extra	163	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.08-up-2.5-clean	163	1	1	1	0	0	1	1	81	163:R+
+synthetic/OpenGestures-slidesense/0.08-up-2.5-extra	163	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.08-down-0.4-clean	163	1	1	1	0	0	1	1	81	163:R-
+synthetic/OpenGestures-slidesense/0.08-down-0.4-extra	163	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.08-down-1-clean	163	1	1	1	0	0	1	1	81	163:R-
+synthetic/OpenGestures-slidesense/0.08-down-1-extra	163	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.08-down-2.5-clean	163	1	1	1	0	0	1	1	81	163:R-
+synthetic/OpenGestures-slidesense/0.08-down-2.5-extra	163	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.1-up-0.4-clean	165	1	1	1	0	0	1	1	81	165:R+
+synthetic/OpenGestures-slidesense/0.1-up-0.4-extra	165	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.1-up-1-clean	165	1	1	1	0	0	1	1	81	165:R+
+synthetic/OpenGestures-slidesense/0.1-up-1-extra	165	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.1-up-2.5-clean	165	1	1	1	0	0	1	1	81	165:R+
+synthetic/OpenGestures-slidesense/0.1-up-2.5-extra	165	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.1-down-0.4-clean	165	1	1	1	0	0	1	1	81	165:R-
+synthetic/OpenGestures-slidesense/0.1-down-0.4-extra	165	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.1-down-1-clean	165	1	1	1	0	0	1	1	81	165:R-
+synthetic/OpenGestures-slidesense/0.1-down-1-extra	165	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.1-down-2.5-clean	165	1	1	1	0	0	1	1	81	165:R-
+synthetic/OpenGestures-slidesense/0.1-down-2.5-extra	165	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.12-up-0.4-clean	168	1	1	1	0	0	1	1	81	168:R+
+synthetic/OpenGestures-slidesense/0.12-up-0.4-extra	168	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.12-up-1-clean	168	1	1	1	0	0	1	1	81	168:R+
+synthetic/OpenGestures-slidesense/0.12-up-1-extra	168	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.12-up-2.5-clean	168	1	1	1	0	0	1	1	81	168:R+
+synthetic/OpenGestures-slidesense/0.12-up-2.5-extra	168	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.12-down-0.4-clean	168	1	1	1	0	0	1	1	81	168:R-
+synthetic/OpenGestures-slidesense/0.12-down-0.4-extra	168	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.12-down-1-clean	168	1	1	1	0	0	1	1	81	168:R-
+synthetic/OpenGestures-slidesense/0.12-down-1-extra	168	1	0	1	0	0	0	0	80	
+synthetic/OpenGestures-slidesense/0.12-down-2.5-clean	168	1	1	1	0	0	1	1	81	168:R-
+synthetic/OpenGestures-slidesense/0.12-down-2.5-extra	168	1	0	1	0	0	0	0	80	
+synthetic/edgy-sidl/0.06-up-0.4-clean	88	1	1	1	0	0	1	1	23	88:R+
+synthetic/edgy-sidl/0.06-up-0.4-extra	88	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.06-up-1-clean	88	1	1	1	0	0	1	1	23	88:R+
+synthetic/edgy-sidl/0.06-up-1-extra	88	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.06-up-2.5-clean	88	1	1	1	0	0	1	1	23	88:R+
+synthetic/edgy-sidl/0.06-up-2.5-extra	88	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.06-down-0.4-clean	88	1	1	1	0	0	1	1	23	88:R-
+synthetic/edgy-sidl/0.06-down-0.4-extra	88	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.06-down-1-clean	88	1	1	1	0	0	1	1	23	88:R-
+synthetic/edgy-sidl/0.06-down-1-extra	88	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.06-down-2.5-clean	88	1	1	1	0	0	1	1	23	88:R-
+synthetic/edgy-sidl/0.06-down-2.5-extra	88	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.08-up-0.4-clean	89	1	1	1	0	0	1	1	23	89:R+
+synthetic/edgy-sidl/0.08-up-0.4-extra	89	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.08-up-1-clean	89	1	1	1	0	0	1	1	23	89:R+
+synthetic/edgy-sidl/0.08-up-1-extra	89	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.08-up-2.5-clean	89	1	1	1	0	0	1	1	23	89:R+
+synthetic/edgy-sidl/0.08-up-2.5-extra	89	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.08-down-0.4-clean	89	1	1	1	0	0	1	1	23	89:R-
+synthetic/edgy-sidl/0.08-down-0.4-extra	89	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.08-down-1-clean	89	1	1	1	0	0	1	1	23	89:R-
+synthetic/edgy-sidl/0.08-down-1-extra	89	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.08-down-2.5-clean	89	1	1	1	0	0	1	1	23	89:R-
+synthetic/edgy-sidl/0.08-down-2.5-extra	89	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.1-up-0.4-clean	91	1	1	1	0	0	1	1	23	91:R+
+synthetic/edgy-sidl/0.1-up-0.4-extra	91	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.1-up-1-clean	91	1	1	1	0	0	1	1	23	91:R+
+synthetic/edgy-sidl/0.1-up-1-extra	91	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.1-up-2.5-clean	91	1	1	1	0	0	1	1	23	91:R+
+synthetic/edgy-sidl/0.1-up-2.5-extra	91	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.1-down-0.4-clean	91	1	1	1	0	0	1	1	23	91:R-
+synthetic/edgy-sidl/0.1-down-0.4-extra	91	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.1-down-1-clean	91	1	1	1	0	0	1	1	23	91:R-
+synthetic/edgy-sidl/0.1-down-1-extra	91	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.1-down-2.5-clean	91	1	1	1	0	0	1	1	23	91:R-
+synthetic/edgy-sidl/0.1-down-2.5-extra	91	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.12-up-0.4-clean	92	1	1	1	0	0	1	1	23	92:R+
+synthetic/edgy-sidl/0.12-up-0.4-extra	92	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.12-up-1-clean	92	1	1	1	0	0	1	1	23	92:R+
+synthetic/edgy-sidl/0.12-up-1-extra	92	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.12-up-2.5-clean	92	1	1	1	0	0	1	1	23	92:R+
+synthetic/edgy-sidl/0.12-up-2.5-extra	92	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.12-down-0.4-clean	92	1	1	1	0	0	1	1	23	92:R-
+synthetic/edgy-sidl/0.12-down-0.4-extra	92	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.12-down-1-clean	92	1	1	1	0	0	1	1	23	92:R-
+synthetic/edgy-sidl/0.12-down-1-extra	92	1	0	1	0	0	0	0	22	
+synthetic/edgy-sidl/0.12-down-2.5-clean	92	1	1	1	0	0	1	1	23	92:R-
+synthetic/edgy-sidl/0.12-down-2.5-extra	92	1	0	1	0	0	0	0	22	
+synthetic/edgy-slidesense/0.06-up-0.4-clean	154	1	1	1	0	0	1	1	81	154:R+
+synthetic/edgy-slidesense/0.06-up-0.4-extra	154	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.06-up-1-clean	154	1	1	1	0	0	1	1	81	154:R+
+synthetic/edgy-slidesense/0.06-up-1-extra	154	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.06-up-2.5-clean	154	1	1	1	0	0	1	1	81	154:R+
+synthetic/edgy-slidesense/0.06-up-2.5-extra	154	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.06-down-0.4-clean	154	1	1	1	0	0	1	1	81	154:R-
+synthetic/edgy-slidesense/0.06-down-0.4-extra	154	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.06-down-1-clean	154	1	1	1	0	0	1	1	81	154:R-
+synthetic/edgy-slidesense/0.06-down-1-extra	154	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.06-down-2.5-clean	154	1	1	1	0	0	1	1	81	154:R-
+synthetic/edgy-slidesense/0.06-down-2.5-extra	154	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.08-up-0.4-clean	155	1	1	1	0	0	1	1	81	155:R+
+synthetic/edgy-slidesense/0.08-up-0.4-extra	155	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.08-up-1-clean	155	1	1	1	0	0	1	1	81	155:R+
+synthetic/edgy-slidesense/0.08-up-1-extra	155	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.08-up-2.5-clean	155	1	1	1	0	0	1	1	81	155:R+
+synthetic/edgy-slidesense/0.08-up-2.5-extra	155	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.08-down-0.4-clean	155	1	1	1	0	0	1	1	81	155:R-
+synthetic/edgy-slidesense/0.08-down-0.4-extra	155	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.08-down-1-clean	155	1	1	1	0	0	1	1	81	155:R-
+synthetic/edgy-slidesense/0.08-down-1-extra	155	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.08-down-2.5-clean	155	1	1	1	0	0	1	1	81	155:R-
+synthetic/edgy-slidesense/0.08-down-2.5-extra	155	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.1-up-0.4-clean	157	1	1	1	0	0	1	1	81	157:R+
+synthetic/edgy-slidesense/0.1-up-0.4-extra	157	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.1-up-1-clean	157	1	1	1	0	0	1	1	81	157:R+
+synthetic/edgy-slidesense/0.1-up-1-extra	157	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.1-up-2.5-clean	157	1	1	1	0	0	1	1	81	157:R+
+synthetic/edgy-slidesense/0.1-up-2.5-extra	157	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.1-down-0.4-clean	157	1	1	1	0	0	1	1	81	157:R-
+synthetic/edgy-slidesense/0.1-down-0.4-extra	157	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.1-down-1-clean	157	1	1	1	0	0	1	1	81	157:R-
+synthetic/edgy-slidesense/0.1-down-1-extra	157	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.1-down-2.5-clean	157	1	1	1	0	0	1	1	81	157:R-
+synthetic/edgy-slidesense/0.1-down-2.5-extra	157	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.12-up-0.4-clean	158	1	1	1	0	0	1	1	81	158:R+
+synthetic/edgy-slidesense/0.12-up-0.4-extra	158	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.12-up-1-clean	158	1	1	1	0	0	1	1	81	158:R+
+synthetic/edgy-slidesense/0.12-up-1-extra	158	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.12-up-2.5-clean	158	1	1	1	0	0	1	1	81	158:R+
+synthetic/edgy-slidesense/0.12-up-2.5-extra	158	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.12-down-0.4-clean	158	1	1	1	0	0	1	1	81	158:R-
+synthetic/edgy-slidesense/0.12-down-0.4-extra	158	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.12-down-1-clean	158	1	1	1	0	0	1	1	81	158:R-
+synthetic/edgy-slidesense/0.12-down-1-extra	158	1	0	1	0	0	0	0	80	
+synthetic/edgy-slidesense/0.12-down-2.5-clean	158	1	1	1	0	0	1	1	81	158:R-
+synthetic/edgy-slidesense/0.12-down-2.5-extra	158	1	0	1	0	0	0	0	80	

@@ -1,0 +1,26 @@
+search	query	returned	totalReported
+0	trackpad edge macos	111	111
+1	trackpad gesture macos language:Swift	198	198
+2	touchpad gesture dataset	0	0
+3	trackpad dataset	2	2
+4	touchpad dataset	0	0
+5	trackpad recorder	3	3
+6	multitouchsupport	16	16
+7	touchpad gesture recognition	11	11
+8	trackpad gesture recording in:readme language:Swift	100	861
+9	trackpad "inward" gesture in:readme language:Swift	56	56
+10	trackpad "replay" gestures in:readme language:Swift	100	282
+11	touchpad traces	1	1
+12	touchpad recording	5	5
+13	touchpad gesture classification	0	0
+14	macbook touchpad gestures dataset in:readme	32	32
+15	macos touchpad edges	3	3
+16	macos trackpad "fixtures" in:readme	100	1390
+17	"edge" "trackpad" "replay" in:readme language:Swift	100	259
+18	"recorded" "trackpad" "gestures" in:readme language:Swift	100	960
+19	"trackpad" "jsonl" in:readme language:swift	100	158
+20	"inward" "trackpad" in:readme gesture	100	268
+21	"trackpad" "L-shaped" in:readme gestures	39	39
+22	"trackpad" "right angle" in:readme gesture	79	79
+23	"edge" "trackpad" slide	57	57
+24	"touchpad" "evemu" in:readme	19	19

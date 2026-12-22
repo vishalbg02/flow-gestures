@@ -1,0 +1,4 @@
+# An empty final field in a tab-separated recording is significant.
+*.tsv -whitespace
+*.png binary
+*.icns binary

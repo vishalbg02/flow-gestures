@@ -1,0 +1,31 @@
+# FLOW
+
+*Make your Mac flow.*
+
+FLOW is a native macOS menu-bar app for physical trackpad gestures. Assign an action to an edge, check which rule wins in each app, and rehearse a change before saving it. Quick Tools, application profiles, local snapshots and the practice guide work together in a SwiftUI and AppKit application.
+
+**Development build.** The experimental input helper uses a private macOS framework. The current target is Apple silicon with a built-in trackpad. The build floor is macOS 15. Supported hardware and OS versions still require qualification.
+
+## Build and check
+
+Use a Mac with Xcode, Swift 6 and Python 3. From the project root run
+
+```sh
+swift test
+./Scripts/build.sh
+open .build/FLOW.app --args --gesture-check
+```
+
+The packaged app contains the helper, icon and artwork. Practice waits for Start. Sound controls and pointer stabilization stay off until explicitly enabled.
+
+Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native renders, packaging and a read-only device inventory. The first replay downloads pinned public recordings. An optional local settings file can be passed as a single argument. Temporary data and test outputs stay under `.build/`. The [source inventory](Documentation/Native-Preview/Turn-0.4/Corpus/README.md) explains the limits of the recordings.
+
+## Project guide
+
+- [Product plan](FLOW-PLAN.md) and [launch checklist](Documentation/Planning/Launch-Features.md)
+- [Native app previews](Documentation/Native-Preview/README.md) and [physical gesture lab](TrackpadLab/README.md)
+- [Developer ID staging](Documentation/Planning/Release-Preparation.md) and [Homebrew packaging](Documentation/Planning/Homebrew.md)
+
+Homebrew distribution is pending. The repository is private and the development build uses ad hoc signing. Do not distribute this build as a production release.
+
+Historical reports reference local evidence. Raw personal practice files, signing materials, machine logs and generated builds are intentionally excluded from Git. The checked-in tests use fixtures and the reports distinguish simulations from physical observations.
