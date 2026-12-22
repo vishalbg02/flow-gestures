@@ -53,10 +53,12 @@ struct StripWheel {
     }
 
     func open(_ m: Workspace) {
-        guard let visibleFrame = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame,
+        guard m.canUseTools, m.picker == nil,
+              let visibleFrame = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame,
               begin(m.sound,permitted:{ [weak m] in
                   guard let m else { return false }
-                  return !m.paused && !m.runtime.running && m.draft == nil && m.picker == nil
+                  return !m.paused && !m.needsRecovery && !m.showingEveryday && !m.everyday.running &&
+                      !m.runtime.running && !m.runtime.capturing && m.draft == nil && m.picker == nil
               }) else { return }
         m.input.invalidate()
         m.feedback.close()

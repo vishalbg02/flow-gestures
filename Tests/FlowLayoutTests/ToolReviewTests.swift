@@ -88,6 +88,41 @@ final class ToolReviewTests: XCTestCase {
         XCTAssertNil(m.toolReview)
     }
 
+    @MainActor func testEverydayGuideAndPracticeBlockAllPickerActions() async throws {
+        for passive in [true,false] {
+            let m = model()
+            m.open(site)
+            let pending = try XCTUnwrap(m.toolReview)
+            if passive { m.showingEveryday = true } else { m.runtime.running = true }
+            XCTAssertFalse(m.canUseTools)
+            m.confirmTool(pending)
+            XCTAssertNil(m.picker)
+            m.openShortcutItem(site)
+            m.openTools()
+            m.presentTools(m.config.resolve(.shortcut,app:"*"),context:"Example")
+            XCTAssertNil(m.picker)
+            m.picker = m.config.resolve(.shortcut,app:"*")
+            m.open(site)
+            XCTAssertNil(m.picker)
+            XCTAssertNil(m.toolReview)
+            XCTAssertFalse(m.everyday.running)
+        }
+    }
+
+    @MainActor func testChangingRulesInvalidatesPendingChoiceAndApproval() async throws {
+        let m = model()
+        m.config.profiles[0].tools.reverse()
+        m.open(site)
+        XCTAssertNil(m.picker)
+        m.picker = m.config.resolve(.shortcut,app:"*")
+        m.open(site)
+        let pending = try XCTUnwrap(m.toolReview)
+        m.config.profiles[0].bindings[.shortcut] = .off
+        m.confirmTool(pending)
+        XCTAssertNil(m.picker)
+        XCTAssertNil(m.toolReview)
+    }
+
     @MainActor func testPickerLayoutWithMissingAppAndReviews() async throws {
         _ = NSApplication.shared
         for state in ["Choices","Link","Shortcut"] {

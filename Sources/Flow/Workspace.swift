@@ -83,7 +83,15 @@ enum Page: String, CaseIterable, Identifiable {
     @Published var issue: String?
     @Published var notice = ""
     @Published var canUndo = false
-    @Published var picker: Match? { didSet { toolReview = nil } }
+    private var pickerOrigin:String?
+    private var pickerConfig:Config?
+    @Published var picker: Match? {
+        didSet {
+            toolReview = nil
+            pickerOrigin = picker == nil ? nil : front
+            pickerConfig = picker == nil ? nil : config
+        }
+    }
     @Published var toolReview: ToolReview?
     var openDestination: (URL) -> Bool = { NSWorkspace.shared.open($0) }
     @Published var context = ""
@@ -214,7 +222,10 @@ enum Page: String, CaseIterable, Identifiable {
                 var id = EventHotKeyID()
                 guard GetEventParameter(event,EventParamName(kEventParamDirectObject),EventParamType(typeEventHotKeyID),nil,MemoryLayout<EventHotKeyID>.size,nil,&id) == noErr,
                       id.signature == 0x464C4F57, id.id == 1 else { return OSStatus(eventNotHandledErr) }
-                MainActor.assumeIsolated { Unmanaged<Workspace>.fromOpaque(ptr).takeUnretainedValue().openTools() }
+                MainActor.assumeIsolated {
+                    let model = Unmanaged<Workspace>.fromOpaque(ptr).takeUnretainedValue()
+                    if model.hotkey != nil && model.config.shortcut { model.openTools() }
+                }
                 return noErr
             },1,&spec,Unmanaged.passUnretained(self).toOpaque(),&handler)
             if result != noErr { shortcutStatus = "Unavailable"; return }
@@ -228,19 +239,26 @@ enum Page: String, CaseIterable, Identifiable {
     var menuPresented = false {
         didSet { if menuPresented != oldValue { input.invalidate(); everyday.interrupt() } }
     }
+    var canUseTools:Bool {
+        !showingEveryday && !everyday.running && !paused && !needsRecovery &&
+            !runtime.running && !runtime.capturing && draft == nil && !volumeStrip.visible
+    }
     var acceptsBackgroundGestures: Bool {
-        !menuPresented && !showingEveryday && !paused && !runtime.running && picker == nil && draft == nil && !volumeStrip.visible
+        !menuPresented && canUseTools && picker == nil
+    }
+    private var currentPicker:Bool {
+        canUseTools && picker != nil && pickerConfig == config && pickerOrigin == front
     }
 
     func openTools() {
-        guard !showingEveryday, !paused, !runtime.running, draft == nil, picker == nil else { return }
+        guard canUseTools, picker == nil else { return }
         let id = front
         let rule = config.resolve(.shortcut,app:id,pinned:pinned)
         guard rule.action == .tools else { notice = rule.reason; return }
         presentTools(rule,context:frontName)
     }
     func presentTools(_ rule: Match,context name:String) {
-        guard rule.action == .tools, !paused, !runtime.running, draft == nil, picker == nil else { return }
+        guard rule.action == .tools, canUseTools, picker == nil else { return }
         context = name
         input.invalidate()
         picker = rule
@@ -254,7 +272,8 @@ enum Page: String, CaseIterable, Identifiable {
         return NSWorkspace.shared.urlForApplication(withBundleIdentifier:item.target)
     }
     func open(_ item: Tool) {
-        guard !paused, !runtime.running, draft == nil, toolReview == nil,
+        guard currentPicker else { picker = nil; return }
+        guard toolReview == nil,
               picker?.tools.contains(item) == true, let url = target(item) else { return }
         if item.url != nil || item.shortcutName != nil {
             toolReview = ToolReview(item:item,destination:url,origin:front)
@@ -265,7 +284,7 @@ enum Page: String, CaseIterable, Identifiable {
     }
     func openShortcutItem(_ item: Tool) {
         let match = config.resolve(.shortcut,app:front,pinned:pinned)
-        guard !paused, !runtime.running, draft == nil, picker == nil,
+        guard canUseTools, picker == nil,
               match.action == .tools, match.tools.contains(item), let url = target(item) else { return }
         if item.url != nil || item.shortcutName != nil {
             presentTools(match,context:frontName)
@@ -274,7 +293,7 @@ enum Page: String, CaseIterable, Identifiable {
     }
     func confirmTool(_ review: ToolReview) {
         guard toolReview == review else { return }
-        let allowed = !paused && !runtime.running && draft == nil && review.origin == front &&
+        let allowed = currentPicker && review.origin == front &&
             picker?.tools.contains(review.item) == true && target(review.item) == review.destination
         picker = nil
         guard allowed else { return }

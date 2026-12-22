@@ -21,7 +21,7 @@ extension Workspace {
         controlNote = result.note
     }
     @discardableResult func media(_ command: MediaCommand) -> Bool {
-        guard !showingEveryday, !paused, !runtime.running else { return false }
+        guard !showingEveryday, !paused, !needsRecovery, !runtime.running, !runtime.capturing else { return false }
         let ok = Playback.request(command)
         controlNote = ok ? "\(command.title) sent to macOS" : "Playback unavailable. Open a media app."
         Task { @MainActor [weak self] in
