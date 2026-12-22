@@ -22,7 +22,7 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current preview
 
-[FLOW 0.5.4](Documentation/Native-Preview/Progress-0.5.4/README.md) adds a bottom-only review, interactive start zones, app rule explanations and menu-bar warnings before enabling gestures.
+[FLOW 0.5.5](Documentation/Native-Preview/Reliability-0.5.5/README.md) adds automatic checks for repeated slides, per-app activation review and stronger protection against stale device readings.
 
 <img src="Documentation/Native-Preview/Progress-0.5.4/MenuReady.png" alt="FLOW session review with six assignments and a warning on the top edge" width="340">
 
