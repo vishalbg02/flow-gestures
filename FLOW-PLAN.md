@@ -3,7 +3,7 @@
 
 **Product review · Updated 22 December 2026 · P0 in progress**
 
-[FLOW 0.5.3 · Center turn, menu bar and verification](Documentation/Native-Preview/Center-0.5.3/README.md)
+[FLOW 0.5.4 · Gesture review and session controls](Documentation/Native-Preview/Progress-0.5.4/README.md)
 
 [Launch feature checklist](Documentation/Planning/Launch-Features.md) · [Native app design](Documentation/Planning/Native-Design.md) · [Feasibility and first 14 days](Documentation/Planning/Feasibility.md)
 
@@ -130,4 +130,4 @@ These are the original solo full-time estimates for the core. The expanded launc
 2. **First support target** — start on Apple silicon, propose macOS 15 as a candidate floor and test 15, 26 and 27 before publishing compatibility. Keep Intel open pending actual test hardware.
 3. **Release** — retain FLOW provisionally, Apache 2.0 proposed, direct signed distribution first. Settle the public brand and identifier before release investment.
 
-**Current state · 22 December 2026** — [FLOW 0.5.3](Documentation/Native-Preview/Center-0.5.3/README.md) is installed locally. The private repository tracks source and test history. The Homebrew cask is in pre-release testing. The 0.5.1 physical trial took 15 attempts to complete six directions, including five modifier retries. The revised guide still needs a physical comparison. The unsaved turn draft retained 50 intended matches and removed 15 unintended matches across five simulated profiles. Real usage and distribution checks remain open. In [0.3.1](Documentation/Native-Preview/Movement-0.3.1/README.md) we saw a problem with Slide only. The right-edge Slide only check matched both deliberate slides and one unintended pointing movement out of five controls. The earlier [P0 lab](TrackpadLab/Evidence/RESULTS.md) Option run recognized 12/12 deliberate slides and triggered on 6/24 controls. Physical qualification remains open.
+**Current state · 22 December 2026** — [FLOW 0.5.4](Documentation/Native-Preview/Progress-0.5.4/README.md) is installed locally. The private repository tracks source and test history. The Homebrew cask is in pre-release testing. The 0.5.1 physical trial took 15 attempts to complete six directions, including five modifier retries. The 0.5.3 bottom-only practice recorded one attempt in each direction and zero retries. Its report omitted the activation method. Starting with 0.5.4, saved reports identify each turn method. The unsaved turn draft retained 50 intended matches and removed 15 unintended matches across five simulated profiles. Real usage and distribution checks remain open. In [0.3.1](Documentation/Native-Preview/Movement-0.3.1/README.md) we saw a problem with Slide only. The right-edge Slide only check matched both deliberate slides and one unintended pointing movement out of five controls. The earlier [P0 lab](TrackpadLab/Evidence/RESULTS.md) Option run recognized 12/12 deliberate slides and triggered on 6/24 controls. Physical qualification remains open.

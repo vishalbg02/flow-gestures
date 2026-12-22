@@ -22,9 +22,9 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current preview
 
-[FLOW 0.5.3](Documentation/Native-Preview/Center-0.5.3/README.md) adds optional keyless bottom turns, a menu-bar panel, local snapshots and a Safari setup guide.
+[FLOW 0.5.4](Documentation/Native-Preview/Progress-0.5.4/README.md) adds a bottom-only review, interactive start zones, app rule explanations and menu-bar warnings before enabling gestures.
 
-<img src="Documentation/Native-Preview/Center-0.5.3/MenuDark.png" alt="FLOW menu panel showing four edge assignments" width="340">
+<img src="Documentation/Native-Preview/Progress-0.5.4/MenuReady.png" alt="FLOW session review with six assignments and a warning on the top edge" width="340">
 
 ## Project guide
 
