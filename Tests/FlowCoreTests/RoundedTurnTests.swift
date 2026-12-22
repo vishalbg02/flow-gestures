@@ -113,6 +113,41 @@ final class RoundedTurnTests:XCTestCase {
         }
     }
 
+    func testNearDiagonalBendNeedsOneDecisiveVerticalSample() {
+        // Reduced from the two misses in CheckTurnVariants, seeds 282571 and 451006.
+        let first:[Point] = [(0,0),(0.02027,0.00253),(0.03590,0.01367),(0.04662,0.02196),
+                             (0.06262,0.04032),(0.07422,0.06611),(0.08001,0.08758),(0.08545,0.30214)]
+        let second:[Point] = [(0,0),(0.01848,0.00172),(0.04156,0.01023),(0.05359,0.02181),
+                              (0.07347,0.04115),(0.08307,0.06146),(0.09308,0.09058),(0.10084,0.31897)]
+        for edge in [Trigger.left,.right] {
+            for sign in [1.0,-1.0] {
+                for path in [first,second] {
+                    let result = run(path,side:edge,sign:sign)
+                    XCTAssertEqual(result.matched,edge)
+                    XCTAssertEqual(result.travel > 0,sign > 0)
+                    for i in path.indices {
+                        XCTAssertNil(run(path,side:edge,sign:sign,fault:i).matched)
+                    }
+                    let prefix = Array(path.prefix(5))
+                    let (x,y) = prefix[4]
+                    let end:Point = (x,0.23)
+                    let invalid:[[Point]] = [
+                        prefix, Array(path.prefix(6)),                  // no separate slide
+                        prefix + [end],                                // gap across the confirmation
+                        prefix + [(x,y-0.02),end],                     // reversal
+                        prefix + [(x-0.01,y+0.03),end],                // outward drift
+                        prefix + [(x+0.02,y+0.02),path[5],end],        // late bend
+                        prefix + [(x+0.001,y+0.002),path[5],end],      // stationary jitter
+                        Array(path.prefix(6)) + [(x+0.07,0.14),end]   // left the corridor
+                    ]
+                    for blocked in invalid {
+                        XCTAssertNil(run(blocked,side:edge,sign:sign).matched)
+                    }
+                }
+            }
+        }
+    }
+
     func testStraightPointingAndDiagonalsAcrossSpeeds() {
         var total = 0
         for side in [Trigger.left,.right] {

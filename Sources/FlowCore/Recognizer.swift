@@ -53,6 +53,7 @@ package struct Recognizer {
     private var lead: Frame?
     private var turnColumn: Double?
     private var bendSampled = false
+    private var confirmingBend = false
     private(set) var turnMiss: TurnMiss?
     var turnReady: Bool { turnAnchor != nil && !blocked }
     var cancelled: Bool { blocked }
@@ -100,7 +101,7 @@ package struct Recognizer {
             cancel("Contact interrupted. Lift to retry.")
         }
         if f.count == 0 {
-            defer { origin = nil; turnAnchor = nil; lead = nil; turnColumn = nil; bendSampled = false; turnMiss = nil; verticalLeg = false; edge = nil; blocked = false; fired = false; maxTravel = 0 }
+            defer { origin = nil; turnAnchor = nil; lead = nil; turnColumn = nil; bendSampled = false; confirmingBend = false; turnMiss = nil; verticalLeg = false; edge = nil; blocked = false; fired = false; maxTravel = 0 }
             guard allowTap, !centerTurn, !blocked, held, !button, let start = origin, let edge, !fired,
                   f.time - start.time < 0.4, maxTravel < 0.03, edge == .corner || edge == .bottom
             else { if origin != nil { pending = nil }; return nil }
@@ -147,6 +148,24 @@ package struct Recognizer {
             let f = edge.vertical ? f : Frame(f.time,f.y,f.x,id:f.id)
             let dy = f.y-start.y
             let inward = reverse ? start.x-f.x : f.x-start.x
+            if confirmingBend {
+                confirmingBend = false
+                // Only the very next sample can confirm a borderline side bend.
+                // Keep the column of the original bend and the original travel baseline.
+                guard let previous, let lead, f.time > previous.time,
+                      (previous.y-start.y)*(f.y-previous.y) > 0,
+                      (0.015...0.045).contains(abs(f.y-previous.y)),
+                      (reverse ? f.x <= previous.x : f.x >= previous.x),
+                      abs(f.y-previous.y) >= 2 * abs(f.x-previous.x),
+                      abs(f.y-lead.y) >= abs(f.x-lead.x) else {
+                    turnMiss = .earlyTurn
+                    cancel("Lift and try again. Move inward before sliding \(path).")
+                    return nil
+                }
+                turnAnchor = Frame(previous.time,previous.x,lead.y,id:f.id)
+                verticalLeg = true
+                message = "Ready. Slide \(path)."
+            }
             guard let pivot = turnAnchor else {
                 // A curved approach may have crossed the vertical tolerance between
                 // samples. Only bridge it after a predominantly horizontal start
@@ -189,15 +208,29 @@ package struct Recognizer {
                 }
                 if crossedInTime, inward >= 0.046,
                    let lead, abs(f.x-lead.x) <= 0.038,
-                   abs(f.y-lead.y) >= abs(f.x-lead.x),
                    (lead.y-start.y)*dy >= -0.0002,
                    (reverse ? f.x <= lead.x : f.x >= lead.x) {
-                    if inward >= 0.055 {
-                        turnAnchor = Frame(f.time,f.x,lead.y,id:f.id)
-                        verticalLeg = true
-                        message = "Ready. Slide \(path)."
+                    let shortfall = abs(f.x-lead.x) - abs(f.y-lead.y)
+                    if shortfall <= 0 {
+                        if inward >= 0.055 {
+                            turnAnchor = Frame(f.time,f.x,lead.y,id:f.id)
+                            verticalLeg = true
+                            message = "Ready. Slide \(path)."
+                        }
+                        return nil
                     }
-                    return nil
+                    // Within the same 0.2% noise allowance as the lead, a sampled
+                    // side approach can cross both depth and heading boundaries
+                    // together. Defer arming until we see a distinct vertical step.
+                    if edge.vertical, shortfall <= 0.002, inward >= 0.055, abs(dy) < 0.05,
+                       let previous, (previous.y-start.y)*dy > 0,
+                       (0.02..<0.04).contains(abs(previous.y-start.y)),
+                       (0.04..<0.055).contains(abs(previous.x-start.x)),
+                       abs(f.x-previous.x) <= 0.025 {
+                        confirmingBend = true
+                        message = "Keep sliding \(path)."
+                        return nil
+                    }
                 }
                 guard abs(dy) < 0.04, inward >= -0.018, inward <= limitInward else {
                     turnMiss = inward > limitInward ? .tooFar : (inward < -0.018 ? .drift : .earlyTurn)
