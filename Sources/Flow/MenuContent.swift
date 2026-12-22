@@ -19,6 +19,7 @@ struct MenuContent: View {
     @State private var volume = LevelEdit<SoundSnapshot>()
     @State private var brightness = LevelEdit<ScreenLevel>()
     @State private var review:MenuSession?
+    @State private var report:SessionRehearsal?
     @State private var inventory:HardwareInventory?
     private var busy:Bool { m.showingEveryday || m.everyday.running || session.running || session.capturing || m.draft != nil || m.picker != nil }
     private var locked:Bool { busy || m.paused || m.needsRecovery || m.page.isPracticePage || m.volumeStrip.visible }
@@ -67,6 +68,7 @@ struct MenuContent: View {
 
     private func cancelReview() {
         review = nil
+        report = nil
         inventory = nil
         clearLevels()
     }
@@ -122,13 +124,17 @@ struct MenuContent: View {
             } else if let plan = review {
                 MenuSessionReview(plan:plan,inventory:inventory,current:MenuSession.snapshot(m,playback:Playback.available) == plan,
                                   controls:{ show(.controls) },inspect:{ show(.audit) },confirm:{
-                    guard review == plan, plan.canStart(m,inventory:inventory,playback:Playback.available) else { return }
+                    guard review == plan, report?.canStart(plan.scope,inventory:inventory) == true,
+                          plan.canStart(m,inventory:inventory,playback:Playback.available) else { return }
                     cancelReview()
                     m.enableLive()
-                }).task {
+                },report:report).task(id:plan) {
                     guard review == plan, plan.hasAction, MenuSession.snapshot(m,playback:Playback.available) == plan else { return }
+                    async let simulation = SessionRehearsal.run(plan.scope)
                     let result = await HardwareInventory.check(Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ContactSource"))
+                    let check = await simulation
                     guard !Task.isCancelled, review == plan else { return }
+                    report = check
                     inventory = result
                 }
             } else {

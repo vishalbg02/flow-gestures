@@ -24,8 +24,8 @@ package struct SequenceAudit {
     private var time = 1.0
     private var finger = 0
 
-    package mutating func check(_ profile:Profile,config:Config,pinned:String? = nil) {
-        for edge in Studio.edges {
+    package mutating func check(_ profile:Profile,config:Config,pinned:String? = nil, including edges:Set<Trigger>? = nil) {
+        for edge in Studio.edges where edges?.contains(edge) ?? true {
             let route = LiveRoute(edge,config:config,app:profile.id,pinned:pinned,soundEnabled:true)
             guard route.supported else { continue }
             let movement:Movement = route.tuning.usesTurn ? .turn : .straight

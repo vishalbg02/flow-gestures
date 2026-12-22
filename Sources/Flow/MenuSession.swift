@@ -57,15 +57,12 @@ struct MenuSession: Equatable {
         case .tools: nil
         }
     }
-    func issue(_ route: LiveRoute) -> String? {
-        Self.issue(route.match.action,sound:sound != nil,display:display != nil,playback:playback)
+    var scope: SessionScope {
+        SessionScope(config:config,pin:pin,sound:sound,display:display,playback:playback,stabilize:stabilize)
     }
-    // Restrict the warning to this app and actions that can actually run now.
-    var unintended:[Trigger] {
-        let profile = config.profiles.first { $0.id == app } ?? config.profiles[0]
-        let audit = GestureAudit(profile,config:config,pinned:pin)
-        let enabled = Set(routes.filter { issue($0) == nil }.map(\.trigger))
-        return audit.rows.filter { enabled.contains($0.id) && !$0.collisions.isEmpty }.map(\.id)
+    func issue(_ route: LiveRoute) -> String? { scope.issue(route.match.action) }
+    var effectiveProfile:String {
+        pin ?? config.profiles.first { $0.id == app }?.id ?? "*"
     }
 
     var hasAction: Bool { routes.contains { issue($0) == nil } }
@@ -91,16 +88,22 @@ struct MenuSessionReview: View {
     let controls: () -> Void
     let inspect: () -> Void
     let confirm: () -> Void
+    let report:SessionRehearsal?
 
     private var message: String {
         if !current { return "Settings or app changed. Cancel and review again." }
         if !plan.hasAction { return "No available gestures in this profile. Review Controls." }
-        return inventory?.summary ?? "Checking the built-in trackpad…"
+        if let inventory, !inventory.usable { return inventory.summary }
+        guard let report, report.scope == plan.scope else { return "Checking gestures across apps…" }
+        if !report.passed { return "Simulation failed. Check flagged rules." }
+        if report.unexpected > 0 { return "Ordinary movement matched in \(report.flagged.count) profile\(report.flagged.count == 1 ? "" : "s")." }
+        return "Trackpad found · Simulation passed"
     }
 
     var body: some View {
-        let ready = current && plan.hasAction && inventory?.usable == true
-        let risks = current ? plan.unintended : []
+        let ready = current && plan.hasAction && report?.canStart(plan.scope,inventory:inventory) == true
+        let risks = current ? report?.flagged[plan.effectiveProfile] ?? [] : []
+        let warning = current && report?.scope == plan.scope && report?.flagged.isEmpty == false
         VStack(alignment:.leading,spacing:11) {
             VStack(alignment:.leading,spacing:9) {
                 Text("Gestures for this session").font(.headline)
@@ -112,14 +115,14 @@ struct MenuSessionReview: View {
                         Text(route.trigger.rawValue)
                         if risks.contains(route.trigger) {
                             Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange)
-                                .accessibilityLabel("Also matched ordinary movement in simulation")
+                                .accessibilityLabel("Review this gesture’s simulation result")
                         }
                         Spacer(minLength:0)
                         Text(issue ?? route.match.action.rawValue).foregroundStyle(.white.opacity(issue == nil ? 1:0.66))
                     }.font(.callout)
                 }
                 Divider().overlay(.white.opacity(0.2))
-                Label(message,systemImage:ready ? "checkmark.circle":"info.circle")
+                Label(message,systemImage:warning ? "exclamationmark.triangle.fill" : ready ? "checkmark.circle":"info.circle")
                     .font(.callout.weight(.medium)).fixedSize(horizontal:false,vertical:true)
             }.padding(14).foregroundStyle(.white)
                 .background(LinearGradient(colors:[Color(rgb:0x0d1b39),Color(rgb:0x0e3764),Color(rgb:0x102238)],
@@ -135,15 +138,15 @@ struct MenuSessionReview: View {
                 }
             }.font(.callout).fixedSize(horizontal:false,vertical:true)
             HStack {
-                if risks.isEmpty {
+                if !warning {
                     Button("Review controls",action:controls)
                 } else {
                     Button("Check flagged rules",action:inspect).foregroundStyle(.orange)
-                        .help("These rules matched ordinary movement in simulation. Open Gesture check.")
+                        .help("Review simulation results for this session in Gesture check.")
                 }
                 Spacer()
                 Button(action:confirm) {
-                    Text("Enable gestures").font(.headline).foregroundStyle(.white)
+                    Text(warning ? "Enable anyway":"Enable gestures").font(.headline).foregroundStyle(.white)
                         .padding(.vertical,9).padding(.horizontal,15)
                         .background(Color.flow.gradient,in:RoundedRectangle(cornerRadius:11))
                 }.disabled(!ready).opacity(ready ? 1:0.45)

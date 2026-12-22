@@ -84,14 +84,21 @@ final class MenuSessionTests: XCTestCase {
     @MainActor func testWarningsTrackAvailableActionsAndPinWithoutStartingLiveInput() async throws {
         let m = workspace()
         let baseline = try XCTUnwrap(MenuSession.snapshot(m,playback:true))
-        XCTAssertEqual(Set(baseline.unintended),[.top,.bottom])
-        XCTAssertEqual(MenuSession.snapshot(m,playback:false)?.unintended,[.top])
+        let check = await SessionRehearsal.run(baseline.scope)
+        XCTAssertEqual(Set(check?.flagged[baseline.effectiveProfile] ?? []),[.top,.bottom])
+        let offline = try XCTUnwrap(MenuSession.snapshot(m,playback:false))
+        let limited = await SessionRehearsal.run(offline.scope)
+        XCTAssertEqual(limited?.flagged[offline.effectiveProfile],[.top])
         m.pinned = "com.apple.Safari"
         m.config.update(.bottom,app:"com.apple.Safari",tuning:.bottomCenter(from:m.config.tuning(for:.bottom,app:"*")))
         let safari = try XCTUnwrap(MenuSession.snapshot(m,playback:true))
-        XCTAssertEqual(Set(safari.unintended),[.right,.top])
+        let pinned = await SessionRehearsal.run(safari.scope)
+        XCTAssertEqual(Set(pinned?.flagged[safari.effectiveProfile] ?? []),[.right,.top])
         m.pinned = "*"
-        XCTAssertEqual(MenuSession.snapshot(m,playback:true)?.unintended,baseline.unintended)
+        let restored = try XCTUnwrap(MenuSession.snapshot(m,playback:true))
+        XCTAssertNotEqual(restored.scope,baseline.scope)
+        let updated = await SessionRehearsal.run(restored.scope)
+        XCTAssertEqual(updated?.flagged,check?.flagged)
         XCTAssertFalse(m.live || m.runtime.running || m.runtime.capturing || m.sound.enabled || m.stabilize)
         XCTAssertFalse(FileManager.default.fileExists(atPath:m.store.file.path))
     }
@@ -102,9 +109,10 @@ final class MenuSessionTests: XCTestCase {
         m.config.update(.bottom,app:"*",tuning:.bottomCenter(from:m.config.tuning(for:.bottom,app:"*")))
         let plan = try XCTUnwrap(MenuSession.snapshot(m,playback:true))
         XCTAssertTrue(plan.allowsKeyless)
+        let report = await SessionRehearsal.run(plan.scope)
         for (name,inventory) in [("Ready",HardwareInventory.found(1,1)),("Unavailable",.found(3,2)),("Stale",.missing)] {
             let root = MenuSessionReview(plan:plan,inventory:inventory,current:name != "Stale",
-                                         controls:{ XCTFail("Opened controls") },inspect:{ XCTFail("Opened audit") },confirm:{ XCTFail("Started gestures") })
+                                         controls:{ XCTFail("Opened controls") },inspect:{ XCTFail("Opened audit") },confirm:{ XCTFail("Started gestures") },report:report)
                 .frame(width:334).buttonStyle(.plain).padding(16)
                 .environment(\.colorScheme,.dark).background(Color(rgb:0x121620))
             let view = NSHostingView(rootView:root)

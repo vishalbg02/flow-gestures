@@ -249,12 +249,7 @@ struct Controls: View {
                 Text("Uses the private built-in trackpad helper. Closing this window keeps gestures running. Pause in the menu bar to stop. Sound is \(m.sound.enabled ? "enabled" : "off"). Pointer stabilization is \(m.stabilize ? "requested" : "off"). Zoom is preview only.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 if !m.live {
-                    HStack {
-                        Button("Enable gestures") { m.enableLive() }.buttonStyle(PrimaryButton())
-                        Text("For this session").foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Check all gestures") { m.page = .audit }.controlSize(.large)
-                    }
+                    SessionStart()
                 }
             }
         }
