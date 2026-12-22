@@ -63,6 +63,7 @@ private func require(_ ok:Bool,_ message:@autoclosure () -> String) throws {
 
 private struct Results {
     var records = 0, proposals = 0, previewFrames = 0
+    var bottomActions = 0, bottomPreviews = 0
     var sources = [String:Int]()
     var intended = 0, negative = 0, interruptions = 0, contextChanges = 0
     var positive = 0, reversed = 0, reversals = 0
@@ -86,11 +87,13 @@ private struct Results {
             let condition = key == .clear ? "no key":"simulated fresh Option"
             if router.preview != nil {
                 previewFrames += 1
+                if router.zone == .bottom { bottomPreviews += 1 }
                 sources["\(trace.name) • \(condition) • \(router.zone?.rawValue ?? "unknown") • preview frames",default:0] += 1
             }
             if effect != nil {
                 try require(f.count == 0,"Public proposal before release")
                 proposals += 1
+                if router.matched == .bottom || router.matched == .media { bottomActions += 1 }
                 sources["\(trace.name) • \(condition) • \(router.matched?.rawValue ?? "unknown") • proposals",default:0] += 1
             }
         }
@@ -176,7 +179,20 @@ private struct Results {
             let selected = all.indices.filter { bits & (1 << $0) != 0 }.map { all[$0] }
             guard let partial = GestureAudit.compareDefaults(original,reports:reports,selecting:Set(selected)),
                   partial.changed == selected else { throw Failure("Selected edges were not isolated") }
-            cases.append((selected.map(\.rawValue).joined(separator:" + "),partial.draft))
+            let title = selected.map(\.rawValue).joined(separator:" + ")
+            cases.append((title,partial.draft))
+            if selected.contains(.bottom) {
+                guard let centered = GestureAudit.compareDefaults(original,reports:reports,selecting:Set(selected),centerBottom:true),
+                      centered.changed == selected, centered.draft.tuning(for:.bottom,app:"*").centerTurn else {
+                    throw Failure("Cannot isolate the selected center turn")
+                }
+                for edge in Studio.edges where !selected.contains(edge) {
+                    for profile in original.profiles {
+                        try require(original.tuning(for:edge,app:profile.id) == centered.draft.tuning(for:edge,app:profile.id),"Unselected edge tuning changed")
+                    }
+                }
+                cases.append((title + " (center turn)",centered.draft))
+            }
         }
         if suggestion.changed.contains(.bottom) {
             guard let center = GestureAudit.compareDefaults(original,reports:reports,centerBottom:true),
@@ -215,6 +231,11 @@ private struct Results {
             if file == nil {
                 let expected = Studio.edges.filter { config.tuning(for:$0,app:"*").usesTurn }.count * 480
                 try require(totals.intended + totals.reversals == expected && totals.contextChanges == expected,"Reference route coverage changed")
+            }
+            if config.tuning(for:.bottom,app:"*").centerTurn {
+                print("  Bottom only: \(totals.bottomActions) proposals, \(totals.bottomPreviews) preview frames")
+                try require(totals.bottomActions == 0 && totals.bottomPreviews == 0,"Bottom center collision")
+                if file == nil { try require(totals.reversals == 240,"Expected 240 full bottom reversals") }
             }
             if title == "Unsaved draft" || title == "Center turn" {
                 try require(totals.proposals == 0 && totals.previewFrames == 0,"Draft collision on public data. Review the profile overrides.")
