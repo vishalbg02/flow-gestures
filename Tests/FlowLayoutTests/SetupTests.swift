@@ -1,8 +1,37 @@
 import XCTest
 import SwiftUI
 @testable import Flow
+@testable import FlowCore
 
 final class SetupTests: XCTestCase {
+    @MainActor func testShortcutConflictAndFailedWriteCannotLeaveShortcutArmed() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at:root,withIntermediateDirectories:true)
+        defer { try? fm.removeItem(at:root) }
+        let file = root.appendingPathComponent("settings.json")
+        let model = Workspace(file:file)
+        model.page = .setup
+        let original = model.config
+        var releases = 0
+        XCTAssertFalse(model.saveSetupShortcut(reserve:{ false },cancel:{ releases += 1 }))
+        XCTAssertEqual(model.config,original)
+        XCTAssertFalse(fm.fileExists(atPath:file.path))
+        XCTAssertEqual(releases,1)
+        let bad = Workspace(file:file.appendingPathComponent("child"))
+        try Data("fixture".utf8).write(to:file)
+        XCTAssertFalse(bad.saveSetupShortcut(reserve:{ true },cancel:{ releases += 1 }))
+        XCTAssertFalse(bad.config.shortcut)
+        XCTAssertEqual(releases,2)
+        try fm.removeItem(at:file)
+        XCTAssertTrue(model.saveSetupShortcut(reserve:{ true },cancel:{ releases += 1 }))
+        XCTAssertEqual(releases,2)
+        XCTAssertTrue(try Storage.load(file).shortcut)
+        XCTAssertEqual(try Storage.load(model.store.backup),original)
+        XCTAssertFalse(model.saveSetupShortcut(reserve:{ XCTFail(); return true },cancel:{ releases += 1 }))
+        XCTAssertFalse(model.live || model.stabilize || model.sound.enabled)
+    }
+
     func testFirstRunOnlyWhenUnconfigured() async {
         await MainActor.run {
             XCTAssertTrue(SetupCoordinator.needsSetup(finished:false,existing:false,diagnostics:false))

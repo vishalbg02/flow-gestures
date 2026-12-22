@@ -82,9 +82,12 @@ struct SetupView: View {
     @State private var unavailable = false
     private var still: Bool { systemReduce || m.reduce }
     private var candidate: Match { m.config.resolve(.shortcut,app:"*") }
-    private var pageTitle: String { ["Choose", "Preview", "Next steps"][step] }
+    private var pageTitle: String { step == 0 ? "Choose" : step == 1 ? "Preview" : "Next steps" }
     private var details: String {
-        if tools { return "Open Quick Tools from the FLOW menu. Choose an app, link or Shortcut to use it." }
+        if tools {
+            if candidate.action != .tools { return "Quick Tools is off in Default. Open Profiles, edit Default and choose Quick Tools for its shortcut." }
+            return "Choose Open Controls first. Then click the blue ribbon in the menu bar and select Quick Tools. Pick an item to open it."
+        }
         return "In Controls, choose Review rules, then Enable gestures. Switch to another app to use your trackpad."
     }
 
@@ -105,7 +108,7 @@ struct SetupView: View {
             }.id(step).transition(still ? .identity:.opacity.combined(with:.offset(y:6)))
             if step > 0 {
                 HStack {
-                    Button("Back") { step -= 1; if step == 0 { tried = false }; unavailable = false }
+                    Button("Back") { step = max(0,step - 1); if step == 0 { tried = false }; unavailable = false }
                     Spacer()
                     if step == 1 {
                         Button("Next") { step = 2 }.buttonStyle(PrimaryButton())
@@ -113,7 +116,9 @@ struct SetupView: View {
                     } else {
                         Button("Open Controls") { finish(.controls) }
                         if tools {
-                            if m.config.shortcut || unavailable || candidate.action != .tools {
+                            if candidate.action != .tools {
+                                Button("Open Profiles") { m.selected = "*"; finish(.profiles) }.buttonStyle(PrimaryButton())
+                            } else if m.config.shortcut || unavailable {
                                 Button("See Quick Tools") { finish(.tools) }.buttonStyle(PrimaryButton())
                             } else {
                                 Button("Enable ⌃⌥Space") { enableShortcut() }
@@ -202,8 +207,8 @@ struct SetupView: View {
                     .font(.headline)
                 Text(details).fixedSize(horizontal:false,vertical:true)
                 if tools {
-                    Text("Control + Option + Space is optional. It opens the picker without launching a tool.")
-                    if unavailable { Text("That shortcut is unavailable. Try the FLOW menu instead.").foregroundStyle(.orange) }
+                    if candidate.action == .tools { Text("Control + Option + Space is optional. It opens the picker without launching a tool.") }
+                    if unavailable { Text("Shortcut unavailable here. It stays off. You can use the menu in an app where Quick Tools is enabled.").foregroundStyle(.orange) }
                 } else {
                     if turns?.proposal != nil {
                         Text("Review turns to see the suggested changes before saving. Your custom app rules stay in place.")
@@ -265,11 +270,7 @@ struct SetupView: View {
         m.page = destination
     }
     private func enableShortcut() {
-        var value = m.config
-        value.shortcut = true
-        m.commit(value)
-        guard m.config.shortcut else { return }
-        guard m.shortcutStatus == "Registered" else {
+        guard m.enableSetupShortcut() else {
             unavailable = true
             return
         }

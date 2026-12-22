@@ -227,10 +227,36 @@ enum Page: String, CaseIterable, Identifiable {
         if let hotkey { UnregisterEventHotKey(hotkey) }
         hotkey = nil
     }
-    func registerKey() {
+    /// Keep the successful reservation through the settings write. A conflict
+    /// must never leave a new preference that retries on the next app switch.
+    func enableSetupShortcut() -> Bool {
+        guard page == .setup, !config.shortcut, !live, canUseTools, picker == nil,
+              pinned == nil || config.profiles.contains(where:{ $0.id == pinned && !$0.excluded }),
+              config.resolve(.shortcut,app:"*").action == .tools,
+              config.resolve(.shortcut,app:front,pinned:pinned).action == .tools else { return false }
+        return saveSetupShortcut(reserve:{
+            self.registerKey(requested:true)
+            return self.hotkey != nil && self.shortcutStatus == "Registered"
+        },cancel:{
+            self.releaseKey()
+            self.shortcutStatus = "Off"
+        })
+    }
+
+    func saveSetupShortcut(reserve: () -> Bool, cancel: () -> Void) -> Bool {
+        guard !config.shortcut else { return false }
+        guard reserve() else { cancel(); return false }
+        var next = config
+        next.shortcut = true
+        commit(next,quietly:true)
+        guard config.shortcut else { cancel(); return false }
+        return true
+    }
+    func registerKey() { registerKey(requested:config.shortcut) }
+    private func registerKey(requested:Bool) {
         releaseKey()
         shortcutStatus = paused ? "Paused" : "Off"
-        guard config.shortcut && !paused && !showingEveryday else { return }
+        guard requested && !paused && !showingEveryday else { return }
         guard config.resolve(.shortcut,app:front,pinned:pinned).action == .tools else {
             shortcutStatus = "Off in this app"; return
         }
@@ -408,7 +434,7 @@ enum Page: String, CaseIterable, Identifiable {
             previous = config; canUndo = true
             config = value; draft = nil; picker = nil
             if !value.profiles.contains(where:{ $0.id == selected }) { selected = "*" }
-            if !value.profiles.contains(where:{ $0.id == pinned && !$0.excluded }) { pinned = nil }
+            if let pinned, !value.profiles.contains(where:{ $0.id == pinned && !$0.excluded }) { self.pinned = nil }
             stop(); if !quietly { registerKey() }; notice = quietly ? "" : "Settings saved"
         } catch { issue = error.localizedDescription }
     }
