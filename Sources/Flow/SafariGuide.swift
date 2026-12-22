@@ -151,7 +151,7 @@ struct SafariGuide:View {
                         m.edit(tools:true)
                     }.controlSize(.large)
                 } else {
-                    Text("Review the change before saving. Use Restore previous settings in Settings to undo the last edit.")
+                    Text("Review the change before saving. In Settings, choose Review previous settings to undo the last edit.")
                         .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal:false,vertical:true)
                     Button("Review Safari rule") { plan.review(in:m) }.buttonStyle(PrimaryButton())
                 }

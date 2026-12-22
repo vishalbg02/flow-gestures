@@ -195,8 +195,8 @@ struct Preferences: View {
             Button("Configure gestures…") { m.edit() }
             Button("Run guided confirmation") { m.guided = true; m.page = .test }.disabled(m.paused)
             Divider()
-            Button("Restore previous settings") { m.undo() }.disabled(!m.canUndo)
-            Button("Review factory settings…") { m.selected = "*"; m.draft = Config() }
+            Button("Review previous settings…") { m.reviewPreviousSettings() }.disabled(!m.canUndo || m.paused)
+            Button("Review factory settings…") { m.selected = "*"; m.editorTab = 3; m.draft = Config() }.disabled(m.needsRecovery)
         }
     }
 }

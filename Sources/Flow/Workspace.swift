@@ -155,7 +155,7 @@ enum Page: String, CaseIterable, Identifiable {
                 config.shortcut = false
             }
         }
-        canUndo = (try? Storage.load(store.backup)) != nil
+        canUndo = (try? Storage.load(store.backup)).map { needsRecovery || $0 != config } ?? false
     }
     var profile: Profile { config.profiles.first { $0.id == selected } ?? config.profiles[0] }
     #if DEBUG
@@ -427,23 +427,38 @@ enum Page: String, CaseIterable, Identifiable {
     func edit(tools: Bool = false) { stop(); picker = nil; editorTab = tools ? 1 : 0; draft = config }
     func commit(_ value: Config, quietly: Bool = false) {
         guard !needsRecovery else { issue = "Choose how to recover your settings before saving changes."; return }
+        guard value != config || usingDefaults else { return }
+        notice = ""
         if let error = value.error { issue = error; return }
         do {
             try store.save(value,previous:config)
             if usingDefaults { usingDefaults = false; completeStartup() }
             if live { endLive("Rules changed • enable again after review") }
-            previous = config; canUndo = true
+            previous = config; canUndo = value != config
             config = value; draft = nil; picker = nil
             if !value.profiles.contains(where:{ $0.id == selected }) { selected = "*" }
             if let pinned, !value.profiles.contains(where:{ $0.id == pinned && !$0.excluded }) { self.pinned = nil }
             stop(); if !quietly { registerKey() }; notice = quietly ? "" : "Settings saved"
         } catch { issue = error.localizedDescription }
     }
-    func undo() {
-        guard !needsRecovery else { issue = "Use Restore previous settings in recovery."; return }
-        if let value = previous ?? (try? Storage.load(store.backup)) {
-            commit(value); notice = "Previous settings restored"
-        } else { issue = "No readable backup found." }
+    /// Use the same change review as imports. In particular, rolling back a
+    /// profile must never silently remove exclusions or add a Shortcut.
+    func reviewPreviousSettings() {
+        guard !needsRecovery, !paused else { issue = "Use Restore previous settings in recovery."; return }
+        guard canUseTools, picker == nil else { return }
+        guard let value = previous ?? (try? Storage.load(store.backup)) else {
+            issue = "No readable backup found."
+            return
+        }
+        guard value != config else {
+            canUndo = false
+            notice = "The backup already matches your settings."
+            return
+        }
+        notice = ""
+        editorTab = 3
+        selected = "*"
+        draft = value
     }
     func chooseApp() -> Tool? {
         let panel = NSOpenPanel()

@@ -113,9 +113,50 @@ final class StartupRecoveryTests: XCTestCase {
         m.commit(Config())
         XCTAssertNotNil(m.issue)
         XCTAssertEqual(try Storage.load(store.file),active)
-        m.undo()
+        m.reviewPreviousSettings()
         XCTAssertEqual(try Storage.load(store.file),active)
         XCTAssertTrue(m.paused)
+    }
+
+    @MainActor func testPreviousSettingsReviewCannotSilentlyRemoveExclusions() async throws {
+        var current = Config()
+        current.profiles[1].excluded = true
+        try store.save(current,previous:Config())
+        let m = model()
+        let original = try Data(contentsOf:store.file)
+        let old = try Data(contentsOf:store.backup)
+        m.reviewPreviousSettings()
+        XCTAssertEqual(m.editorTab,3)
+        XCTAssertEqual(m.draft,Config())
+        XCTAssertEqual(m.config,current)
+        XCTAssertEqual(m.draft?.removedExclusions(from:current).count,1)
+        XCTAssertEqual(try Data(contentsOf:store.file),original)
+        XCTAssertEqual(try Data(contentsOf:store.backup),old)
+        m.draft = nil
+        m.commit(current)
+        XCTAssertEqual(try Data(contentsOf:store.backup),old)
+        m.togglePause()
+        m.reviewPreviousSettings()
+        XCTAssertNil(m.draft)
+        XCTAssertTrue(m.paused)
+    }
+
+    @MainActor func testFailedSaveFromReviewKeepsDraftAndNoSuccessMessage() async throws {
+        var changed = Config()
+        changed.reverse = true
+        try store.save(Config(),previous:changed)
+        let m = model()
+        m.reviewPreviousSettings()
+        XCTAssertEqual(m.draft,changed)
+        let old = try Data(contentsOf:store.backup)
+        try FileManager.default.removeItem(at:store.file)
+        try FileManager.default.createDirectory(at:store.file,withIntermediateDirectories:false)
+        m.commit(changed)
+        XCTAssertNotNil(m.issue)
+        XCTAssertEqual(m.draft,changed)
+        XCTAssertEqual(m.config,Config())
+        XCTAssertEqual(m.notice,"")
+        XCTAssertEqual(try Data(contentsOf:store.backup),old)
     }
 
     @MainActor func testInvalidBackupCannotOverwriteHealthySettings() async throws {
