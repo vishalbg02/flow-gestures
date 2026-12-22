@@ -32,6 +32,6 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 - [Native app previews](Documentation/Native-Preview/README.md) and [physical gesture lab](TrackpadLab/README.md)
 - [Developer ID staging](Documentation/Planning/Release-Preparation.md) and [Homebrew packaging](Documentation/Planning/Homebrew.md)
 
-Homebrew distribution is pending. The repository is private and the development build uses ad hoc signing. Do not distribute this build as a production release.
+The planned release is [free source distribution](Documentation/Planning/Source-Release.md) with a Homebrew formula for local compilation. No App Store release is planned. The repository remains private pending license and public release review. Do not redistribute the ad hoc development app as a production binary.
 
 Historical reports reference local evidence. Raw personal practice files, signing materials, machine logs and generated builds are intentionally excluded from Git. The checked-in tests use fixtures and the reports distinguish simulations from physical observations.

@@ -1,6 +1,23 @@
 # FLOW on Homebrew
 
-**Status** Local packaging is ready for a release rehearsal. The source repository is private. The tap and the release URLs below are proposed locations. Public installation requires a publicly downloadable signed asset and a public tap. No cask, tap or release has been published by these scripts. Installation will work only after launch qualification and publication.
+## Source formula for the first public release
+
+The planned Homebrew route is an optional third-party tap that compiles the [source release](Source-Release.md) on Apple silicon. The private repository and development builds remain private during qualification. No public install command is available today.
+
+Run these from a clean repository checkout.
+
+```sh
+./Scripts/test-source-release.sh
+./Scripts/prepare-source-release.sh --draft
+```
+
+The second command prints the local output folder containing a source archive, checksum, commit ID and `Formula/flow-macos-source.rb`. The source archive uses the committed tree. The formula builds the app locally with Xcode and places it under its own Homebrew prefix. The `flow-macos` launcher opens that copy. `flow-macos --version` reads its packaged version without opening a window. The test uses Homebrew’s actual formula loader and a temporary prefix when Homebrew is available. It does not add a tap or install a package in the Cellar.
+
+For a release candidate, review the license and public destination, then run `./Scripts/prepare-source-release.sh --stage`. Staging requires a nonempty root license file and creates only local outputs. Check the tag, exact archive filename and SHA-256 against the reviewed release. A public source release, public tap and full installation, upgrade and removal tests on a clean Mac remain outstanding.
+
+## Optional prebuilt cask
+
+The older cask below is a separate path for a trusted, signed and notarized app. It is outside the zero-fee source launch. Keep its existing signature and Gatekeeper checks. No cask, tap or release has been published by these scripts.
 
 | Item | Proposed location |
 | --- | --- |
