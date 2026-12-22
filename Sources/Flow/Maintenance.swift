@@ -3,6 +3,30 @@ import ServiceManagement
 import Security
 import UniformTypeIdentifiers
 
+/// Path-based hints only. Update trust always comes from LocalUpdateCheck.
+struct SourceMaintenance {
+    let homebrew:Bool
+
+    init(bundle:URL) {
+        let path = bundle.resolvingSymlinksInPath().pathComponents
+        homebrew = bundle.isFileURL && path.count >= 5 &&
+            path.suffix(5).prefix(2).elementsEqual(["Cellar","flow-macos-source"]) &&
+            path.suffix(2).elementsEqual(["libexec","FLOW.app"])
+    }
+
+    var update:String {
+        if homebrew {
+            return "Quit FLOW, then run brew upgrade flow-macos-source in Terminal. Reopen with flow-macos and review your gestures."
+        }
+        return "For a source build, review the new code and rebuild it with Scripts/build.sh. Quit FLOW before replacing the app. Keep your previous copy until the new one works."
+    }
+
+    var remove:String {
+        let step = homebrew ? "run brew uninstall flow-macos-source in Terminal" : "move the app to Trash"
+        return "Export your profiles first. Turn off Open at login, quit FLOW and " + step + ". Settings and practice reports stay on this Mac."
+    }
+}
+
 struct MaintenanceView: View {
     @EnvironmentObject var m: Workspace
     @Environment(\.scenePhase) private var phase
@@ -11,6 +35,7 @@ struct MaintenanceView: View {
     @AppStorage("update.path") private var path = ""
     @AppStorage("update.checkOnLaunch") private var automatic = false
     @AppStorage("update.lastTrustResult") private var report = ""
+    private let maintenance = SourceMaintenance(bundle:Bundle.main.bundleURL)
     @State private var checking = false
     @State private var login = SMAppService.mainApp.status
     @State private var loginError = ""
@@ -47,12 +72,19 @@ struct MaintenanceView: View {
         .onChange(of:phase) { _,_ in login = SMAppService.mainApp.status }
         Card {
             HStack {
-                Label("Local updates",systemImage:"checkmark.shield").font(.headline)
+                Label(maintenance.homebrew ? "Homebrew updates" : "Updating FLOW",systemImage:"shippingbox").font(.headline)
                 Spacer()
-                Text("Build " + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"))
+                let info = Bundle.main.infoDictionary
+                Text((info?["CFBundleShortVersionString"] as? String ?? "Local") +
+                     " · Build " + (info?["CFBundleVersion"] as? String ?? "unknown"))
                     .foregroundStyle(.secondary)
             }
-            Text("Choose a local FLOW.app. Newer builds must match the installed Developer ID and pass macOS’s local notarization check. FLOW never downloads, opens or installs the selected app.")
+            Text(maintenance.update).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
+            Text("Updates are manual. After an upgrade, check permissions before enabling live gestures.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Divider()
+            Label("Check a prebuilt app",systemImage:"checkmark.shield").font(.headline)
+            Text("This optional check requires a matching Developer ID and local notarization evidence. Locally compiled builds cannot pass it. FLOW never downloads, opens or installs the selected app.")
                 .fixedSize(horizontal:false,vertical:true)
             HStack {
                 Button("Check an app…") { chooseApp() }.disabled(checking)
@@ -73,8 +105,8 @@ struct MaintenanceView: View {
             }
             if !report.isEmpty { Text(report).fixedSize(horizontal:false,vertical:true).textSelection(.enabled) }
             Divider()
-            DisclosureGroup("Upgrading or uninstalling") {
-                Text("Export your profiles first. Quit FLOW before replacing the app. To uninstall, turn off Open at login, quit FLOW and move the app to Trash. Settings stay on this Mac.")
+            DisclosureGroup("Uninstalling FLOW") {
+                Text(maintenance.remove).textSelection(.enabled)
                     .fixedSize(horizontal:false,vertical:true)
                 Button("Reveal profile file") { NSWorkspace.shared.activateFileViewerSelecting([m.store.file]) }
                     .disabled(!FileManager.default.fileExists(atPath:m.store.file.path))

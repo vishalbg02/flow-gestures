@@ -19,6 +19,22 @@ final class UpdateTests: XCTestCase {
         }
     }
 
+    func testHomebrewInstructionsRequireTheFormulaLayoutAndCannotConferTrust() {
+        let brew = SourceMaintenance(bundle:URL(fileURLWithPath:"/opt/homebrew/Cellar/flow-macos-source/0.5.8/libexec/FLOW.app"))
+        XCTAssertTrue(brew.homebrew)
+        XCTAssertTrue(brew.update.contains("brew upgrade flow-macos-source"))
+        XCTAssertTrue(brew.remove.contains("brew uninstall flow-macos-source"))
+        for path in ["/Applications/FLOW.app","/Cellar/another/1/libexec/FLOW.app",
+                     "/Cellar/flow-macos-source/1/FLOW.app","/Cellar/flow-macos-source/1/libexec/Test.app"] {
+            let direct = SourceMaintenance(bundle:URL(fileURLWithPath:path))
+            XCTAssertFalse(direct.homebrew)
+            XCTAssertTrue(direct.update.contains("Scripts/build.sh"))
+            XCTAssertFalse(direct.remove.contains("brew uninstall"))
+        }
+        let local = Check.Identity(identifier:installed.identifier,build:"1",team:nil)
+        XCTAssertEqual(Check.compare(local,installed),.noPublisher)
+    }
+
     func testNewerBuildRequiresSeparateTrustConfirmation() {
         let newer = Check.Identity(identifier:installed.identifier,build:"8",team:installed.team)
         XCTAssertEqual(Check.compare(installed,newer),.newer("8"))
