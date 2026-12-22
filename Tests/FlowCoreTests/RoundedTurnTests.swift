@@ -57,6 +57,35 @@ final class RoundedTurnTests:XCTestCase {
         }
     }
 
+    func testWideAndSparselySampledSideBendsStillRequireSeparateLegs() {
+        let wide:[Point] = [(0,0),(0.029,0.004),(0.044,0.008),(0.059,0.021),(0.074,0.034),
+                            (0.085,0.051),(0.094,0.063),(0.104,0.084),(0.121,0.18),(0.121,0.247)]
+        let sparse:[Point] = [(0,0),(0.045,0.012),(0.051,0.026),(0.059,0.069),(0.061,0.21)]
+        let blocked:[[Point]] = [
+            // Did not reach the required depth before the end of the bend.
+            [(0,0),(0.045,0.012),(0.05,0.026),(0.0551,0.069),(0.061,0.21)],
+            // No observed lead or an implausible gap across the bend.
+            [(0,0),(0.051,0.026),(0.059,0.069),(0.061,0.21)],
+            [(0,0),(0.045,0.012),(0.051,0.026),(0.059,0.085),(0.061,0.21)],
+            // The corridor must freeze across subsequent travel and reversal.
+            Array(wide.prefix(7)) + [(0.134,0.11),(0.121,0.247)],
+            Array(wide.prefix(7)) + [(0.112,0.12),(0.137,0.18),(0.121,0.247)]
+        ]
+        for edge in [Trigger.left,.right] {
+            for sign in [1.0,-1.0] {
+                for path in [wide,sparse] {
+                    let router = run(path,side:edge,sign:sign)
+                    XCTAssertEqual(router.matched,edge)
+                    XCTAssertEqual(router.travel > 0,sign > 0)
+                    for i in path.indices {
+                        XCTAssertNil(run(path,side:edge,sign:sign,fault:i).matched)
+                    }
+                }
+                for path in blocked { XCTAssertNil(run(path,side:edge,sign:sign).matched) }
+            }
+        }
+    }
+
     func testStraightPointingAndDiagonalsAcrossSpeeds() {
         var total = 0
         for side in [Trigger.left,.right] {

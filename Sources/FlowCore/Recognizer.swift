@@ -52,6 +52,7 @@ package struct Recognizer {
     // A horizontal lead-in is evidence for a rounded bend, never a trigger.
     private var lead: Frame?
     private var turnColumn: Double?
+    private var bendSampled = false
     private(set) var turnMiss: TurnMiss?
     var turnReady: Bool { turnAnchor != nil && !blocked }
     var cancelled: Bool { blocked }
@@ -99,7 +100,7 @@ package struct Recognizer {
             cancel("Contact interrupted. Lift to retry.")
         }
         if f.count == 0 {
-            defer { origin = nil; turnAnchor = nil; lead = nil; turnColumn = nil; turnMiss = nil; verticalLeg = false; edge = nil; blocked = false; fired = false; maxTravel = 0 }
+            defer { origin = nil; turnAnchor = nil; lead = nil; turnColumn = nil; bendSampled = false; turnMiss = nil; verticalLeg = false; edge = nil; blocked = false; fired = false; maxTravel = 0 }
             guard !centerTurn, !blocked, held, !button, let start = origin, let edge, !fired,
                   f.time - start.time < 0.4, maxTravel < 0.03, edge == .corner || edge == .bottom
             else { if origin != nil { pending = nil }; return nil }
@@ -156,7 +157,21 @@ package struct Recognizer {
                 if (0.025..<0.055).contains(inward), abs(dy) <= inward * 0.4 + 0.002 {
                     lead = f
                 }
-                if (0.04...0.065).contains(abs(dy)), inward >= 0.046,
+                // Two successive samples can straddle both limits. Require a
+                // measured approach and interpolate the depth at the boundary.
+                var crossedInTime = (0.04...0.065).contains(abs(dy))
+                if edge.vertical, !crossedInTime, abs(dy) > 0.065, inward >= 0.055,
+                   let previous, previous.count == 1, previous.id == f.id {
+                    let prior = reverse ? start.x-previous.x : previous.x-start.x
+                    let along = previous.y-start.y
+                    let step = abs(f.y-previous.y)
+                    if (0.04..<0.055).contains(prior), (0.02..<0.065).contains(abs(along)),
+                       along*dy > 0, step <= 0.045, inward-prior <= step {
+                        let depth = prior + (inward-prior)*(0.065-abs(along))/step
+                        crossedInTime = depth >= 0.055
+                    }
+                }
+                if crossedInTime, inward >= 0.046,
                    let lead, abs(f.x-lead.x) <= 0.038,
                    abs(f.y-lead.y) >= abs(f.x-lead.x),
                    (lead.y-start.y)*dy >= -0.0002,
@@ -197,6 +212,24 @@ package struct Recognizer {
                     guard inward <= limitInward else { turnMiss = .tooFar; cancel("Moved too far inward. Lift and try a shorter turn."); return nil }
                     turnAnchor = f
                     return nil
+                }
+            }
+            // A broad side bend can still be curving at 4% along the pad.
+            // Sample the corridor once at 5% if the lead was predominantly
+            // inward. Never follow later movement or move the travel origin.
+            if edge.vertical, !bendSampled, abs(dy) >= 0.05 {
+                bendSampled = true
+                let column = turnColumn ?? pivot.x
+                if let lead, let previous, previous.count == 1, previous.id == f.id,
+                   abs(previous.y-start.y) < 0.05, abs(f.y-previous.y) <= 0.045,
+                   (previous.y-start.y)*dy > 0, (lead.y-start.y)*dy >= -0.0002,
+                   abs(f.y-lead.y) >= abs(f.x-lead.x) * 0.75 {
+                    let t = (0.05-abs(previous.y-start.y))/abs(f.y-previous.y)
+                    let x = previous.x + (f.x-previous.x)*t
+                    let advance = reverse ? column-x : x-column
+                    if advance > 0, advance <= 0.015, inward >= 0.075 {
+                        turnColumn = x
+                    }
                 }
             }
             guard abs(f.x - (turnColumn ?? pivot.x)) <= 0.045, inward >= 0.03, inward <= limitInward else {
