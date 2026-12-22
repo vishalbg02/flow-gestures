@@ -16,7 +16,7 @@ struct MenuContent: View {
     @State private var hover:Trigger?
     @State private var review:MenuSession?
     @State private var inventory:HardwareInventory?
-    private var busy:Bool { session.running || session.capturing || m.draft != nil || m.picker != nil }
+    private var busy:Bool { m.showingEveryday || session.running || session.capturing || m.draft != nil || m.picker != nil }
     private var locked:Bool { busy || m.paused || m.needsRecovery || m.page.isPracticePage || m.volumeStrip.visible }
     private var interactive:Bool { m.menuPresented && !locked && review == nil }
     private var profile:Profile {
@@ -33,6 +33,7 @@ struct MenuContent: View {
         return m.liveNote
     }
     private var status:String {
+        if m.showingEveryday { return "Everyday test" }
         if m.paused { return "Paused" }
         if m.live { return "Stop gestures" }
         if review != nil { return "Cancel" }
@@ -105,7 +106,9 @@ struct MenuContent: View {
                 }.menuStyle(.borderlessButton).frame(maxWidth:177,alignment:.trailing).disabled(locked || profile.excluded || review != nil)
                 .accessibilityLabel("Select live profile")
             }.font(.callout).padding(.horizontal,3)
-            if let plan = review {
+            if m.showingEveryday {
+                EverydayMenu(session:m.everyday)
+            } else if let plan = review {
                 MenuSessionReview(plan:plan,inventory:inventory,current:MenuSession.snapshot(m,playback:Playback.available) == plan,
                                   controls:{ show(.controls) },inspect:{ show(.audit) },confirm:{
                     guard review == plan, plan.canStart(m,inventory:inventory,playback:Playback.available) else { return }

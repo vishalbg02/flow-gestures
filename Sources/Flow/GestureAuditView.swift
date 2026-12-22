@@ -39,6 +39,9 @@ struct GestureAuditView: View {
                 }
                 .disabled(!m.canTryAuditDraft)
             }
+            Button("Everyday use test · 30 minutes",systemImage:"timer") { m.showEveryday() }
+                .controlSize(.large)
+                .disabled(!m.canTryAuditDraft || m.sound.pending || m.volumeStrip.visible)
             DraftResultsView(report:lastPractice)
             if let pinned = m.config.profiles.first(where:{ $0.id == m.pinned }) {
                 Label("Using your \(pinned.name) pin. Excluded apps stay off.",systemImage:"pin")

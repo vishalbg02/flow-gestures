@@ -30,12 +30,24 @@ enum Page: String, CaseIterable, Identifiable {
     var editorTab = 0
     @Published var draft: Config? { didSet { if draft == nil { editorTab = 0 } else { input.invalidate() } } }
     @Published var selected = "*"
-    static let opensAudit = CommandLine.arguments.contains("--gesture-check") || CommandLine.arguments.contains("--try-draft")
+    let everyday = EverydaySession()
+    @Published var showingEveryday = false {
+        didSet {
+            guard oldValue != showingEveryday else { return }
+            if showingEveryday { releaseKey() }
+            else {
+                everyday.stop("Test window closed.")
+                if started { registerKey() }
+            }
+        }
+    }
+    static let opensEveryday = CommandLine.arguments.contains("--everyday")
+    static let opensAudit = opensEveryday || CommandLine.arguments.contains("--gesture-check") || CommandLine.arguments.contains("--try-draft")
     var pendingTrial = CommandLine.arguments.contains("--try-draft")
     func consumeTrialLaunch(available:Bool) -> Bool {
         guard pendingTrial else { return false }
         pendingTrial = false
-        return available && page == .audit && pinned == nil && !paused && !live &&
+        return available && page == .audit && !showingEveryday && pinned == nil && !paused && !live &&
             !runtime.running && picker == nil && draft == nil && !needsRecovery
     }
     @Published var page: Page = Workspace.opensAudit ? .audit :
@@ -138,6 +150,7 @@ enum Page: String, CaseIterable, Identifiable {
         guard !started else { return }
         started = true
         SetupCoordinator.launch(self)
+        if Self.opensEveryday && canTryAuditDraft { showEveryday() }
         soundUpdates = sound.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         // Leave the Dock tile to Launch Services. The in-app PNG fills 96% of its canvas.
         lastApp = NSWorkspace.shared.runningApplications.first { $0.isActive && $0.bundleIdentifier != Bundle.main.bundleIdentifier }?.bundleIdentifier ?? ""
@@ -146,15 +159,19 @@ enum Page: String, CaseIterable, Identifiable {
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
             MainActor.assumeIsolated {
                 self?.input.invalidate()
+                self?.everyday.interrupt()
                 if app.bundleIdentifier == Bundle.main.bundleIdentifier {
                     if self?.paused == false { self?.refreshDevices() }
                     return
                 }
                 self?.lastApp = app.bundleIdentifier ?? ""
                 self?.registerKey()
-                if app.bundleIdentifier == "com.apple.loginwindow" { self?.endLive("Stopped on lock") }
+                if app.bundleIdentifier == "com.apple.loginwindow" {
+                    self?.everyday.stop("Your Mac was locked.")
+                    self?.endLive("Stopped on lock")
+                }
                 self?.picker = nil
-                self?.stop("Focus changed. Start again in FLOW.")
+                self?.runtime.stop("Focus changed. Start again in FLOW.")
             }
         }
         NotificationCenter.default.addObserver(forName:NSApplication.willTerminateNotification,object:nil,queue:.main) { [weak self] _ in
@@ -184,7 +201,7 @@ enum Page: String, CaseIterable, Identifiable {
     func registerKey() {
         releaseKey()
         shortcutStatus = paused ? "Paused" : "Off"
-        guard config.shortcut && !paused else { return }
+        guard config.shortcut && !paused && !showingEveryday else { return }
         guard config.resolve(.shortcut,app:front,pinned:pinned).action == .tools else {
             shortcutStatus = "Off in this app"; return
         }
@@ -207,14 +224,14 @@ enum Page: String, CaseIterable, Identifiable {
 
     // The floating strip owns its scroll and drag until it closes.
     var menuPresented = false {
-        didSet { if menuPresented != oldValue { input.invalidate() } }
+        didSet { if menuPresented != oldValue { input.invalidate(); everyday.interrupt() } }
     }
     var acceptsBackgroundGestures: Bool {
-        !menuPresented && !paused && !runtime.running && picker == nil && draft == nil && !volumeStrip.visible
+        !menuPresented && !showingEveryday && !paused && !runtime.running && picker == nil && draft == nil && !volumeStrip.visible
     }
 
     func openTools() {
-        guard !paused, !runtime.running, draft == nil, picker == nil else { return }
+        guard !showingEveryday, !paused, !runtime.running, draft == nil, picker == nil else { return }
         let id = front
         let rule = config.resolve(.shortcut,app:id,pinned:pinned)
         guard rule.action == .tools else { notice = rule.reason; return }
@@ -336,7 +353,10 @@ enum Page: String, CaseIterable, Identifiable {
             recoveryNote = "Couldn’t restore the previous copy. No settings changed."
         }
     }
-    func stop(_ reason: String = "Preview stopped.") { runtime.stop(reason) }
+    func stop(_ reason: String = "Preview stopped.") {
+        everyday.stop(reason)
+        runtime.stop(reason)
+    }
     func edit(tools: Bool = false) { stop(); picker = nil; editorTab = tools ? 1 : 0; draft = config }
     func commit(_ value: Config, quietly: Bool = false) {
         guard !needsRecovery else { issue = "Choose how to recover your settings before saving changes."; return }

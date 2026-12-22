@@ -15,13 +15,13 @@ extension Workspace {
         }
     }
     func brightness(_ target: Double, from source: ScreenLevel, driver: BrightnessDriver = DisplayLight.driver) {
-        guard !paused, !needsRecovery, !runtime.running, !runtime.capturing else { return }
+        guard !showingEveryday, !paused, !needsRecovery, !runtime.running, !runtime.capturing else { return }
         let result = driver.apply(target,from:source)
         light = result.level
         controlNote = result.note
     }
     @discardableResult func media(_ command: MediaCommand) -> Bool {
-        guard !paused, !runtime.running else { return false }
+        guard !showingEveryday, !paused, !runtime.running else { return false }
         let ok = Playback.request(command)
         controlNote = ok ? "\(command.title) sent to macOS" : "Playback unavailable. Open a media app."
         Task { @MainActor [weak self] in
@@ -31,7 +31,7 @@ extension Workspace {
         return ok
     }
     func enableLive() {
-        guard !paused, !live, !needsRecovery, !runtime.running, !runtime.capturing, !page.isPracticePage,
+        guard !showingEveryday, !paused, !live, !needsRecovery, !runtime.running, !runtime.capturing, !page.isPracticePage,
               draft == nil, picker == nil, !volumeStrip.visible, !sound.pending, config.error == nil else { return }
         lastAction = ""
         live = true; liveNote = "Connecting…"

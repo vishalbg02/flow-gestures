@@ -3,7 +3,7 @@ import FlowCore
 
 extension Workspace {
     var canTryAuditDraft:Bool {
-        page == .audit && pinned == nil && !paused && !live && !needsRecovery &&
+        page == .audit && !showingEveryday && pinned == nil && !paused && !live && !needsRecovery &&
             !runtime.running && !runtime.capturing && picker == nil && draft == nil
     }
 

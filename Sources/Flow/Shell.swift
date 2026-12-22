@@ -62,6 +62,9 @@ struct Dashboard: View {
         }
         .onChange(of:m.selected) { _,_ in m.stop() }
         .onAppear { m.showPicker = { openWindow(id:"picker") } }
+        .sheet(isPresented:$m.showingEveryday) {
+            EverydayView(session:m.everyday).environmentObject(m)
+        }
         .sheet(isPresented:$commands) { CommandPalette().environmentObject(m) }
         .sheet(item:Binding(get:{m.draft.map { DraftBox(value:$0) }},set:{if $0 == nil { m.draft = nil }})) { box in
             Editor(value:box.value,selected:m.selected,tab:m.editorTab).environmentObject(m)
