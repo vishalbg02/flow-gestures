@@ -29,6 +29,8 @@ run_suite() {
     echo "$log complete"
 }
 run_suite debug env FLOW_RENDER_DIR="$PWD/$d" swift test
+swiftc -parse-as-library Sources/Flow/WindowMode.swift Scripts/CheckWindowMode.swift -o "$d/check-window"
+run_suite window "$d/check-window"
 run_suite package ./Scripts/build.sh
 run_suite release swift test -c release
 codesign --verify --deep --strict .build/FLOW.app
