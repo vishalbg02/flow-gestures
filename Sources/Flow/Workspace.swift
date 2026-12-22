@@ -30,13 +30,13 @@ enum Page: String, CaseIterable, Identifiable {
     var editorTab = 0
     @Published var draft: Config? { didSet { if draft == nil { editorTab = 0 } else { input.invalidate() } } }
     @Published var selected = "*"
-    let everyday = EverydaySession()
+    let everyday:EverydaySession
     @Published var showingEveryday = false {
         didSet {
             guard oldValue != showingEveryday else { return }
             if showingEveryday { releaseKey() }
             else {
-                everyday.stop("Test window closed.")
+                everyday.stop(.closed)
                 if started { registerKey() }
             }
         }
@@ -106,6 +106,7 @@ enum Page: String, CaseIterable, Identifiable {
         self._dark = Published(initialValue:appearance ?? (preferences?.object(forKey:"dark") as? Bool) ?? true)
         self._reduce = Published(initialValue:preferences?.bool(forKey:"reduce") ?? false)
         store = Storage(file ?? URL.applicationSupportDirectory.appending(path:"local.flow.studio/settings.json"))
+        everyday = EverydaySession(folder:store.file.deletingLastPathComponent().appendingPathComponent("Practice"))
         journal = startup ?? (file == nil ? StartupJournal(file:store.file.appendingPathExtension("startup")) : nil)
         if let journal {
             do {
@@ -167,7 +168,7 @@ enum Page: String, CaseIterable, Identifiable {
                 self?.lastApp = app.bundleIdentifier ?? ""
                 self?.registerKey()
                 if app.bundleIdentifier == "com.apple.loginwindow" {
-                    self?.everyday.stop("Your Mac was locked.")
+                    self?.everyday.stop(.locked)
                     self?.endLive("Stopped on lock")
                 }
                 self?.picker = nil
@@ -181,7 +182,8 @@ enum Page: String, CaseIterable, Identifiable {
             let observer = NSWorkspace.shared.notificationCenter.addObserver(forName:event,object:nil,queue:.main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.endLive("Stopped for sleep or session change")
-                    self?.stop("Session interrupted. Start again to reconnect.")
+                    self?.everyday.stop(.sleep)
+                    self?.runtime.stop("Session interrupted. Start again to reconnect.")
                     self?.picker = nil
                 }
             }
@@ -354,7 +356,7 @@ enum Page: String, CaseIterable, Identifiable {
         }
     }
     func stop(_ reason: String = "Preview stopped.") {
-        everyday.stop(reason)
+        everyday.stop(.state)
         runtime.stop(reason)
     }
     func edit(tools: Bool = false) { stop(); picker = nil; editorTab = tools ? 1 : 0; draft = config }

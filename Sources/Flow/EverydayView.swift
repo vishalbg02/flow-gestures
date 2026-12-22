@@ -5,7 +5,7 @@ struct EverydayMenu:View {
     @ObservedObject var session:EverydaySession
     var body:some View {
         HStack {
-            Label(session.running ? session.remaining + " left" : "Open FLOW for the test",systemImage:"timer")
+            Label(session.running ? session.remaining + " left" : (session.report == nil ? "Open FLOW for the test" : "Results ready in FLOW"),systemImage:"timer")
                 .font(.headline).monospacedDigit()
             Spacer()
             if session.running { Button("Stop test") { session.stop() }.foregroundStyle(.orange) }
@@ -81,7 +81,7 @@ struct EverydayView:View {
         }
         .padding(24).frame(width:540)
         .interactiveDismissDisabled(session.running)
-        .onDisappear { session.stop("Test window closed.") }
+        .onDisappear { session.stop(.closed) }
     }
 
     private func metric(_ name:String,_ value:Int) -> some View {
@@ -105,8 +105,10 @@ struct EverydayResultView:View {
             Text(report.complete ? "Test complete" : "Test stopped").font(.title.bold())
             Text(report.summary).fixedSize(horizontal:false,vertical:true)
             let counts = report.counts
-            Text("\(report.seconds / 60) min \(report.seconds % 60) s  ·  \(counts.activeMinutes) active minutes  ·  \(counts.episodes) touches")
+            let minutes = counts.activeMinutes == 1 ? "1 active minute" : "\(counts.activeMinutes) active minutes"
+            Text("\(report.seconds / 60) min \(report.seconds % 60) s  ·  \(minutes)  ·  \(report.touchLabel)")
                 .font(.callout).foregroundStyle(.secondary)
+            Text(report.coverage).font(.callout).fixedSize(horizontal:false,vertical:true)
             HStack { Text("Gesture"); Spacer(); Text("Starts").frame(width:68); Text("Matches").frame(width:68) }
                 .font(.callout.bold())
             ForEach(Studio.edges + [.corner,.media]) { trigger in
@@ -117,7 +119,9 @@ struct EverydayResultView:View {
                     Text(String(counts.proposals[trigger.rawValue,default:0])).frame(width:68)
                 }.monospacedDigit()
             }
-            Text("\(counts.multi) multi-touch movements · \(counts.previews) level previews. Bottom taps share bottom starts. No actions ran.")
+            let multi = counts.multi == 1 ? "1 multi-touch movement" : "\(counts.multi) multi-touch movements"
+            let previews = counts.previews == 1 ? "1 level preview" : "\(counts.previews) level previews"
+            Text("\(multi) · \(previews). Bottom taps share bottom starts. No actions ran.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
     }

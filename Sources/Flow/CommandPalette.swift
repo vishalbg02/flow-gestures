@@ -14,7 +14,7 @@ struct FlowCommand: Identifiable {
             commands.append(Self(id:id,title:text,detail:detail,icon:icon))
         }
         if !m.paused {
-            add(.page(.audit),"Check all gestures","Simulate your saved rules across apps",Page.audit.icon)
+            add(.page(.audit),"Check all gestures","Simulate rules or review everyday use test results",Page.audit.icon)
             add(.picker,"Open Quick Tools","Choose a tool for the frontmost app","bolt")
         }
         for page in Page.allCases where page != .audit && (!m.paused || page == .settings || page == .diagnostics) {
@@ -58,7 +58,7 @@ struct FlowCommand: Identifiable {
     }
 
     @MainActor func perform(in m:Workspace) {
-        guard !m.runtime.running, m.draft == nil, m.picker == nil,
+        guard !m.showingEveryday, !m.runtime.running, m.draft == nil, m.picker == nil,
               Self.results("",in:m).contains(where: { $0.id == id }) else { return }
         m.notice = ""
         switch id {

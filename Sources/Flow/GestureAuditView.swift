@@ -15,6 +15,7 @@ struct GestureAuditView: View {
     @State private var trial = false
     @State private var bottomOnly:GestureAudit.Proposal?
     @State private var tryingBottom = false
+    @State private var history = EverydayHistory()
     @State private var lastPractice = DraftReport.absent
     @State private var reviewOnly = false
     @State private var open:String?
@@ -23,7 +24,7 @@ struct GestureAuditView: View {
         let snapshot = Snapshot(config:m.config,pin:m.pinned)
         let review = reports.filter { $0.rows.contains(where:\.needsReview) }
         VStack(alignment:.leading,spacing:18) {
-            Heading("Check all gestures","Simulated slides, taps and everyday movements. No trackpad input or system actions.")
+            Heading("Check all gestures","Simulations run automatically. Only Start in the everyday test turns on trackpad observation. Actions stay off.")
             if let bottomOnly, source == snapshot {
                 BottomTurnReview(proposal:bottomOnly,current:snapshot.config) {
                     guard m.canTryAuditDraft, m.config == snapshot.config else { return }
@@ -42,6 +43,7 @@ struct GestureAuditView: View {
             Button("Everyday use test · 30 minutes",systemImage:"timer") { m.showEveryday() }
                 .controlSize(.large)
                 .disabled(!m.canTryAuditDraft || m.sound.pending || m.volumeStrip.visible)
+            EverydayHistoryView(history:history,config:m.config)
             DraftResultsView(report:lastPractice)
             if let pinned = m.config.profiles.first(where:{ $0.id == m.pinned }) {
                 Label("Using your \(pinned.name) pin. Excluded apps stay off.",systemImage:"pin")
@@ -145,6 +147,9 @@ struct GestureAuditView: View {
                 Text("Each active edge gets two slides and six other movements. Double taps get one pair and five other examples. The simulation assumes sound, display and playback controls are available. It cannot predict everyday accuracy.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
+        }
+        .onChange(of:m.showingEveryday,initial:true) { _,showing in
+            if !showing { history = EverydayHistory.load(from:m.everyday.folder) }
         }
         .onChange(of:trial,initial:true) { _,showingTrial in
             if !showingTrial { tryingBottom = false; lastPractice = DraftReport.load(from:Session.folder) }

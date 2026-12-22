@@ -1,6 +1,23 @@
 import Foundation
 import FlowCore
 
+/// Store fixed categories only. System error messages and app names stay out of reports.
+enum EverydayStop:String,Codable,CaseIterable {
+    case user, closed, locked, sleep, state, unavailable, stream, malformed
+    var message:String {
+        switch self {
+        case .user: "Stopped by you."
+        case .closed: "The test window closed."
+        case .locked: "Your Mac was locked."
+        case .sleep: "The display, session or timer was interrupted."
+        case .state: "FLOW state changed."
+        case .unavailable: "Couldn’t start the trackpad helper. Open the installed FLOW app."
+        case .stream: "The trackpad stream was interrupted."
+        case .malformed: "The helper sent incomplete trackpad data."
+        }
+    }
+}
+
 /// Only the aggregate report crosses the file boundary.
 struct EverydayReport:Codable,Equatable {
     let version:String
@@ -11,9 +28,10 @@ struct EverydayReport:Codable,Equatable {
     let interrupted:Int
     let counts:EverydayCounts
     let methods:[String:String]
+    var stopped:EverydayStop?
 
     var summary:String {
-        if !complete { return "Stopped early. These are partial counts." }
+        if !complete { return (stopped?.message ?? "Stopped early.") + " These are partial counts." }
         if counts.matches > 0 { return "Possible accidental gestures detected. Review the edges below." }
         if counts.episodes < 100 || counts.multi < 10 || counts.activeMinutes < 6 ||
             counts.starts.values.reduce(0,+) == 0 {
@@ -27,9 +45,8 @@ struct EverydayReport:Codable,Equatable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        let name = complete ? "everyday-latest.json" : "everyday-partial.json"
         try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
-        try encoder.encode(self).write(to:directory.appendingPathComponent(name),options:.atomic)
+        try encoder.encode(self).write(to:Self.file(in:directory,complete:complete),options:.atomic)
     }
 }
 

@@ -16,7 +16,7 @@ import FlowCore
     private var reader:Task<Void,Never>?
     private var generation = UUID()
     private weak var owner:Workspace?
-    private let folder:URL
+    let folder:URL
     private var now:Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW))/1e9 }
     var remaining:String {
         let left = EverydayRun.duration-seconds
@@ -61,7 +61,7 @@ import FlowCore
         child.standardOutput = output
         child.standardError = FileHandle.nullDevice
         do { try child.run() }
-        catch { stop("Couldn’t start the trackpad helper. Open the installed FLOW app."); return }
+        catch { stop(.unavailable); return }
         helper = child; control = input
         let token = generation
         let handle = output.fileHandleForReading
@@ -86,7 +86,7 @@ import FlowCore
 
     private func ended(token:UUID,clean:Bool) {
         guard running, token == generation else { return }
-        guard clean else { stop("The trackpad stream was interrupted."); return }
+        guard clean else { stop(.stream); return }
         run?.eof(at:now)
         tick()
     }
@@ -94,21 +94,21 @@ import FlowCore
     private func check(_ time:Double) -> Bool {
         guard running, let helper, let owner, let run else { return false }
         guard owner.canContinueEveryday, owner.config == run.config else {
-            stop("FLOW state changed. Start again when ready."); return false
+            stop(.state); return false
         }
         let exit = helper.isRunning ? nil : helper.terminationStatus
         let wall = Date()
         switch self.run?.health(now:time,wall:wall,status:exit) {
         case .reading:
-            if run.elapsed(time) >= EverydayRun.duration { finish("",complete:true); return false }
+            if run.elapsed(time) >= EverydayRun.duration { finish(nil); return false }
             return true
         case .finishing: break
         case .rotate:
             disconnect()
             self.run?.rotate(now:time,wall:wall)
             connect()
-        case .interrupted: stop("Your session was interrupted.")
-        default: stop("The trackpad stopped responding. Start again when ready.")
+        case .interrupted: stop(.sleep)
+        default: stop(.stream)
         }
         return false
     }
@@ -128,28 +128,29 @@ import FlowCore
         guard generation == token, check(time) else { return }
         if line == "READY", run?.ready(at:time) == true { connected = true; return }
         let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        if app == "com.apple.loginwindow" { stop("Your Mac was locked."); return }
+        if app == "com.apple.loginwindow" { stop(.locked); return }
         let external = app == Bundle.main.bundleIdentifier || owner?.menuPresented == true ? nil:app
         if run?.consume(line,now:time,app:external,key:LiveInput.modifiers,button:NSEvent.pressedMouseButtons != 0) != true {
-            stop("Incomplete trackpad data. Start again when ready.")
+            stop(.malformed)
         }
     }
 
-    func stop(_ reason:String = "Stopped by you.") { finish(reason,complete:false) }
+    func stop(_ reason:EverydayStop = .user) { finish(reason) }
 
-    private func finish(_ reason:String,complete:Bool) {
+    private func finish(_ reason:EverydayStop?) {
         guard running, let run else { return }
         running = false
         timer?.invalidate(); timer = nil
         if let activity { ProcessInfo.processInfo.endActivity(activity); self.activity = nil }
         disconnect()
-        let result = run.report(now:now,finished:Date(),complete:complete)
+        var result = run.report(now:now,finished:Date(),complete:reason == nil)
+        result.stopped = reason
         self.run = nil; owner = nil
         report = result; counts = result.counts; seconds = result.seconds
         do {
             try result.save(to:folder)
-            message = [reason,"Counts saved on this Mac."].filter { !$0.isEmpty }.joined(separator:" ")
-        } catch { message = reason + " Couldn’t save counts. Review them here." }
+            message = "Counts saved on this Mac."
+        } catch { message = "Couldn’t save counts. Review them here." }
     }
 }
 
