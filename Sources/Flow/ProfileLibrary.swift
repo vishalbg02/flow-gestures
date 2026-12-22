@@ -175,7 +175,7 @@ struct ProfileReviewView: View {
             checks.append("Zoom is available in practice only.")
         }
         if m.stabilize && !AXIsProcessTrusted() { checks.append("Pointer stabilization needs Accessibility access.") }
-        if value.shortcut && m.shortcutStatus.contains("Unavailable") {
+        if value.shortcut && m.shortcutState == .unavailable {
             checks.append("Keyboard shortcut unavailable. Open Quick Tools from the menu bar.")
         }
         if m.pinned != nil { checks.append("A pinned profile overrides automatic selection until you unpin it. Exclusions still apply.") }

@@ -1,5 +1,4 @@
 import SwiftUI
-import Carbon
 import FlowCore
 import UniformTypeIdentifiers
 
@@ -96,20 +95,25 @@ enum Page: String, CaseIterable, Identifiable {
     @Published var toolReview: ToolReview?
     var openDestination: (URL) -> Bool = { NSWorkspace.shared.open($0) }
     @Published var context = ""
-    @Published var shortcutStatus = "Off"
+    @Published private(set) var shortcutState: QuickToolsShortcutState = .off
+    var shortcutStatus: String { shortcutState.rawValue }
     @Published var runtime = Session()
     var subscription: Any?
     private var observed: NSObjectProtocol?
     private var pauseObservers: [NSObjectProtocol] = []
-    private var hotkey: EventHotKeyRef?
-    private var handler: EventHandlerRef?
+    private let quickToolsKey: QuickToolsShortcut
+    @Published private(set) var voiceOverEnabled: Bool
     private var lastApp = ""
     private var started = false
     private var previous: Config?
     var showPicker: (() -> Void)?
     let store: Storage
 
-    init(file: URL? = nil, appearance: Bool? = nil, startup: StartupJournal? = nil) {
+    init(file: URL? = nil, appearance: Bool? = nil, startup: StartupJournal? = nil,
+         quickToolsKey: QuickToolsShortcut? = nil) {
+        let key = quickToolsKey ?? SystemQuickToolsShortcut()
+        self.quickToolsKey = key
+        self.voiceOverEnabled = key.voiceOverEnabled
         let preferences: UserDefaults? = file == nil ? .standard : nil
         self.preferences = preferences
         self._dark = Published(initialValue:appearance ?? (preferences?.object(forKey:"dark") as? Bool) ?? true)
@@ -216,31 +220,33 @@ enum Page: String, CaseIterable, Identifiable {
             }
             pauseObservers.append(observer)
         }
-        registerKey() // Revalidate the saved keyboard shortcut on launch.
+        startShortcutMonitoring()
         Task { @MainActor [weak self] in
             // Keep the marker through the first render and startup callbacks.
             try? await Task.sleep(for:.seconds(2))
             self?.completeStartup()
         }
     }
+    func startShortcutMonitoring() {
+        quickToolsKey.observeVoiceOver { [weak self] in self?.registerKey() }
+        registerKey()
+    }
+
     func releaseKey() {
-        if let hotkey { UnregisterEventHotKey(hotkey) }
-        hotkey = nil
+        quickToolsKey.release()
+        shortcutState = paused ? .paused : .off
     }
     /// Keep the successful reservation through the settings write. A conflict
     /// must never leave a new preference that retries on the next app switch.
     func enableSetupShortcut() -> Bool {
-        guard page == .setup, !config.shortcut, !live, canUseTools, picker == nil,
+        guard page == .setup, !config.shortcut, !quickToolsKey.voiceOverEnabled, !live, canUseTools, picker == nil,
               pinned == nil || config.profiles.contains(where:{ $0.id == pinned && !$0.excluded }),
               config.resolve(.shortcut,app:"*").action == .tools,
               config.resolve(.shortcut,app:front,pinned:pinned).action == .tools else { return false }
         return saveSetupShortcut(reserve:{
             self.registerKey(requested:true)
-            return self.hotkey != nil && self.shortcutStatus == "Registered"
-        },cancel:{
-            self.releaseKey()
-            self.shortcutStatus = "Off"
-        })
+            return self.shortcutState == .registered
+        },cancel:{ self.releaseKey() })
     }
 
     func saveSetupShortcut(reserve: () -> Bool, cancel: () -> Void) -> Bool {
@@ -255,29 +261,21 @@ enum Page: String, CaseIterable, Identifiable {
     func registerKey() { registerKey(requested:config.shortcut) }
     private func registerKey(requested:Bool) {
         releaseKey()
-        shortcutStatus = paused ? "Paused" : "Off"
+        let voiceOver = quickToolsKey.voiceOverEnabled
+        if voiceOverEnabled != voiceOver { voiceOverEnabled = voiceOver }
         guard requested && !paused && !showingEveryday else { return }
+        // Control–Option–Space activates the focused item in VoiceOver. Keep
+        // the saved choice but leave this combination free while it is running.
+        guard !voiceOver else { shortcutState = .voiceOver; return }
         guard config.resolve(.shortcut,app:front,pinned:pinned).action == .tools else {
-            shortcutStatus = "Off in this app"; return
+            shortcutState = .excluded; return
         }
-        if handler == nil {
-            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),eventKind: UInt32(kEventHotKeyPressed))
-            let result = InstallEventHandler(GetApplicationEventTarget(), { _, event, ptr in
-                guard let event, let ptr else { return OSStatus(eventNotHandledErr) }
-                var id = EventHotKeyID()
-                guard GetEventParameter(event,EventParamName(kEventParamDirectObject),EventParamType(typeEventHotKeyID),nil,MemoryLayout<EventHotKeyID>.size,nil,&id) == noErr,
-                      id.signature == 0x464C4F57, id.id == 1 else { return OSStatus(eventNotHandledErr) }
-                MainActor.assumeIsolated {
-                    let model = Unmanaged<Workspace>.fromOpaque(ptr).takeUnretainedValue()
-                    if model.hotkey != nil && model.config.shortcut { model.openTools() }
-                }
-                return noErr
-            },1,&spec,Unmanaged.passUnretained(self).toOpaque(),&handler)
-            if result != noErr { shortcutStatus = "Unavailable"; return }
+        let registered = quickToolsKey.reserve { [weak self] in
+            guard let self, !self.quickToolsKey.voiceOverEnabled,
+                  self.config.shortcut, self.shortcutState == .registered else { return }
+            self.openTools()
         }
-        let status = RegisterEventHotKey(UInt32(kVK_Space),UInt32(controlKey | optionKey),
-                    EventHotKeyID(signature:0x464C4F57,id:1),GetApplicationEventTarget(),0,&hotkey)
-        shortcutStatus = status == noErr ? "Registered" : "Unavailable · use the menu bar"
+        shortcutState = registered ? .registered : .unavailable
     }
 
     // The floating strip owns its scroll and drag until it closes.
@@ -378,7 +376,6 @@ enum Page: String, CaseIterable, Identifiable {
         endLive("Paused • enable gestures to resume")
         stop()
         releaseKey()
-        shortcutStatus = "Paused"
     }
 
     func completeStartup() {

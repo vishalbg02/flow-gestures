@@ -205,7 +205,7 @@ struct WorkflowRehearsalView: View {
         status.media = Playback.available
         status.volume = m.sound.enabled && m.sound.current != nil
         status.mute = status.volume && m.sound.current?.canMute == true
-        status.keyboard = m.config.shortcut && m.shortcutStatus == "Registered"
+        status.keyboard = m.config.shortcut && m.shortcutState == .registered
         var ids = Set(steps.map(\.app))
         for step in steps {
             let match = m.config.resolve(step.trigger,app:step.app,pinned:ignorePin ? nil : m.pinned,paused:m.paused)

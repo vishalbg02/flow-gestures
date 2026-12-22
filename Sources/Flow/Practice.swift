@@ -162,7 +162,18 @@ struct Preferences: View {
             Toggle("Open Quick Tools with ⌃⌥Space",isOn:Binding(get:{m.config.shortcut},set:{ flag in
                 var next = m.config; next.shortcut = flag; m.commit(next)
             }))
-            Text("Shortcut • \(m.shortcutStatus)").foregroundStyle(.secondary)
+            .accessibilityLabel("Open Quick Tools with Control Option Space")
+            .disabled(m.voiceOverEnabled && !m.config.shortcut)
+            if m.voiceOverEnabled {
+                Text(QuickToolsShortcutState.voiceOverHelp)
+                    .fixedSize(horizontal:false,vertical:true)
+                if m.config.shortcut {
+                    Text("FLOW will try to restore this shortcut when VoiceOver stops. Turn it off here to keep it disabled.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                }
+            } else {
+                Text("Shortcut • \(m.shortcutStatus)").foregroundStyle(.secondary)
+            }
             Divider()
             Text("Closing the main window keeps FLOW in the menu bar. Pause to release the shortcut and stop practice.").fixedSize(horizontal:false,vertical:true)
         }

@@ -71,6 +71,7 @@ struct SetupView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @State private var tools = false
     @State private var step = 0
+    @AccessibilityFocusState(for:.voiceOver) private var focusedStep: Int?
     @State private var tried = false
     @State private var checked:Config?
     @State private var recommendation:SetupTurns?
@@ -95,7 +96,10 @@ struct SetupView: View {
         VStack(alignment:.leading,spacing:18) {
             HStack {
                 Text("\(pageTitle)   \(step+1) / 3").font(.caption.bold()).tracking(1).foregroundStyle(.secondary)
-                ProgressView(value:Double(step+1),total:3).frame(width:92)
+                    .accessibilityLabel("Step \(step+1) of 3, \(pageTitle)")
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($focusedStep,equals:step)
+                ProgressView(value:Double(step+1),total:3).frame(width:92).accessibilityHidden(true)
                 Spacer()
                 if step < 2 { Button("Skip setup") { finish(.controls) }.buttonStyle(.link) }
             }
@@ -118,10 +122,11 @@ struct SetupView: View {
                         if tools {
                             if candidate.action != .tools {
                                 Button("Open Profiles") { m.selected = "*"; finish(.profiles) }.buttonStyle(PrimaryButton())
-                            } else if m.config.shortcut || unavailable {
+                            } else if m.voiceOverEnabled || m.config.shortcut || unavailable {
                                 Button("See Quick Tools") { finish(.tools) }.buttonStyle(PrimaryButton())
                             } else {
                                 Button("Enable ⌃⌥Space") { enableShortcut() }
+                                    .accessibilityLabel("Enable Control Option Space for Quick Tools")
                                     .buttonStyle(PrimaryButton()).disabled(!tried || m.paused)
                             }
                         } else {
@@ -137,6 +142,7 @@ struct SetupView: View {
                 }
             }
         }.animation(still ? nil:.smooth(duration:0.23),value:step)
+        .onChange(of:step) { _,next in focusedStep = next }
         .onChange(of:tools) { _,_ in tried = false }
         .task(id:tools || step == 0 ? nil : m.config) {
             guard !tools, step > 0 else { return }
@@ -166,6 +172,7 @@ struct SetupView: View {
                     Text("Make your Mac flow.").font(.system(size:24,weight:.bold))
                 }.padding(22).foregroundStyle(.white)
             }.frame(height:178).clipShape(RoundedRectangle(cornerRadius:20))
+                .accessibilityElement(children:.ignore).accessibilityLabel("Make your Mac flow.")
             Text("What would you like to try?").font(.title2.bold())
             VStack(spacing:10) {
                 lesson("Trackpad edges","See how to change volume or brightness with one finger.",icon:"hand.draw",isTools:false)
@@ -207,8 +214,16 @@ struct SetupView: View {
                     .font(.headline)
                 Text(details).fixedSize(horizontal:false,vertical:true)
                 if tools {
-                    if candidate.action == .tools { Text("Control + Option + Space is optional. It opens the picker without launching a tool.") }
-                    if unavailable { Text("Shortcut unavailable here. It stays off. You can use the menu in an app where Quick Tools is enabled.").foregroundStyle(.orange) }
+                    if candidate.action == .tools {
+                        if m.voiceOverEnabled {
+                            Text(QuickToolsShortcutState.voiceOverHelp)
+                                .fixedSize(horizontal:false,vertical:true)
+                        } else if unavailable {
+                            Text("Shortcut unavailable here. It stays off. You can use the menu in an app where Quick Tools is enabled.").foregroundStyle(.orange)
+                        } else {
+                            Text("Control + Option + Space is optional. It opens the picker without launching a tool.")
+                        }
+                    }
                 } else {
                     if turns?.proposal != nil {
                         Text("Review turns to see the suggested changes before saving. Your custom app rules stay in place.")
@@ -225,7 +240,7 @@ struct SetupView: View {
             }
             Card {
                 HStack {
-                    Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:28,height:28)
+                    Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:28,height:28).accessibilityHidden(true)
                     Text("Find FLOW at the top of your screen").font(.headline)
                 }
                 Text("Click the blue ribbon in the menu bar. Choose Pause to stop gestures and shortcuts, or Learn to return here.")
