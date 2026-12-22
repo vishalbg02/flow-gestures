@@ -24,6 +24,29 @@ final class ScreenEdgeControllerTests: XCTestCase {
         XCTAssertFalse(controller.selectionAvailable)
     }
 
+    @MainActor func testAvailabilityTracksSelectedDisplayWhenSharedEdgesChange() async {
+        let controller = ScreenEdgeController()
+        func screen(_ id:UInt32, _ x:CGFloat) -> ScreenEdgeController.Screen {
+            let frame = CGRect(x:x,y:0,width:1200,height:900)
+            return .init(id:id,name:"Display",display:.init(frame:frame,visible:frame,id:id))
+        }
+        let left = screen(1,-1200), middle = screen(2,0), right = screen(3,1200)
+        controller.settings.displayID = middle.id
+        controller.updateScreens([middle,left,right])
+        XCTAssertTrue(controller.selectionAvailable)
+        XCTAssertTrue(controller.availableSides.isEmpty)
+        controller.updateScreens([middle,left],changed:true)
+        XCTAssertEqual(controller.availableSides,[.right])
+        controller.settings.side = .left
+        XCTAssertTrue(controller.availableSides.isEmpty)
+        controller.updateScreens([middle],changed:true)
+        XCTAssertEqual(controller.availableSides,[.left])
+        controller.updateScreens([left],changed:true)
+        XCTAssertTrue(controller.availableSides.isEmpty)
+        XCTAssertEqual(controller.settings.displayID,middle.id)
+        XCTAssertFalse(controller.enabled)
+    }
+
     @MainActor func testChordOptionsAlwaysRequireExactlyTwoModifiers() async {
         let controller = ScreenEdgeController()
         XCTAssertEqual(controller.chord.flags,[.control,.option])

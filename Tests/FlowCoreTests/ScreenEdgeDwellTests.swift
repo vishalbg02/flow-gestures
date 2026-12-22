@@ -114,6 +114,44 @@ final class ScreenEdgeDwellTests: XCTestCase {
         }
     }
 
+    func testStaggeredNeighboursCanCoverPartsOrAllOfOneSide() {
+        let main = Display(frame:frame,visible:frame,id:1)
+        let bottom = frame.offsetBy(dx:1200,dy:-450)
+        let neighbour = Display(frame:bottom,visible:bottom,id:2)
+        let top = frame.offsetBy(dx:1200,dy:450)
+        let next = Display(frame:top,visible:top,id:3)
+        var settings = ScreenEdgeDwell.Settings()
+        settings.displayID = 1
+        settings.side = .right
+        let partial = [main,neighbour]
+        XCTAssertEqual(ScreenEdgeDwell.availableSides(in:partial,settings:settings),[.right])
+        for y in [430.0,450] {
+            XCTAssertTrue(simulated(settings,point:CGPoint(x:1199,y:y),layout:partial).isEmpty)
+        }
+        XCTAssertEqual(simulated(settings,point:CGPoint(x:1199,y:451),layout:partial).count,1)
+        let covered = partial + [next]
+        XCTAssertTrue(ScreenEdgeDwell.availableSides(in:covered,settings:settings).isEmpty)
+        settings.side = .either
+        XCTAssertEqual(ScreenEdgeDwell.availableSides(in:covered,settings:settings),[.left])
+        settings.displayID = nil
+        XCTAssertEqual(ScreenEdgeDwell.availableSides(in:covered,settings:settings),[.left,.right])
+    }
+
+    func testPreviewRejectsMirrorsAndChecksDockAndArea() {
+        var settings = ScreenEdgeDwell.Settings()
+        XCTAssertTrue(ScreenEdgeDwell.availableSides(in:[standard,standard],settings:settings).isEmpty)
+        let dock = Display(frame:frame,visible:CGRect(x:70,y:0,width:1130,height:900),id:1)
+        let right = frame.offsetBy(dx:1200,dy:410)
+        let screens = [dock,Display(frame:right,visible:right,id:2)]
+        settings.displayID = 1
+        settings.segment = .upper
+        XCTAssertTrue(ScreenEdgeDwell.availableSides(in:screens,settings:settings).isEmpty)
+        settings.segment = .lower
+        XCTAssertEqual(ScreenEdgeDwell.availableSides(in:screens,settings:settings),[.right])
+        settings.displayID = 9
+        XCTAssertTrue(ScreenEdgeDwell.availableSides(in:screens,settings:settings).isEmpty)
+    }
+
     func testDisplayWithNegativeOrigin() {
         let left = frame.offsetBy(dx:-1200,dy:0)
         let screens = [standard,Display(frame:left,visible:left)]

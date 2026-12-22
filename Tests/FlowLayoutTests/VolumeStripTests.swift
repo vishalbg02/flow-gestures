@@ -26,6 +26,10 @@ final class VolumeStripTests: XCTestCase {
             wheel.step(dx:x,dy:y,phase:phase,momentum:momentum,precise:precise,inside:inside)
         }
         XCTAssertEqual(nudge(.changed),0)
+        XCTAssertEqual(nudge([]),0)
+        XCTAssertEqual(nudge(.began,y:3),0)
+        XCTAssertEqual(nudge([]),0)
+        XCTAssertEqual(nudge(.changed),0)
         XCTAssertEqual(nudge(.began,inside:false),0)
         XCTAssertEqual(nudge(.changed),0)
         XCTAssertEqual(nudge(.began,y:4),0)
@@ -50,6 +54,7 @@ final class VolumeStripTests: XCTestCase {
         strip.arrow(126,focused:false,modified:false,repeating:false)
         strip.arrow(126,focused:true,modified:true,repeating:false)
         strip.arrow(126,focused:true,modified:false,repeating:true)
+        strip.beginDrag()
         strip.drag(-20,height:200,finished:false)
         strip.cancelDrag()
         strip.drag(-20,height:200,finished:true)
@@ -71,6 +76,7 @@ final class VolumeStripTests: XCTestCase {
         sound.enabled = true
         XCTAssertFalse(strip.begin(sound,permitted:{false}))
         XCTAssertTrue(strip.begin(sound,permitted:{true}))
+        strip.beginDrag()
         strip.drag(-50,height:200,finished:false)
         XCTAssertEqual(strip.draft,0.75)
         strip.nudge(1)
@@ -86,6 +92,48 @@ final class VolumeStripTests: XCTestCase {
         XCTAssertEqual(driver.writes.count,3)
     }
 
+    @MainActor func testCancelledDragRequiresNewPressEvenAfterReentryOrVolumeRestore() async {
+        for scenario in 0...3 {
+            let driver = StripDriver(), strip = VolumeStrip()
+            let sound = OutputSound(driver:driver)
+            sound.enabled = true
+            XCTAssertTrue(strip.begin(sound,permitted:{true}))
+            strip.beginDrag()
+            strip.drag(-20,height:200,finished:false)
+            XCTAssertNotNil(strip.draft)
+            switch scenario {
+            case 0: strip.cancelDrag()
+            case 1: strip.drag(.nan,height:200,finished:false)
+            case 2:
+                driver.value = 0.6
+                sound.refresh()
+                driver.value = 0.5
+                sound.refresh()
+            default:
+                strip.close()
+                XCTAssertTrue(strip.begin(sound,permitted:{true}))
+            }
+            XCTAssertNil(strip.draft)
+            strip.drag(-30,height:200,finished:false)
+            XCTAssertNil(strip.draft)
+            strip.drag(-50,height:200,finished:true)
+            XCTAssertTrue(driver.writes.isEmpty)
+            strip.beginDrag()
+            strip.drag(-50,height:200,finished:true)
+            XCTAssertEqual(driver.writes,[.level(0.75)])
+        }
+    }
+
+    @MainActor func testPlacementStaysWithinNegativeOriginVisibleArea() async {
+        let visible = NSRect(x:-1650,y:-300,width:1560,height:960)
+        let placement = VolumeStrip.placement(in:visible)
+        XCTAssertEqual(placement,NSRect(x:-212,y:3,width:104,height:354))
+        XCTAssertEqual(VolumeStrip.placement(in:NSRect(x:20,y:40,width:134,height:284)),
+                       NSRect(x:32,y:52,width:104,height:260))
+        XCTAssertNil(VolumeStrip.placement(in:NSRect(x:0,y:0,width:133,height:600)))
+        XCTAssertNil(VolumeStrip.placement(in:NSRect(x:0,y:0,width:1024,height:283)))
+    }
+
     @MainActor func testChangedRouteMutedOutsideEditsAndStopCancelDrag() async {
         for scenario in 0...5 {
             let driver = StripDriver(), strip = VolumeStrip()
@@ -93,6 +141,7 @@ final class VolumeStripTests: XCTestCase {
             var allowed = true
             sound.enabled = true
             XCTAssertTrue(strip.begin(sound,permitted:{allowed}))
+            strip.beginDrag()
             strip.drag(-20,height:200,finished:false)
             switch scenario {
             case 0: driver.device = 9

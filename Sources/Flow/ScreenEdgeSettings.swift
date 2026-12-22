@@ -52,6 +52,10 @@ import FlowCore
         return screens.contains { $0.id == id }
     }
 
+    var availableSides:Set<ScreenEdgeDwell.Side> {
+        ScreenEdgeDwell.availableSides(in:screens.map(\.display),settings:settings)
+    }
+
     func stop() {
         if let observer { NotificationCenter.default.removeObserver(observer); self.observer = nil }
         worker?.cancel()
@@ -65,7 +69,7 @@ import FlowCore
         guard !enabled, !m.paused, !m.runtime.running else { return }
         let existing = screens
         refresh()
-        guard selectionAvailable, existing.isEmpty || screens == existing else { return }
+        guard selectionAvailable, !availableSides.isEmpty, existing.isEmpty || screens == existing else { return }
         notice = ""
         enabled = true
         observer = NotificationCenter.default.addObserver(forName:NSApplication.didChangeScreenParametersNotification,
@@ -133,6 +137,7 @@ private struct ScreenEdgeRow: View {
     @EnvironmentObject private var m: Workspace
     @ObservedObject var controller: ScreenEdgeController
     var body: some View {
+        let sides = controller.availableSides
         VStack(alignment:.leading,spacing:12) {
             Toggle(isOn:Binding(get:{controller.enabled},set:{ on in
                 if on { controller.start(m) } else { controller.stop() }
@@ -140,7 +145,7 @@ private struct ScreenEdgeRow: View {
                 Label("Screen edge • Quick Tools",systemImage:"rectangle.lefthalf.inset.filled")
             }
             .toggleStyle(.switch)
-            .disabled(!controller.enabled && (m.paused || m.runtime.running || !controller.selectionAvailable))
+            .disabled(!controller.enabled && (m.paused || m.runtime.running || sides.isEmpty))
             Group {
                 HStack {
                     Picker("Display",selection:$controller.settings.displayID) {
@@ -169,10 +174,18 @@ private struct ScreenEdgeRow: View {
             }.disabled(controller.enabled)
             if !controller.selectionAvailable {
                 Label("Choose a connected display or refresh the list.",systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
+            } else if sides.isEmpty {
+                Label("This area is covered by another display or the Dock. Try a different edge, area or display.",
+                      systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
             } else if !controller.notice.isEmpty {
                 Text(controller.notice).foregroundStyle(.orange)
             }
-            Text("Hold \(controller.chord.rawValue) inside the screen, then move to the selected outer edge. Stay still for \(controller.settings.delay.rawValue) ms. Choose a tool to open it.")
+            if controller.settings.side == .either, sides.count == 1, let side = sides.first {
+                Text("Only the \(side.rawValue.lowercased()) edge is available in this area.").foregroundStyle(.secondary)
+            }
+            if !sides.isEmpty {
+                Text("Hold \(controller.chord.rawValue) inside the screen, then move to the selected outer edge. Stay still for \(controller.settings.delay.rawValue) ms. Choose a tool to open it.")
+            }
             Text("This session only. Shared borders, corners, the Dock and drags stay excluded. Turn off to edit.").foregroundStyle(.secondary)
         }.font(.callout).fixedSize(horizontal:false,vertical:true)
             .onAppear { controller.refresh() }

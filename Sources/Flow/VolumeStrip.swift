@@ -8,7 +8,7 @@ struct StripWheel {
     private var accumulated = 0.0
     mutating func step(dx: Double, dy: Double, phase: NSEvent.Phase, momentum: Bool,
                        precise: Bool, inside: Bool) -> Int {
-        guard inside, !momentum, dx.isFinite, dy.isFinite,
+        guard inside, !momentum, !precise || !phase.isEmpty, dx.isFinite, dy.isFinite,
               phase.isDisjoint(with:[.ended,.cancelled,.mayBegin]) else { self = Self(); return 0 }
         if phase.contains(.began) { accepted = true; accumulated = 0 }
         if !phase.isEmpty && !accepted { return 0 }
@@ -48,13 +48,25 @@ struct StripWheel {
         guard permitted(), output.snapshot() != nil else { return false }
         sound = output; self.permitted = permitted
         output.$enabled.dropFirst().sink { [weak self] on in if !on { self?.close() } }.store(in:&watch)
+        output.$current.dropFirst().sink { [weak self] current in
+            if let start = self?.start, current != start { self?.cancelDrag() }
+        }.store(in:&watch)
         visible = true
         return true
+    }
+
+    static func placement(in visible:NSRect) -> NSRect? {
+        guard visible.minX.isFinite, visible.minY.isFinite,
+              visible.width.isFinite, visible.width >= 134, visible.height.isFinite,
+              visible.height >= 284 else { return nil }
+        let height = min(354,visible.height - 24)
+        return NSRect(x:visible.maxX-122,y:visible.midY-height/2,width:104,height:height)
     }
 
     func open(_ m: Workspace) {
         guard m.canUseTools, m.picker == nil,
               let visibleFrame = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame,
+              let rect = Self.placement(in:visibleFrame),
               begin(m.sound,permitted:{ [weak m] in
                   guard let m else { return false }
                   return !m.paused && !m.needsRecovery && !m.showingEveryday && !m.everyday.running &&
@@ -67,9 +79,6 @@ struct StripWheel {
         }.store(in:&watch)
         NotificationCenter.default.publisher(for:NSApplication.didChangeScreenParametersNotification)
             .sink { [weak self] _ in self?.close() }.store(in:&watch)
-        let height = min(354,visibleFrame.height - 24)
-        guard height >= 260 else { close(); return }
-        let rect = NSRect(x:visibleFrame.maxX-122,y:visibleFrame.midY-height/2,width:104,height:height)
         let window = StripPanel(contentRect:rect,styleMask:[.borderless,.nonactivatingPanel],
                                 backing:.buffered,defer:false)
         window.owner = self
@@ -104,13 +113,19 @@ struct StripWheel {
         sound.apply(baseline.value + Double(direction)/64,from:baseline)
     }
 
+    // A cancelled gesture cannot re-arm itself with another motion event.
+    func beginDrag() {
+        cancelDrag()
+        guard visible, permitted(), let output = sound?.snapshot(), !output.muted else { return }
+        start = output
+    }
+
     func drag(_ translation: Double, height: Double, finished: Bool) {
         guard visible, permitted(), height > 0, height.isFinite, translation.isFinite,
-              let sound, !sound.pending, let output = sound.current, !output.muted else {
-            draft = nil; start = nil; return
+              let start, let sound, !sound.pending, sound.current == start else {
+            cancelDrag()
+            return
         }
-        if !finished && start == nil { start = output }
-        guard let start else { return }
         let next = min(1,max(0,start.value - translation/height))
         if finished {
             self.start = nil; draft = nil
@@ -150,6 +165,49 @@ struct StripWheel {
     }
 }
 
+/// Only a fresh press on the volume control can begin a drag. Leaving
+/// the panel, including crossing to another display, cancels the preview.
+private struct StripDragSurface: NSViewRepresentable {
+    let strip: VolumeStrip
+
+    final class Surface: NSView {
+        weak var strip: VolumeStrip?
+        private var origin: CGFloat?
+
+        private func valid(_ event:NSEvent) -> Bool {
+            guard let window, event.window === window, window.isKeyWindow,
+                  event.modifierFlags.isDisjoint(with:[.command,.option,.control,.shift]) else { return false }
+            return window.contentView?.bounds.contains(event.locationInWindow) == true
+        }
+        override func mouseDown(with event:NSEvent) {
+            guard valid(event), bounds.contains(convert(event.locationInWindow,from:nil)) else {
+                origin = nil
+                strip?.cancelDrag()
+                return
+            }
+            origin = event.locationInWindow.y
+            strip?.beginDrag()
+        }
+        private func update(_ event:NSEvent, finished:Bool) {
+            guard let origin, valid(event) else {
+                self.origin = nil
+                strip?.cancelDrag()
+                return
+            }
+            let translation = origin - event.locationInWindow.y
+            if abs(translation) >= 3 || strip?.draft != nil {
+                strip?.drag(translation,height:bounds.height,finished:finished)
+            } else if finished { strip?.cancelDrag() }
+            if finished { self.origin = nil }
+        }
+        override func mouseDragged(with event:NSEvent) { update(event,finished:false) }
+        override func mouseUp(with event:NSEvent) { update(event,finished:true) }
+    }
+
+    func makeNSView(context:Context) -> Surface { Surface() }
+    func updateNSView(_ view:Surface, context:Context) { view.strip = strip }
+}
+
 private struct StripFace: View {
     @ObservedObject var strip: VolumeStrip
     @ObservedObject var sound: OutputSound
@@ -178,10 +236,7 @@ private struct StripFace: View {
                         .foregroundStyle(level > 0.23 && !muted ? Color.white : Color.primary).padding(.bottom,15)
                 }
                 .animation(still || reduce || strip.draft != nil ? nil : .easeOut(duration:0.13),value:level)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance:3)
-                    .onChanged { strip.drag($0.translation.height,height:height,finished:false) }
-                    .onEnded { strip.drag($0.translation.height,height:height,finished:true) })
+                .overlay(StripDragSurface(strip:strip).accessibilityHidden(true))
                 .accessibilityElement(children:.ignore).accessibilityLabel("Volume")
                 .accessibilityValue(muted ? "Muted" : "\(Int((level*100).rounded())) percent")
                 .accessibilityAdjustableAction { strip.nudge($0 == .increment ? 1 : -1) }

@@ -9,7 +9,7 @@ public struct ScreenEdgeDwell {
         case upper = "Upper", middle = "Middle third", lower = "Lower"
         // AppKit Y increases upward. Leave a tenth of each end free even
         // for the upper and lower ranges, keeping hot corners out of reach.
-        var range:ClosedRange<Double> {
+        var range:ClosedRange<CGFloat> {
             switch self {
             case .upper: 0.60...0.90
             case .middle: (1.0/3.0)...(2.0/3.0)
@@ -36,6 +36,48 @@ public struct ScreenEdgeDwell {
             self.frame = frame
             self.visible = visible
         }
+    }
+
+    /// Apply the same geometry rules in the settings preview and while polling.
+    /// A staggered neighbour may cover only part of the chosen segment.
+    public static func availableSides(in displays:[Display], settings:Settings) -> Set<Side> {
+        guard displays.allSatisfy({ screen in
+            displays.filter { $0.frame == screen.frame || (screen.id != nil && $0.id == screen.id) }.count == 1
+        }) else { return [] }
+        return Set([Side.left,.right].filter { side in
+            displays.contains { !spans(on:$0,side:side,displays:displays,settings:settings).isEmpty }
+        })
+    }
+
+    private static func spans(on screen:Display,side:Side,displays:[Display],
+                              settings:Settings) -> [ClosedRange<CGFloat>] {
+        let frame = screen.frame, visible = screen.visible
+        let left = side == .left
+        guard settings.side == .either || settings.side == side,
+              settings.displayID == nil || settings.displayID == screen.id,
+              visible.width > 16, frame.width >= 32, frame.height > 0,
+              left ? visible.minX == frame.minX : visible.maxX == frame.maxX else { return [] }
+        let area = settings.segment.range
+        let low = max(visible.minY,frame.minY + frame.height * area.lowerBound)
+        let high = min(visible.maxY.nextDown,frame.minY + frame.height * area.upperBound)
+        guard low <= high else { return [] }
+
+        // Check the actual boundary, including either endpoint of a shared
+        // border. Overlapping or mirrored screens also cover that border.
+        let x = left ? frame.minX : frame.maxX
+        var spans = [low...high]
+        for other in displays where other.frame.minX <= x && other.frame.maxX >= x {
+            if other == screen { continue }
+            let bottom = other.frame.minY, top = other.frame.maxY
+            spans = spans.flatMap { span -> [ClosedRange<CGFloat>] in
+                guard bottom <= span.upperBound, top >= span.lowerBound else { return [span] }
+                var parts = [ClosedRange<CGFloat>]()
+                if bottom > span.lowerBound { parts.append(span.lowerBound...bottom.nextDown) }
+                if top < span.upperBound { parts.append(top.nextUp...span.upperBound) }
+                return parts
+            }
+        }
+        return spans
     }
 
     private var layout: [Display] = []
@@ -78,14 +120,9 @@ public struct ScreenEdgeDwell {
         guard origin == screen else { self = Self(); return false }
         guard distance <= 3 else { anchor = nil; return false }
 
-        // Reject any shared segment at the pointer, including staggered displays.
-        let outside = CGPoint(x:left < right ? frame.minX - 1 : frame.maxX + 1,y:point.y)
-        let fraction = (point.y - frame.minY)/frame.height
-        guard settings.segment.range.contains(fraction),
-              settings.side == .either || settings.side == (left < right ? .left:.right),
-              !displays.contains(where:{ $0.frame.contains(outside) }),
-              left < right ? screen.visible.minX == frame.minX : screen.visible.maxX == frame.maxX
-        else { self = Self(); return false }
+        let side:Side = left < right ? .left : .right
+        guard Self.spans(on:screen,side:side,displays:displays,settings:settings)
+            .contains(where:{ $0.contains(point.y) }) else { self = Self(); return false }
 
         guard let anchor, abs(point.x-anchor.x) <= 4, abs(point.y-anchor.y) <= 5 else {
             anchor = point
