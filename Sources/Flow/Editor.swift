@@ -55,8 +55,9 @@ struct Editor: View {
                 Spacer()
                 if let error = value.error { Text(error).foregroundStyle(.red).lineLimit(3) }
                 if tab == 3 {
-                    Button("Save settings") { m.commit(value) }.buttonStyle(.borderedProminent).disabled(value.error != nil || value == m.config || (needsReview && !reviewedShortcuts) || (lostExclusions > 0 && !reviewedExclusions))
-                } else { Button("Review changes") { tab = 3 }.buttonStyle(.borderedProminent) }
+                    Button("Save settings") { m.commit(value) }.buttonStyle(.borderedProminent)
+                        .keyboardShortcut("s").disabled(value.error != nil || value == m.config || (needsReview && !reviewedShortcuts) || (lostExclusions > 0 && !reviewedExclusions))
+                } else { Button("Review changes") { tab = 3 }.buttonStyle(.borderedProminent).keyboardShortcut("s") }
             }
         }.padding(22).frame(width:630,height:545)
         .background(Color(rgb:m.dark ? 0x121620 : 0xf8faff))

@@ -56,6 +56,12 @@ struct Dashboard: View {
         }
         .ignoresSafeArea(.container,edges:.top)
         .frame(minWidth:790,minHeight:565)
+        .focusedSceneValue(\.dashboardShortcuts, commands ? nil : DashboardShortcuts(
+            available:Set(DashboardAction.allCases.filter { $0.allowed(in:m) }),
+            perform:{ action in
+                guard !commands, let window = NSApp.keyWindow, window.attachedSheet == nil, window.sheetParent == nil else { return }
+                action.perform(in:m) { commands = true }
+            }))
         .onChange(of:m.page) { _,page in
             m.stop()
             if page == .gestures && m.edge.doubleTap { m.edge = .right }
@@ -132,13 +138,12 @@ struct Dashboard: View {
             Spacer()
             WindowModeButton()
             Button {
-                m.input.invalidate()
-                commands = true
+                DashboardAction.find.perform(in:m) { commands = true }
             } label: {
                 Image(systemName:"magnifyingglass").font(.system(size:17)).frame(width:28,height:30)
             }.buttonStyle(.plain).keyboardShortcut("k",modifiers:.command)
                 .accessibilityLabel("Search commands").help("Search commands  ⌘K")
-                .disabled(m.runtime.running || m.draft != nil || m.picker != nil)
+                .disabled(!DashboardAction.find.allowed(in:m))
             Button {
                 withAnimation(still ? nil:.easeInOut(duration:0.25)) { SetupCoordinator.toggleTheme(m) }
             } label: {

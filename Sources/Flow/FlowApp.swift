@@ -16,6 +16,7 @@ struct FlowApp: App {
         .defaultLaunchBehavior(SetupCoordinator.menuOnly && !Workspace.opensAudit ? .suppressed : .presented)
         .restorationBehavior(.disabled)
         .defaultSize(width: 1112,height: 758)
+        .commands { DashboardCommands() }
         Window("Quick Tools",id:"picker") {
             PickerPanel().environmentObject(model).preferredColorScheme(model.dark ? .dark : .light)
         }
