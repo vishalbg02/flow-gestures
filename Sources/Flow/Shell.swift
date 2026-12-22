@@ -76,7 +76,7 @@ struct Dashboard: View {
     func sidebar(short:Bool) -> some View {
         VStack(alignment:.leading,spacing:5) {
             Button { m.page = .overview } label: { Wordmark().frame(height:40).fixedSize() }
-                .buttonStyle(.plain).padding(.top,short ? 36:52).padding(.leading,4).padding(.bottom,short ? 8:18)
+                .buttonStyle(.plain).accessibilityLabel("FLOW overview").padding(.top,short ? 36:52).padding(.leading,4).padding(.bottom,short ? 8:18)
             ForEach([Page.controls,.overview,.gestures,.test,.profiles,.tools,.settings],id:\.self) { item in
                 if item == .settings { Divider().padding(.horizontal,7).padding(.vertical,10) }
                 let current = item == m.page || (m.page == .compare && item == .gestures) || (m.page == .audit && item == .test) || (m.page == .diagnostics && item == .settings)
@@ -92,6 +92,7 @@ struct Dashboard: View {
                     }.padding(.horizontal,12).frame(maxWidth:.infinity,minHeight:short ? 38:42,alignment:.leading)
                         .contentShape(Rectangle())
                 }.buttonStyle(NavStyle(selected:current,dark:m.dark))
+                    .accessibilityAddTraits(current ? .isSelected : [])
             }
             Spacer()
             Button {
@@ -102,6 +103,7 @@ struct Dashboard: View {
                     .frame(maxWidth:.infinity,minHeight:35,alignment:.leading)
                     .padding(.leading,12).contentShape(Rectangle())
             }.buttonStyle(NavStyle(selected:m.page == .setup,dark:m.dark))
+                .accessibilityAddTraits(m.page == .setup ? .isSelected : [])
                 .disabled(m.paused || m.runtime.running || m.runtime.capturing)
                 .help(m.live ? "Stop gestures and open guided setup" : "See how FLOW works")
             Divider()
@@ -126,7 +128,7 @@ struct Dashboard: View {
                     Image(systemName:"chevron.left").font(.title3).padding(5)
                 }.buttonStyle(.plain).accessibilityLabel("Back")
             }
-            Text(m.page.rawValue).font(.system(size:24,weight:.bold)).lineLimit(1).minimumScaleFactor(0.78)
+            Text(m.page.rawValue).accessibilityAddTraits(.isHeader).font(.system(size:24,weight:.bold)).lineLimit(1).minimumScaleFactor(0.78)
             Spacer()
             WindowModeButton()
             Button {
@@ -141,7 +143,7 @@ struct Dashboard: View {
                 withAnimation(still ? nil:.easeInOut(duration:0.25)) { SetupCoordinator.toggleTheme(m) }
             } label: {
                 Image(systemName:m.dark ? "sun.max":"moon").font(.system(size:18)).frame(width:28,height:30)
-            }.buttonStyle(.plain).help("Switch appearance").accessibilityLabel("Switch appearance")
+            }.buttonStyle(.plain).help("Switch appearance").accessibilityLabel("Switch appearance").accessibilityValue(m.dark ? "Dark" : "Light")
             Menu {
                 ForEach(m.config.profiles) { profile in
                     Button {
@@ -162,6 +164,7 @@ struct Dashboard: View {
             }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(maxWidth:190)
                 .disabled(m.page == .test && m.runtime.running)
                 .accessibilityLabel("Preview profile")
+                .accessibilityValue(m.selected == "*" ? "Default profile" : m.profile.name)
         }.padding(.horizontal,28)
     }
 }

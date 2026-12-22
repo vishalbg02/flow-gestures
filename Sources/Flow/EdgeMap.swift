@@ -53,7 +53,7 @@ struct EdgeMap: View {
                             .padding(.horizontal,9).frame(height:26)
                             .background(.white.opacity(edge.doubleTap == taps ? 0.18:0),in:Capsule())
                             .contentShape(Capsule())
-                    }.accessibilityValue(edge.doubleTap == taps ? "Selected":"")
+                    }.accessibilityAddTraits(edge.doubleTap == taps ? .isSelected : [])
                 }
             }
             ZStack {
@@ -76,7 +76,7 @@ struct EdgeMap: View {
             VStack(alignment:.leading,spacing:4) {
                 HStack(spacing:6) {
                     Text(edge.rawValue).fontWeight(.semibold)
-                    Text("·").foregroundStyle(.white.opacity(0.7))
+                    Text("·").foregroundStyle(.white.opacity(0.7)).accessibilityHidden(true)
                     Text(route.match.action.rawValue).foregroundStyle(.white.opacity(0.88))
                     Spacer(minLength:2)
                     if canEdit {
@@ -123,6 +123,7 @@ struct EdgeMap: View {
                 .contentShape(Rectangle())
         }.onHover { entered in hover = entered ? item:nil }
         .accessibilityLabel(item.rawValue + " · " + action.rawValue)
-        .accessibilityValue(active ? "Selected":"")
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityHint(LiveRoute(item,config:config,app:app,pinned:pin,soundEnabled:true).movementHint)
     }
 }

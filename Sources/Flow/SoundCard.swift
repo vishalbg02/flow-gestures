@@ -35,6 +35,7 @@ struct SoundCard: View {
                         }
                     }
                     .tint(.flow).accessibilityLabel("Output volume")
+                    .accessibilityValue(LevelReadout.volume(draft ?? output.value,muted:output.muted))
                     .disabled(disabled || output.muted || sound.pending)
                     Button {
                         if !disabled { sound.toggleMute(from:output) }

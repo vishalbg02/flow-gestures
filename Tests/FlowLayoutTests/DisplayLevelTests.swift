@@ -2,6 +2,14 @@ import XCTest
 @testable import Flow
 
 final class DisplayLevelTests:XCTestCase {
+    func testReadoutsReportActualLevelsIncludingMute() {
+        XCTAssertEqual(LevelReadout.percent(0.05),"5%")
+        XCTAssertEqual(LevelReadout.percent(0.546),"55%")
+        XCTAssertEqual(LevelReadout.volume(0.5,muted:true),"Muted, 50%")
+        XCTAssertEqual(LevelReadout.volume(0,muted:false),"0%")
+        XCTAssertEqual(LevelReadout.percent(.nan),"Unavailable")
+    }
+
     private let initial = ScreenLevel(display:11,value:0.5)
 
     func testStaleDisplayOrOutsideAdjustmentCancelsBeforeWrite() {

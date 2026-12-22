@@ -114,6 +114,8 @@ struct MenuContent: View {
                     Text((m.pinned == nil ? "Auto · ":"Pinned · ") + profile.name).lineLimit(1)
                 }.menuStyle(.borderlessButton).frame(maxWidth:177,alignment:.trailing).disabled(locked || profile.excluded || review != nil)
                 .accessibilityLabel("Select live profile")
+                .accessibilityValue(profile.excluded ? "Excluded, " + profile.name :
+                    (m.pinned == nil ? "Automatic, " : "Pinned, ") + profile.name)
             }.font(.callout).padding(.horizontal,3)
             if m.showingEveryday {
                 EverydayMenu(session:m.everyday)
@@ -258,8 +260,9 @@ struct MenuContent: View {
                         m.brightness(level,from:screen)
                     }
                 }).tint(.orange).accessibilityLabel("Built-in display brightness").disabled(locked)
+                    .accessibilityValue(LevelReadout.percent(brightness.draft ?? screen.value))
                     .onDisappear { brightness.cancel() }
-                Text("\(Int(((brightness.draft ?? screen.value)*100).rounded()))%").monospacedDigit().frame(width:42,alignment:.trailing)
+                Text(LevelReadout.percent(brightness.draft ?? screen.value)).accessibilityHidden(true).monospacedDigit().frame(width:42,alignment:.trailing)
             } else {
                 Text("Built-in brightness unavailable").foregroundStyle(.secondary)
                 Spacer()
@@ -287,8 +290,9 @@ struct MenuContent: View {
                         m.sound.apply(level,from:current)
                     }
                 }).tint(.flow).disabled(locked || m.sound.pending || current.muted).accessibilityLabel("Volume")
+                    .accessibilityValue(LevelReadout.volume(volume.draft ?? current.value,muted:current.muted))
                     .onDisappear { volume.cancel() }
-                Text("\(Int(((volume.draft ?? current.value)*100).rounded()))%").monospacedDigit().frame(width:42,alignment:.trailing)
+                Text(LevelReadout.percent(volume.draft ?? current.value)).accessibilityHidden(true).monospacedDigit().frame(width:42,alignment:.trailing)
             } else {
                 Image(systemName:"speaker.wave.2.fill").foregroundStyle(Color.flow).frame(width:19)
                 Text(m.live ? "Stop gestures to enable sound" : m.sound.status == "Sound controls off" ? "Volume and mute are off" : "Sound unavailable")

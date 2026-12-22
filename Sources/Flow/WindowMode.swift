@@ -27,7 +27,7 @@ import SwiftUI
     }
 }
 
-private struct DashboardWindow: NSViewRepresentable {
+struct DashboardWindow: NSViewRepresentable {
     let mode: WindowMode
     final class Probe: NSView {
         weak var mode: WindowMode?
@@ -52,6 +52,7 @@ struct WindowModeButton: View {
                 .font(.system(size:15,weight:.medium)).frame(width:30,height:32).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(mode.title).accessibilityLabel(mode.title)
+        .accessibilityIdentifier("flow.window.fullscreen")
         .background(DashboardWindow(mode:mode).allowsHitTesting(false))
         .onReceive(NotificationCenter.default.publisher(for:NSWindow.didEnterFullScreenNotification)) {
             mode.update($0.object as? NSWindow)

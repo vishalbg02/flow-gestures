@@ -31,6 +31,18 @@ struct LevelEdit<Snapshot:Equatable> {
     }
 }
 
+/// Sliders may have a nonzero lower bound. Report the same level as the
+/// numeric readout, independent of the thumb's position along the track.
+enum LevelReadout {
+    static func percent(_ value: Double) -> String {
+        guard value.isFinite else { return "Unavailable" }
+        return "\(Int((min(1,max(0,value)) * 100).rounded()))%"
+    }
+    static func volume(_ value: Double, muted: Bool) -> String {
+        (muted ? "Muted, " : "") + percent(value)
+    }
+}
+
 struct Controls: View {
     var wide = false
     @State private var inspected: Trigger = .right
@@ -95,7 +107,7 @@ struct Controls: View {
             }.padding(.trailing,18).padding(.vertical,16)
             VStack(alignment:.leading,spacing:13) {
                 Label("Built-in display",systemImage:"sun.max.fill").font(.headline).foregroundStyle(.cyan)
-                Text(m.light == nil ? "Unavailable" : "\(Int((value * 100).rounded()))%")
+                Text(m.light == nil ? "Unavailable" : LevelReadout.percent(value))
                     .font(.system(size:m.light == nil ? 26:46,weight:.semibold,design:.rounded)).monospacedDigit()
                 if let light = m.light {
                     HStack(spacing:12) {
@@ -109,7 +121,7 @@ struct Controls: View {
                             else if let target = brightness.end(m.light), !blocked, light == m.light {
                                 m.brightness(target,from:light)
                             }
-                        }.accessibilityLabel("Display brightness").tint(.cyan)
+                        }.accessibilityLabel("Display brightness").accessibilityValue(LevelReadout.percent(value)).tint(.cyan)
                             .onDisappear { brightness.cancel() }
                         Button { m.brightness(light.value+0.0625,from:light) } label: { Image(systemName:"sun.max.fill") }
                             .accessibilityLabel("Increase brightness").disabled(adjusting)
