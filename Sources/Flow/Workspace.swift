@@ -85,8 +85,12 @@ enum Page: String, CaseIterable, Identifiable {
     @Published var canUndo = false
     private var pickerOrigin:String?
     private var pickerConfig:Config?
+    // Identical matches can reopen in the same SwiftUI update. Invalidate the
+    // previous pad selection and any delayed input even when the tools match.
+    private(set) var pickerID: UUID?
     @Published var picker: Match? {
         didSet {
+            pickerID = picker == nil ? nil : UUID()
             toolReview = nil
             pickerOrigin = picker == nil ? nil : front
             pickerConfig = picker == nil ? nil : config
