@@ -133,7 +133,7 @@ struct DraftTrialView:View {
                 }.frame(minHeight:44)
             }.padding(20).foregroundStyle(.white).background(LinearGradient(colors:[Color(rgb:0x0a1a34),Color(rgb:0x103d65)],
                 startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:18))
-            Label(done && nextEdge == nil ? "Local report includes version, date, edges, tries and retry reasons. Settings stay the same." :
+            Label(done && nextEdge == nil ? "Saved locally with version, date, edges, activation methods, tries and retry reasons. Settings stay the same." :
                   "Practice only. Actions and pointer filtering are off. Close to discard.",systemImage:"checkmark.shield")
                 .font(.callout).foregroundStyle(.secondary)
         }.padding(22).frame(width:604)

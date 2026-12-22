@@ -19,6 +19,8 @@ enum DraftReport:Equatable {
         let direction:String
         let attempts:Int
         let reasons:[String:Int]
+        let activation:Session.TrialActivation?
+        var method:String { activation?.label ?? "Method unrecorded" }
         var id:String { edge.rawValue + direction }
         var detail:String {
             if attempts == 1 { return "First try" }
@@ -76,14 +78,14 @@ enum DraftReport:Equatable {
         var rows:[Row] = []
         for result in payload.results {
             guard Studio.edges.contains(result.edge), result.attempts.count == 2,
-                  result.retries.count == 2 else { return .unreadable }
+                  result.activation?.supports(result.edge) != false, result.retries.count == 2 else { return .unreadable }
             let names = result.edge.vertical ? ["Up","Down"] : ["Right","Left"]
             for i in 0..<2 {
                 let count = result.attempts[i], reasons = result.retries[i]
                 guard (1...1_000_000).contains(count),
                       reasons.allSatisfy({ labels[$0.key] != nil && (1..<count).contains($0.value) }),
                       reasons.values.reduce(0,+) == count-1 else { return .unreadable }
-                rows.append(Row(edge:result.edge,direction:names[i],attempts:count,reasons:reasons))
+                rows.append(Row(edge:result.edge,direction:names[i],attempts:count,reasons:reasons,activation:result.activation))
             }
         }
         return .saved(Summary(version:version,completed:payload.completed,rows:rows))
@@ -107,8 +109,10 @@ struct DraftResultsView:View {
                         ForEach(summary.rows) { row in
                             Divider()
                             HStack(alignment:.firstTextBaseline) {
-                                Text(row.edge.rawValue + " · " + row.direction)
-                                    .frame(width:150,alignment:.leading)
+                                VStack(alignment:.leading,spacing:3) {
+                                    Text(row.edge.rawValue + " · " + row.direction)
+                                    Text(row.method).font(.caption).foregroundStyle(.secondary)
+                                }.frame(width:150,alignment:.leading)
                                 Text(row.detail).foregroundStyle(.secondary)
                                     .fixedSize(horizontal:false,vertical:true)
                                 Spacer()

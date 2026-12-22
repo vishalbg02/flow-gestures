@@ -26,11 +26,39 @@ import FlowCore
     @Published private(set) var turnCue = TurnCue.waiting
     @Published private(set) var turnTip = ""
     @Published private(set) var turnAttempts = [0,0]
+    enum TrialActivation:String,Codable {
+        case sideTurn, centerTurn, keyTurn
+
+        init?(mode:Tuning,edge:Trigger) {
+            guard mode.usesTurn else { return nil }
+            self = mode.centerTurn ? .centerTurn : (mode.key == nil ? .sideTurn : .keyTurn)
+            guard supports(edge) else { return nil }
+        }
+
+        func supports(_ edge:Trigger) -> Bool {
+            switch self {
+            case .sideTurn: return edge == .left || edge == .right
+            case .centerTurn: return edge == .bottom
+            case .keyTurn: return edge == .top || edge == .bottom
+            }
+        }
+
+        var label:String {
+            switch self {
+            case .sideTurn: return "Inward turn · No key"
+            case .centerTurn: return "Center turn · No key"
+            case .keyTurn: return "Fresh key + turn"
+            }
+        }
+    }
+
     /// Aggregate counts only. Persistence requires an explicit click after all selected edges.
     struct DraftCounts: Codable, Equatable {
         let edge:Trigger
         let attempts:[Int]
         let retries:[[String:Int]]
+        // Reports saved through 0.5.3 did not identify the method.
+        let activation:TrialActivation?
     }
     @Published private(set) var trialResults:[Trigger:DraftCounts] = [:]
     func remainingTrialEdge(_ edges:[Trigger]) -> Trigger? {
@@ -38,7 +66,7 @@ import FlowCore
     }
     func saveTrialCounts(_ edges:[Trigger],to directory:URL) throws {
         guard draftPractice, !running, !edges.isEmpty, Set(edges).count == edges.count,
-              remainingTrialEdge(edges) == nil else { throw CocoaError(.fileWriteUnknown) }
+              edges.allSatisfy({ trialResults[$0]?.activation != nil }) else { throw CocoaError(.fileWriteUnknown) }
         struct Report:Encodable {
             let version:String
             let completed:Date
@@ -524,7 +552,9 @@ import FlowCore
         if checks.count == 2 {
             stop("Both turns recognized.")
             if draftPractice {
-                trialResults[selectedEdge] = DraftCounts(edge:selectedEdge,attempts:turnAttempts,retries:turnRetries)
+                let mode = config.tuning(for:selectedEdge,app:app)
+                trialResults[selectedEdge] = DraftCounts(edge:selectedEdge,attempts:turnAttempts,retries:turnRetries,
+                    activation:TrialActivation(mode:mode,edge:selectedEdge))
             } else { saveTurns() }
         }
     }

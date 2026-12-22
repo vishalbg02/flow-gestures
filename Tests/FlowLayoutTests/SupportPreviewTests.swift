@@ -15,7 +15,7 @@ final class SupportPreviewTests:XCTestCase {
         m.runtime.status = "PRIVATE ERROR " + file.path
         let snapshot = SupportSnapshot(m)
         let report = DraftReport.saved(.init(version:"0.5.1",completed:Date(),rows:[
-            .init(edge:.bottom,direction:"Right",attempts:2,reasons:["key":1])
+            .init(edge:.bottom,direction:"Right",attempts:2,reasons:["key":1],activation:.keyTurn)
         ]))
         let before = try snapshot.preview()
         let plain = try XCTUnwrap(JSONSerialization.jsonObject(with:before) as? [String:Any])
@@ -26,7 +26,7 @@ final class SupportPreviewTests:XCTestCase {
         XCTAssertEqual(optIn["practice"] as? [String:Int],["directions":1,"firstTries":0,"attempts":2])
         XCTAssertEqual(try snapshot.preview(including:.unreadable),before)
         XCTAssertEqual(try snapshot.preview(),before)
-        for value in ["PRIVATE","https://",file.path,"Right","Bottom","com.apple.","0.5.1"] {
+        for value in ["PRIVATE","https://",file.path,"Right","Bottom","keyTurn","com.apple.","0.5.1"] {
             XCTAssertFalse(String(decoding:detailed,as:UTF8.self).contains(value))
         }
         let root = SupportPreview(snapshot:snapshot,practice:report)

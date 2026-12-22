@@ -53,7 +53,10 @@ final class DraftTrialTests:XCTestCase {
                 XCTAssertEqual(Set(object.keys),["completed","version","results"])
                 let rows = try XCTUnwrap(object["results"] as? [[String:Any]])
                 XCTAssertEqual(rows.count,1)
-                XCTAssertEqual(Set(rows[0].keys),["edge","attempts","retries"])
+                XCTAssertEqual(Set(rows[0].keys),["edge","attempts","retries","activation"])
+                XCTAssertEqual(rows[0]["activation"] as? String,edge.vertical ? "sideTurn" : "keyTurn")
+                guard case .saved(let report) = DraftReport.load(from:folder) else { return XCTFail() }
+                XCTAssertEqual(report.rows.map(\.activation),Array(repeating:edge.vertical ? .sideTurn : .keyTurn,count:2))
                 session.dismissDraftPractice()
                 XCTAssertTrue(session.trialResults.isEmpty)
                 XCTAssertThrowsError(try session.saveTrialCounts([edge],to:folder))
@@ -100,6 +103,12 @@ final class DraftTrialTests:XCTestCase {
         session.checkFixture(left.map { Frame(2+$0.time,$0.x,$0.y) } + [Frame(2.82,0,0,count:0)],modifier:.clear)
         XCTAssertEqual(session.checks,["Right","Left"])
         XCTAssertEqual(session.trialResults[.bottom]?.attempts,[1,1])
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:folder) }
+        try session.saveTrialCounts([.bottom],to:folder)
+        guard case .saved(let report) = DraftReport.load(from:folder) else { return XCTFail() }
+        XCTAssertEqual(report.rows.map(\.activation),[.centerTurn,.centerTurn])
+        XCTAssertEqual(report.rows.map(\.method),["Center turn · No key","Center turn · No key"])
         XCTAssertFalse(session.running || session.capturing)
         XCTAssertNil(session.lastTurns)
         XCTAssertEqual(saved,Config())
