@@ -1,6 +1,6 @@
 # FLOW on Homebrew
 
-**Status** Local packaging is ready for a release rehearsal. The tap and the release URLs below are proposed locations. No cask, tap or release has been published by these scripts. Installation will work only after launch qualification and publication.
+**Status** Local packaging is ready for a release rehearsal. The source repository is private. The tap and the release URLs below are proposed locations. Public installation requires a publicly downloadable signed asset and a public tap. No cask, tap or release has been published by these scripts. Installation will work only after launch qualification and publication.
 
 | Item | Proposed location |
 | --- | --- |
@@ -20,7 +20,7 @@ Start with a current, locally built ad hoc copy. Run from the project root.
 ./Scripts/test-homebrew.sh "$PWD/.build/FLOW.app"
 ```
 
-The test makes a temporary ZIP, extracts it, compares the payload and signatures, checks SHA-256, then evaluates the draft in a small [Ruby simulation](../../Packaging/Homebrew/check-draft.rb). It uses system Ruby and also Homebrew’s portable Ruby if installed under the usual Apple silicon prefix. The test rejects missing credentials, ad hoc release signatures, invalid versions and mismatched packaging metadata. It checks that no new publishable files remain. The simulation does not run the Homebrew installer, create a tap, test Gatekeeper or perform a real upgrade.
+The test makes a temporary ZIP, extracts it, compares the payload and signatures, checks SHA-256, then evaluates the draft in a small [Ruby simulation](../../Packaging/Homebrew/check-draft.rb). It uses system Ruby and also Homebrew’s portable Ruby if installed under the usual Apple silicon prefix. When /opt/homebrew/bin/brew is present, the [native loader test](../../Packaging/Homebrew/check-loader.rb) parses the generated file with Homebrew and checks the URL, version, checksum, architecture, OS floor and artifacts. Developer mode is scoped to the test process. The test rejects missing credentials, ad hoc release signatures, invalid versions and mismatched packaging metadata. It checks that no new publishable files remain. The simulation does not run the Homebrew installer, create a tap, test Gatekeeper or perform a real upgrade.
 
 ## Release order for maintainers
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Produce the exact ZIP to publish, then render its pinned third-party tap cask.
-# No GitHub, Homebrew, installer or publishing commands run here.
+# Offline only. A dry run can validate the generated file with Homebrew's own parser.
 set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C
 unset RUBYOPT RUBYLIB
@@ -65,6 +65,13 @@ if [[ "$mode" == --dry-run ]]; then
     if [[ -x "$portable" ]]; then
         "$portable" --disable-gems -c "$cask"
         "$portable" --disable-gems "$root/Packaging/Homebrew/check-draft.rb" "$cask" "$asset" "$sha" "$bundle"
+    fi
+    if [[ -x /opt/homebrew/bin/brew ]]; then
+        # Scope developer mode to this command so brew does not persist it.
+        HOMEBREW_DEVELOPER=1 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 \
+        HOMEBREW_NO_INSTALL_FROM_API=1 /opt/homebrew/bin/brew ruby "$root/Packaging/Homebrew/check-loader.rb"
+    else
+        echo "SKIP Homebrew loader unavailable at /opt/homebrew/bin/brew"
     fi
     echo "Dry run complete. Temporary ZIP and draft will be discarded."
     exit 0
