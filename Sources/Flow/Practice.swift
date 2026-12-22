@@ -149,6 +149,7 @@ struct Preferences: View {
     var body: some View {
         Heading("Appearance and controls","Changes are stored on this Mac.")
         if m.paused { PausedRecoveryView() }
+        VoiceOverGuide(enabled:m.voiceOverEnabled)
         MaintenanceView()
         FeedbackSettings()
         ScreenEdgeSettings()

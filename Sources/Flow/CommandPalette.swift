@@ -39,7 +39,7 @@ struct FlowCommand: Identifiable, Equatable {
             add(.page(.compare),"Compare gestures","See how straight slides and inward turns differ",Page.compare.icon,"activation methods")
         }
         add(.page(.settings),"Settings","Appearance, login, menu bar, updates and feedback",Page.settings.icon,
-            "preferences dark light mode theme open at launch startup hide dock icon reduce motion haptics fine steps precision hud screen edge keyboard shortcuts voiceover control option space restore factory reset undo homebrew upgrade uninstall cursor pointer stabilization stabilize")
+            "preferences dark light mode theme open at launch startup hide dock icon reduce motion haptics fine steps precision hud screen edge keyboard shortcuts voiceover voice over speech check control option space restore factory reset undo homebrew upgrade uninstall cursor pointer stabilization stabilize")
         add(.page(.diagnostics),"Diagnostics","Check permissions, device status and practice reports",Page.diagnostics.icon,
             "accessibility support troubleshoot problems not working hardware")
         if !m.paused {
