@@ -1,0 +1,213 @@
+import SwiftUI
+import Combine
+
+/// Wheel events must start in this window. Ignore inertia and consume a
+/// precise gesture which began elsewhere until its next genuine start.
+struct StripWheel {
+    private var accepted = false
+    private var accumulated = 0.0
+    mutating func step(dx: Double, dy: Double, phase: NSEvent.Phase, momentum: Bool,
+                       precise: Bool, inside: Bool) -> Int {
+        guard inside, !momentum, dx.isFinite, dy.isFinite,
+              phase.isDisjoint(with:[.ended,.cancelled,.mayBegin]) else { self = Self(); return 0 }
+        if phase.contains(.began) { accepted = true; accumulated = 0 }
+        if !phase.isEmpty && !accepted { return 0 }
+        guard abs(dy) > abs(dx) else { accumulated = 0; return 0 }
+        if !precise { return dy > 0 ? 1 : -1 }
+        if dy.sign != accumulated.sign { accumulated = 0 }
+        accumulated += dy
+        guard abs(accumulated) >= 12 else { return 0 }
+        accumulated = 0
+        return dy > 0 ? 1 : -1
+    }
+}
+
+@MainActor final class VolumeStrip: ObservableObject {
+    @Published private(set) var visible = false
+    @Published private(set) var draft: Double?
+    private var panel: StripPanel?
+    private var watch = Set<AnyCancellable>()
+    private var monitor: Task<Void,Never>?
+    private weak var sound: OutputSound?
+    private var permitted: () -> Bool = { false }
+    private var start: SoundSnapshot?
+
+    func close() {
+        monitor?.cancel(); monitor = nil
+        watch.removeAll()
+        panel?.orderOut(nil)
+        panel?.contentView = nil
+        panel = nil
+        visible = false
+        draft = nil; start = nil; sound = nil; permitted = { false }
+    }
+
+    // Establish a session without moving the output. Also used by driver tests.
+    func begin(_ output: OutputSound, permitted: @escaping () -> Bool) -> Bool {
+        close()
+        guard permitted(), output.snapshot() != nil else { return false }
+        sound = output; self.permitted = permitted
+        output.$enabled.dropFirst().sink { [weak self] on in if !on { self?.close() } }.store(in:&watch)
+        visible = true
+        return true
+    }
+
+    func open(_ m: Workspace) {
+        guard let visibleFrame = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame,
+              begin(m.sound,permitted:{ [weak m] in
+                  guard let m else { return false }
+                  return !m.paused && !m.runtime.running && m.draft == nil && m.picker == nil
+              }) else { return }
+        m.input.invalidate()
+        m.feedback.close()
+        m.$paused.merge(with:m.runtime.$running).sink { [weak self] blocked in
+            if blocked { self?.close() }
+        }.store(in:&watch)
+        NotificationCenter.default.publisher(for:NSApplication.didChangeScreenParametersNotification)
+            .sink { [weak self] _ in self?.close() }.store(in:&watch)
+        let height = min(354,visibleFrame.height - 24)
+        guard height >= 260 else { close(); return }
+        let rect = NSRect(x:visibleFrame.maxX-122,y:visibleFrame.midY-height/2,width:104,height:height)
+        let window = StripPanel(contentRect:rect,styleMask:[.borderless,.nonactivatingPanel],
+                                backing:.buffered,defer:false)
+        window.owner = self
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false; window.backgroundColor = .clear
+        window.level = .floating; window.hidesOnDeactivate = false
+        window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.transient]
+        window.contentView = NSHostingView(rootView:StripFace(strip:self,sound:m.sound,reduce:m.reduce)
+            .preferredColorScheme(m.dark ? .dark : .light))
+        panel = window
+        window.makeKeyAndOrderFront(nil)
+        monitor = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for:.milliseconds(500)) } catch { return }
+                guard let self, self.visible else { return }
+                if !self.permitted() { self.close(); return }
+                self.sound?.refresh()
+            }
+        }
+    }
+
+    func arrow(_ code: UInt16, focused: Bool, modified: Bool, repeating: Bool) {
+        guard focused, !modified, !repeating, code == 125 || code == 126 else { return }
+        nudge(code == 126 ? 1 : -1)
+    }
+
+    func cancelDrag() { start = nil; draft = nil }
+
+    func nudge(_ direction: Int) {
+        guard visible, permitted(), start == nil, direction == 1 || direction == -1,
+              let sound, !sound.pending, let baseline = sound.current, !baseline.muted else { return }
+        sound.apply(baseline.value + Double(direction)/64,from:baseline)
+    }
+
+    func drag(_ translation: Double, height: Double, finished: Bool) {
+        guard visible, permitted(), height > 0, height.isFinite, translation.isFinite,
+              let sound, !sound.pending, let output = sound.current, !output.muted else {
+            draft = nil; start = nil; return
+        }
+        if !finished && start == nil { start = output }
+        guard let start else { return }
+        let next = min(1,max(0,start.value - translation/height))
+        if finished {
+            self.start = nil; draft = nil
+            sound.apply(next,from:start)
+        } else { draft = next }
+    }
+}
+
+@MainActor private final class StripPanel: NSPanel {
+    weak var owner: VolumeStrip?
+    private var wheel = StripWheel()
+    override var canBecomeKey: Bool { true }
+    override func resignKey() {
+        owner?.cancelDrag()
+        wheel = StripWheel()
+        super.resignKey()
+    }
+    override func sendEvent(_ event: NSEvent) {
+        let modified = !event.modifierFlags.intersection([.option,.command,.control,.shift]).isEmpty
+        switch event.type {
+        case .scrollWheel:
+            let inside = contentView?.bounds.contains(event.locationInWindow) == true
+            let direction = wheel.step(dx:event.scrollingDeltaX,dy:event.scrollingDeltaY,
+                                       phase:event.phase,momentum:!event.momentumPhase.isEmpty,
+                                       precise:event.hasPreciseScrollingDeltas,
+                                       inside:inside && !modified && NSEvent.pressedMouseButtons == 0)
+            if direction != 0 { owner?.nudge(direction) }
+        case .keyDown where isKeyWindow && !modified:
+            switch event.keyCode {
+            case 53: owner?.close()
+            case 126,125:
+                owner?.arrow(event.keyCode,focused:isKeyWindow,modified:modified,repeating:event.isARepeat)
+            default: super.sendEvent(event)
+            }
+        default: super.sendEvent(event)
+        }
+    }
+}
+
+private struct StripFace: View {
+    @ObservedObject var strip: VolumeStrip
+    @ObservedObject var sound: OutputSound
+    let reduce: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
+    var body: some View {
+        let level = strip.draft ?? sound.current?.value ?? 0
+        let muted = sound.current?.muted == true
+        VStack(spacing:12) {
+            HStack {
+                Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:24,height:24)
+                Spacer()
+                Button { strip.close() } label: {
+                    Image(systemName:"xmark.circle.fill").font(.title3).foregroundStyle(.secondary)
+                }.buttonStyle(.plain).accessibilityLabel("Close volume strip")
+            }
+            Text(muted ? "Muted" : "\(Int((level*100).rounded()))%")
+                .font(.headline.monospacedDigit()).contentTransition(.numericText())
+            GeometryReader { area in
+                let height = area.size.height
+                ZStack(alignment:.bottom) {
+                    Capsule().fill(.primary.opacity(0.1))
+                    Capsule().fill(LinearGradient(colors:[.cyan,.flow,.indigo],startPoint:.top,endPoint:.bottom))
+                        .frame(height:max(0,height*level)).opacity(muted ? 0.35 : 1)
+                    Image(systemName:muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .foregroundStyle(level > 0.23 && !muted ? Color.white : Color.primary).padding(.bottom,15)
+                }
+                .animation(still || reduce || strip.draft != nil ? nil : .easeOut(duration:0.13),value:level)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance:3)
+                    .onChanged { strip.drag($0.translation.height,height:height,finished:false) }
+                    .onEnded { strip.drag($0.translation.height,height:height,finished:true) })
+                .accessibilityElement(children:.ignore).accessibilityLabel("Volume")
+                .accessibilityValue(muted ? "Muted" : "\(Int((level*100).rounded())) percent")
+                .accessibilityAdjustableAction { strip.nudge($0 == .increment ? 1 : -1) }
+            }.frame(width:46)
+            Text(muted ? "Unmute in Controls" : "Drag, scroll\nor use ↑ ↓")
+                .font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(.regularMaterial,in:RoundedRectangle(cornerRadius:26))
+        .overlay(RoundedRectangle(cornerRadius:26).stroke(.primary.opacity(0.12)))
+    }
+}
+
+struct VolumeStripButton: View {
+    @EnvironmentObject private var m: Workspace
+    var body: some View { StripControl(strip:m.volumeStrip,sound:m.sound) }
+}
+
+private struct StripControl: View {
+    @EnvironmentObject private var m: Workspace
+    @ObservedObject var strip: VolumeStrip
+    @ObservedObject var sound: OutputSound
+    var body: some View {
+        Button { if strip.visible { strip.close() } else { strip.open(m) } } label: {
+            Label(strip.visible ? "Close volume strip" : "Open volume strip",systemImage:"slider.vertical.3")
+        }
+        .disabled(!strip.visible && (!sound.enabled || sound.pending || m.paused || m.runtime.running))
+        .help(sound.enabled ? "Background gestures pause while the strip is open" : "Enable Sound first")
+        if strip.visible { Text("Background gestures paused").font(.caption).foregroundStyle(.secondary) }
+    }
+}

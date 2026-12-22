@@ -1,0 +1,359 @@
+import XCTest
+@testable import FlowCore
+
+final class ProfileReviewTests: XCTestCase {
+    func testTurnDraftShowsOnlyTheThreeChangedEdgesAcrossProfiles() throws {
+        var current = Config()
+        current.update(.right,app:"*",tuning:Tuning(key:nil,fresh:false,gain:1,inward:true))
+        let reports = current.profiles.map { GestureAudit($0,config:current) }
+        let draft = try XCTUnwrap(GestureAudit.compareDefaults(current,reports:reports)).draft
+        let impacts = draft.impacts(comparedTo:current)
+        XCTAssertEqual(impacts.count,5)
+        for profile in impacts {
+            XCTAssertEqual(profile.rows.filter(\.changed).map(\.trigger),[.left,.top,.bottom])
+            let tap = try XCTUnwrap(profile.rows.first { $0.trigger == .media })
+            XCTAssertFalse(tap.tuningChanged)
+            XCTAssertEqual(tap.oldTuning,tap.newTuning)
+        }
+    }
+
+    func testTapReviewStillShowsKeyFreshnessAssignmentAndGeometry() {
+        let baseline = Config()
+        var config = baseline
+        func tap(_ trigger:Trigger = .media) -> BindingChange {
+            BindingChange(trigger:trigger,app:"*",old:baseline,new:config)
+        }
+        config.update(.bottom,app:"*",tuning:Tuning(key:.option,fresh:true,gain:1.5))
+        XCTAssertFalse(tap().changed)
+        config.update(.bottom,app:"*",tuning:Tuning(key:.option,fresh:false,gain:1.5))
+        XCTAssertTrue(tap().changed)
+        config.update(.bottom,app:"*",tuning:Tuning(key:.control,fresh:true,gain:1.5,inward:true))
+        XCTAssertTrue(tap().tuningChanged)
+        XCTAssertEqual(tap().newTuning.key,.control)
+        config = baseline
+        config.update(.media,app:"*",action:.off)
+        XCTAssertTrue(tap().changed)
+        config = baseline
+        config.width = 0.16
+        XCTAssertTrue(tap().changed)
+        XCTAssertTrue(tap(.corner).changed)
+    }
+
+    func testShortcutNamesAreOneLiteralArgument() throws {
+        for name in ["Project & Tea", "Été + x", "Desk#2?input=clipboard", "a%20b&x-success=sample://"] {
+            let item = try XCTUnwrap(Tool.shortcut(name))
+            XCTAssertTrue(item.valid)
+            XCTAssertEqual(item.shortcutName,name)
+            XCTAssertNil(item.url)
+            let url = try XCTUnwrap(item.shortcutURL)
+            XCTAssertFalse(url.absoluteString.contains("+"))
+            let parts = try XCTUnwrap(URLComponents(url:url,resolvingAgainstBaseURL:false))
+            XCTAssertEqual(parts.scheme,"shortcuts")
+            XCTAssertEqual(parts.host,"run-shortcut")
+            XCTAssertEqual(parts.queryItems,[URLQueryItem(name:"name",value:name)])
+            XCTAssertNil(parts.fragment)
+        }
+    }
+
+    func testRejectMalformedOrMislabeledShortcuts() {
+        for name in ["", " a", "a\nb", "a\t",String(repeating:"x",count:61)] {
+            XCTAssertNil(Tool.shortcut(name))
+        }
+        for item in [Tool("Safe title","flow-shortcut:Other"),Tool("Test","shortcuts://run-shortcut?name=Test"),
+                     Tool("Test","shortcuts://x-callback-url/run-shortcut?name=Test"),Tool("Test","flow-shortcut:")] {
+            XCTAssertFalse(item.valid)
+            XCTAssertNil(item.shortcutURL)
+            var bad = Config()
+            bad.profiles[0].tools[0] = item
+            XCTAssertNotNil(bad.error)
+        }
+    }
+
+    func testShortcutBackupRoundTripAndDuplicateCheck() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:folder) }
+        let store = Storage(folder.appendingPathComponent("profiles.json"))
+        let baseline = Config()
+        let item = try XCTUnwrap(Tool.shortcut("Start project"))
+        var new = baseline
+        new.profiles[0].tools.append(item)
+        try store.save(new,previous:baseline)
+        XCTAssertEqual(try Storage.load(store.backup),baseline)
+        XCTAssertEqual(try Storage.load(store.file),new)
+        new.profiles[0].tools.append(item)
+        XCTAssertNotNil(new.error)
+        XCTAssertThrowsError(try store.save(new,previous:baseline))
+    }
+
+    func testPresetsChangeOnlyTheirOwnAppAndStayValid() {
+        let base = Config()
+        for preset in ProfilePreset.allCases {
+            let draft = preset.draft(in:base)
+            XCTAssertNil(draft.error)
+            XCTAssertEqual(draft.impacts(comparedTo:base).filter(\.changed).map(\.id),[preset.template.id])
+            XCTAssertEqual(preset.draft(in:draft),draft)
+            XCTAssertFalse(draft.shortcut)
+            for (key,action) in preset.template.bindings {
+                XCTAssertEqual(draft.resolve(key,app:preset.template.id).action,action)
+                if Studio.edges.contains(key), action != .off {
+                    XCTAssertEqual(draft.tuning(for:key,app:preset.template.id).key,.option)
+                    XCTAssertTrue(draft.tuning(for:key,app:preset.template.id).fresh)
+                }
+            }
+        }
+    }
+
+    func testBrowsingAddsSafariQuickToolsWithoutEnablingGlobalShortcut() {
+        let base = Config()
+        let draft = ProfilePreset.browsing.draft(in:base)
+        let app = "com.apple.Safari"
+        let right = draft.resolve(.right,app:app)
+        XCTAssertEqual(right.action,.tools)
+        XCTAssertEqual(right.tools.map(\.title),["Notes","Dictionary","Calculator"])
+        XCTAssertEqual(draft.resolve(.shortcut,app:app).tools,right.tools)
+        XCTAssertFalse(draft.shortcut)
+        XCTAssertEqual(base.resolve(.right,app:app).tools.map(\.title),["Notes","Calculator"])
+    }
+
+    func testGamingExcludesOnlyChosenAppAndPreservesAllItsRules() throws {
+        var base = Config()
+        base.shortcut = true
+        let app = Tool("Chosen game","com.example.arcade")
+        base.profiles.append(Profile(app.target,"My game",base.profiles[2].tools,[.right:.tools,.left:.off]))
+        base.update(.right,app:app.target,tuning:Tuning(key:nil,fresh:false,gain:1.5,inward:true))
+        let draft = try XCTUnwrap(ProfilePreset.gaming(excluding:app,in:base))
+        XCTAssertNil(draft.error)
+        XCTAssertTrue(draft.shortcut)
+        XCTAssertEqual(draft.impacts(comparedTo:base).filter(\.changed).map(\.id),[app.target])
+        for trigger in Trigger.allCases {
+            XCTAssertEqual(draft.resolve(trigger,app:app.target,pinned:"com.apple.Safari").action,.off)
+        }
+        XCTAssertEqual(draft.resolve(.shortcut,app:"com.apple.Safari").action,.tools)
+        XCTAssertEqual(ProfilePreset.gaming(excluding:app,in:draft),draft)
+        var restored = draft
+        restored.profiles[restored.profiles.count-1].excluded = false
+        XCTAssertEqual(restored,base)
+    }
+
+    func testGamingCreatesReviewedExclusionOnlyForAnAppAndHonorsProfileLimit() throws {
+        var base = Config()
+        let game = Tool("Chosen game","com.example.arcade")
+        let draft = try XCTUnwrap(ProfilePreset.gaming(excluding:game,in:base))
+        XCTAssertNil(draft.error)
+        XCTAssertEqual(draft.profiles.last?.id,game.target)
+        XCTAssertTrue(draft.profiles.last?.excluded == true)
+        XCTAssertTrue(draft.profiles.last?.bindings.isEmpty == true)
+        XCTAssertEqual(draft.profiles.last?.tools,base.profiles[0].tools)
+        XCTAssertEqual(draft.impacts(comparedTo:base).last?.status,"New · Excluded")
+        XCTAssertNil(ProfilePreset.gaming(excluding:Tool("Default","*"),in:base))
+        XCTAssertNil(ProfilePreset.gaming(excluding:Tool("Site","https://example.org"),in:base))
+        XCTAssertNil(ProfilePreset.gaming(excluding:try XCTUnwrap(Tool.shortcut("My Shortcut")),in:base))
+        for i in base.profiles.count..<100 {
+            base.profiles.append(Profile("com.example.game\(i)","Game \(i)",base.profiles[0].tools))
+        }
+        XCTAssertNil(ProfilePreset.gaming(excluding:game,in:base))
+        XCTAssertNotNil(ProfilePreset.gaming(excluding:Tool("Music","com.apple.Music"),in:base))
+    }
+
+    func testPresentationRetainsOnlyManualToolsAndPreservesExclusion() throws {
+        let app = ProfilePreset.presentation.template.id
+        var base = ProfilePreset.presentation.draft(in:Config())
+        for trigger in Trigger.allCases {
+            XCTAssertEqual(base.resolve(trigger,app:app).action,trigger == .shortcut ? .tools : .off)
+        }
+        let i = try XCTUnwrap(base.profiles.firstIndex { $0.id == app })
+        base.profiles[i].excluded = true
+        let draft = ProfilePreset.presentation.draft(in:base)
+        XCTAssertEqual(draft.resolve(.shortcut,app:app).action,.off)
+        XCTAssertEqual(draft.impacts(comparedTo:base).first { $0.id == app }?.status,"Excluded")
+    }
+
+    func testInheritedAndOverriddenActionsCompareWithRuntime() throws {
+        let base = Config()
+        var draft = base
+        draft.update(.right,app:"*",action:.off)
+        let changes = draft.impacts(comparedTo:base)
+        let safari = try XCTUnwrap(changes.first { $0.id == "com.apple.Safari" })
+        let finder = try XCTUnwrap(changes.first { $0.id == "com.apple.finder" })
+        XCTAssertTrue(safari.warnings.contains { $0.contains("override") })
+        XCTAssertFalse(safari.changed)
+        XCTAssertTrue(finder.changed)
+        for row in finder.rows {
+            XCTAssertEqual(row.before,base.resolve(row.trigger,app:finder.id))
+            XCTAssertEqual(row.after,draft.resolve(row.trigger,app:finder.id))
+        }
+    }
+
+    func testNarrowDefaultToOneAppAndLeaveUnrelatedChangesAlone() {
+        let base = Config()
+        var draft = base
+        draft.update(.right,app:"*",action:.off)
+        draft.profiles[2].excluded = true
+        XCTAssertFalse(draft.narrow(.right,to:"*",baseline:base))
+        XCTAssertFalse(draft.narrow(.right,to:"missing",baseline:base))
+        XCTAssertFalse(draft.narrow(.right,to:"com.apple.Safari",baseline:base))
+        XCTAssertFalse(draft.narrow(.right,to:"com.apple.dt.Xcode",baseline:base))
+        XCTAssertTrue(draft.narrow(.right,to:"com.apple.finder",baseline:base))
+        XCTAssertEqual(draft.resolve(.right,app:"unknown"),base.resolve(.right,app:"unknown"))
+        XCTAssertEqual(draft.resolve(.right,app:"com.apple.finder").action,.off)
+        XCTAssertTrue(draft.profiles[2].excluded)
+        XCTAssertFalse(draft.narrow(.right,to:"com.apple.finder",baseline:base))
+        XCTAssertNil(draft.error)
+    }
+
+    func testRemovalRevealsInheritedActionsAndLostExclusion() throws {
+        var old = Config()
+        old.profiles[1].excluded = true
+        var new = old
+        let app = new.profiles.remove(at:1).id
+        let change = try XCTUnwrap(new.impacts(comparedTo:old).first { $0.id == app })
+        XCTAssertEqual(change.status,"Removed")
+        XCTAssertTrue(change.warnings.contains { $0.contains("exclusion") })
+        let row = try XCTUnwrap(change.rows.first { $0.trigger == .right })
+        XCTAssertEqual(row.before.action,.off)
+        XCTAssertEqual(row.after.action,.volume)
+    }
+
+    func testPortableDraftHasNoGlobalShortcutAndListsNewNamesForReview() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:file) }
+        let old = Config()
+        var draft = old
+        draft.shortcut = true
+        draft.profiles[1].tools.append(try XCTUnwrap(Tool.shortcut("Focus mode")))
+        draft.profiles[3].excluded = true
+        try JSONEncoder().encode(draft).write(to:file)
+        let imported = try Storage.reviewImport(file)
+        XCTAssertFalse(imported.shortcut)
+        XCTAssertTrue(imported.profiles[3].excluded)
+        XCTAssertEqual(imported.addedShortcuts(comparedTo:old),["Safari  ·  Focus mode"])
+        XCTAssertEqual(imported.addedShortcuts(comparedTo:imported),[])
+        XCTAssertEqual(try Storage.load(file),draft)
+    }
+
+    func testPortableDraftRejectsAmbiguousProfilesAndIgnoredTuning() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:file) }
+        var ambiguous = Config()
+        var duplicate = ambiguous.profiles[1]
+        duplicate.id = duplicate.id.lowercased()
+        ambiguous.profiles.append(duplicate)
+        var invalidName = Config()
+        invalidName.profiles[0].name = "Default\nFoo"
+        var badTuning = Config()
+        badTuning.update(.media,app:"*",tuning:Tuning(key:.command,fresh:true,gain:1))
+        var badScheme = Config()
+        badScheme.profiles[0].tools[0] = Tool("Example","shortcuts://run-shortcut?name=Example")
+        for draft in [ambiguous,invalidName,badTuning,badScheme] {
+            try JSONEncoder().encode(draft).write(to:file)
+            XCTAssertThrowsError(try Storage.reviewImport(file))
+        }
+        try Data(repeating:0,count:1_000_001).write(to:file)
+        XCTAssertThrowsError(try Storage.reviewImport(file))
+    }
+
+    func testKeepExclusionWithNewMatchingProfileAndWhenRemoved() {
+        var saved = Config()
+        let id = saved.profiles[1].id
+        saved.profiles[1].excluded = true
+        for removed in [false,true] {
+            var new = Config()
+            new.profiles[1].bindings[.left] = .off
+            if removed { new.profiles.remove(at:1) }
+            XCTAssertTrue(new.keepExclusion(for:id,baseline:saved))
+            if !removed { XCTAssertEqual(new.profiles[1].bindings[.left],.off) }
+            for trigger in Trigger.allCases {
+                for pinned in [nil,"*","com.apple.Music"] {
+                    let match = new.resolve(trigger,app:id,pinned:pinned)
+                    XCTAssertEqual(match.action,.off)
+                    XCTAssertTrue(match.tools.isEmpty)
+                }
+            }
+            XCTAssertNil(new.error)
+            XCTAssertFalse(new.keepExclusion(for:"*",baseline:saved))
+            XCTAssertFalse(new.keepExclusion(for:"com.apple.Music",baseline:saved))
+        }
+    }
+
+    func testFeedbackAndZonesShowUpInGlobalReview() {
+        let saved = Config()
+        var draft = saved
+        draft.precisionChord = true
+        draft.excludeCorners = true
+        draft.hudStyle = "dark"
+        draft.hapticStyle = "strong"
+        XCTAssertEqual(draft.globalChanges(comparedTo:saved).count,4)
+        XCTAssertEqual(draft.globalChanges(comparedTo:draft),[])
+    }
+
+    func testUnguardedEdgeWarnsUnlessTurnRequired() throws {
+        let old = Config()
+        var new = old
+        new.update(.right,app:"*",tuning:Tuning(key:nil,fresh:false,gain:1))
+        XCTAssertTrue(new.impacts(comparedTo:old)[0].warnings.contains { $0.contains("Pointing") })
+        new.update(.right,app:"*",tuning:Tuning(key:nil,fresh:false,gain:1,inward:true))
+        XCTAssertFalse(new.impacts(comparedTo:old)[0].warnings.contains { $0.contains("Pointing") })
+    }
+
+    func testRuleReviewUsesEffectiveActionAndLocalCapabilities() {
+        var draft = Config()
+        draft.profiles[1].excluded = true
+        func row(_ edge:Trigger, _ app:String = "*") -> BindingChange {
+            BindingChange(trigger:edge,app:app,old:Config(),new:draft)
+        }
+        let local = RuleReadiness(helper:true,display:false,playback:false,sound:.volumeOnly)
+        XCTAssertTrue(local.warnings(for:row(.right),in:draft).isEmpty)
+        XCTAssertEqual(local.warnings(for:row(.corner),in:draft).count,1)
+        XCTAssertEqual(local.warnings(for:row(.left,"com.apple.finder"),in:draft).count,1)
+        XCTAssertEqual(local.warnings(for:row(.right,"com.apple.Music"),in:draft).count,1)
+        XCTAssertEqual(local.warnings(for:row(.media),in:draft).count,1)
+        XCTAssertTrue(local.warnings(for:row(.left,"com.apple.Safari"),in:draft).isEmpty)
+        let off = RuleReadiness(helper:false,display:true,playback:true,sound:.off)
+        XCTAssertEqual(off.warnings(for:row(.right),in:draft).count,2)
+        XCTAssertTrue(off.warnings(for:row(.shortcut),in:draft).isEmpty)
+        XCTAssertTrue(off.warnings(for:row(.corner,"com.apple.Safari"),in:draft).isEmpty)
+        draft.profiles[0].bindings[.right] = .zoom
+        XCTAssertEqual(local.warnings(for:row(.right),in:draft).count,1)
+    }
+
+    func testGeometryOnlyImportWarnsAboutUnreachableRightEdgeEvenWithCornerOff() throws {
+        let old = Config()
+        var draft = old
+        draft.start = 0.8
+        draft.width = 0.2
+        draft.profiles[0].bindings[.corner] = .off
+        XCTAssertNil(draft.error)
+        let local = RuleReadiness(helper:true,display:true,playback:true,sound:.volumeAndMute)
+        let impact = try XCTUnwrap(draft.impacts(comparedTo:old).first { $0.id == "com.apple.finder" })
+        let right = try XCTUnwrap(impact.rows.first { $0.trigger == .right })
+        XCTAssertTrue(impact.changed && right.changed && right.zoneChanged)
+        XCTAssertFalse(right.actionChanged || right.tuningChanged)
+        XCTAssertEqual(local.warnings(for:right,in:draft).count,1)
+        let left = try XCTUnwrap(impact.rows.first { $0.trigger == .left })
+        XCTAssertTrue(local.warnings(for:left,in:draft).isEmpty)
+        draft.start = 0.6
+        XCTAssertTrue(local.warnings(for:right,in:draft).isEmpty)
+    }
+
+    func testImportHighlightsRenamedDestinationAndConflictingPickerLabels() {
+        let old = Config()
+        var draft = old
+        draft.profiles[0].tools[0] = Tool(" notes ","https://example.org/")
+        draft.profiles[0].tools.append(Tool("Notes","com.example.other"))
+        let notes = draft.impacts(comparedTo:old)[0].warnings
+        XCTAssertEqual(notes.filter { $0.contains("Multiple tools") }.count,1)
+        XCTAssertTrue(notes.contains { $0.contains("com.apple.Notes → https://example.org/") })
+        XCTAssertFalse(old.impacts(comparedTo:old)[0].warnings.contains { $0.contains("different target") })
+    }
+
+    func testImportRejectsFreshPressWithoutAKeyAndLeavesFileAlone() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:file) }
+        var draft = Config()
+        draft.update(.right,app:"*",tuning:Tuning(key:nil,fresh:true,gain:1))
+        let data = try JSONEncoder().encode(draft)
+        try data.write(to:file)
+        XCTAssertThrowsError(try Storage.reviewImport(file))
+        XCTAssertEqual(try Data(contentsOf:file),data)
+    }
+}

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="FLOW"><defs><linearGradient id="pearl" x2=".24" y2="1"><stop stop-color="#dbeaff"/><stop offset=".37" stop-color="#fff"/><stop offset=".75" stop-color="#fbfdff"/><stop offset="1" stop-color="#e1edff"/></linearGradient></defs>
+<path fill="url(#pearl)" stroke="#c7d7eb" stroke-width="3" d="M512 24C737 24 845 24 922 102S1000 290 1000 512 1000 845 922 922 737 1000 512 1000 179 1000 102 922 24 737 24 512 24 179 102 102 287 24 512 24Z"/>
+<g transform="translate(85 128) scale(.79)"><defs>
+  <linearGradient id="base" x1="250" y1="915" x2="805" y2="412" gradientUnits="userSpaceOnUse">
+    <stop stop-color="#211bfb"/><stop offset=".53" stop-color="#073cff"/><stop offset="1" stop-color="#00d9ff"/>
+  </linearGradient>
+  <linearGradient id="back" gradientUnits="userSpaceOnUse" x1="274" x2="414" y1="458" y2="655">
+    <stop stop-color="#090995"/><stop offset=".53" stop-color="#191bca"/><stop offset="1" stop-color="#173cff" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="crest" gradientUnits="userSpaceOnUse" x1="235" y1="474" x2="965" y2="138">
+    <stop stop-color="#0070ff"/><stop offset=".3" stop-color="#004dff"/><stop offset="1" stop-color="#00e3f6"/>
+  </linearGradient>
+  <linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="213" y1="792" x2="796" y2="415">
+    <stop stop-color="#173cff" stop-opacity="0"/><stop offset=".5" stop-color="#0061ff"/><stop offset="1" stop-color="#00d9fc"/>
+  </linearGradient>
+</defs>
+<path fill="url(#base)" d="M54 851L165 426C214 222 385 134 626 151C758 159 844 150 998 85L928 226C917 249 861 277 829 289C706 341 601 300 501 324C390 350 349 422 320 484C510 327 620 447 842 358L781 482C766 506 677 550 584 544C431 536 342 589 302 695L264 820C248 875 204 913 143 913H108C67 913 44 894 54 851Z"/>
+<path fill="url(#back)" d="M55 850L167 423Q288 286 544 316C420 332 356 394 320 484Q251 520 147 849Z"/>
+<path fill="url(#crest)" d="M125 580L165 426C222 191 407 135 626 151C758 159 844 150 998 85L928 226C917 249 861 277 829 289C713 338 641 302 510 321C300 351 171 429 125 580Z"/>
+<path fill="url(#tail)" d="M65 895C125 774 187 602 320 484C510 327 620 447 842 358L781 482C766 506 677 550 584 544C431 536 342 589 302 695L264 820C248 875 204 913 143 913H108Q78 913 65 895Z"/></g></svg>

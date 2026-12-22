@@ -1,0 +1,39 @@
+import SwiftUI
+import FlowCore
+
+@main
+struct FlowApp: App {
+    @StateObject private var model = Workspace()
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.openWindow) private var openWindow
+    var body: some Scene {
+        Window("FLOW",id:"main") {
+            Dashboard().environmentObject(model).preferredColorScheme(model.dark ? .dark : .light)
+                .onAppear { model.launch() }
+                .onDisappear { model.stop() }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultLaunchBehavior(SetupCoordinator.menuOnly && !Workspace.opensAudit ? .suppressed : .presented)
+        .restorationBehavior(.disabled)
+        .defaultSize(width: 1112,height: 758)
+        Window("Quick Tools",id:"picker") {
+            PickerPanel().environmentObject(model).preferredColorScheme(model.dark ? .dark : .light)
+        }
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .windowResizability(.contentSize)
+        MenuBarExtra {
+            MenuContent(session:model.runtime).environmentObject(model)
+                .preferredColorScheme(model.dark ? .dark:.light)
+        } label: {
+            if model.paused { Image(systemName:"pause.circle").accessibilityLabel("FLOW paused") }
+            else { Image(nsImage:Brand.menu).renderingMode(.original).accessibilityLabel("FLOW") }
+        }
+        .menuBarExtraStyle(.window)
+        .onChange(of:phase,initial:true) { _,_ in
+            // The main window might never mount during a menu-only launch.
+            if model.showPicker == nil { model.showPicker = { [openWindow] in openWindow(id:"picker") } }
+            model.launch()
+        }
+    }
+}

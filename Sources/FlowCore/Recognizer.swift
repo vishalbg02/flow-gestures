@@ -1,0 +1,217 @@
+import Foundation
+
+package struct Frame {
+    package let time: Double
+    package let count: Int
+    package let id: Int
+    package let x: Double
+    package let y: Double
+    package let area: Double
+    package private(set) var approaching = false
+    package init(_ time: Double, _ x: Double, _ y: Double, count: Int = 1, id: Int = 1, area: Double = 0) {
+        self.time = time; self.x = x; self.y = y; self.count = count; self.id = id; self.area = area
+    }
+
+    package init?(line: String) {
+        let a = line.split(separator:" ")
+        guard a.count == 9, a[0] == "F", let time = Double(a[2]), time.isFinite,
+              let n = Int(a[3]), let id = Int(a[4]), let phase = Int(a[5]),
+              let x = Double(a[6]), let y = Double(a[7]), let area = Double(a[8]),
+              x.isFinite, y.isFinite, area.isFinite, n >= 0, (0...7).contains(phase) else { return nil }
+        self.init(time,x,y,count:n == 1 && phase != 3 && phase != 4 ? 0 : n,id:id,area:area)
+        approaching = n == 1 && (phase == 1 || phase == 2)
+    }
+}
+
+package struct Activation {
+    private var clear = false
+    private var down: Double?
+    package private(set) var held = false
+    package init() {}
+    package mutating func sample(clear: Bool, selected: Bool, time: Double) {
+        if !selected { down = nil }
+        else if !held && self.clear { down = time }
+        self.clear = clear
+        held = selected
+    }
+    package func recent(_ time: Double) -> Bool {
+        guard let down else { return false }
+        return held && (0...0.5).contains(time - down)
+    }
+}
+
+package struct Detection: Equatable {
+    package let trigger: Trigger
+    package let delta: Double
+    package let fresh: Bool
+    package let first: Bool
+}
+
+package struct Recognizer {
+    private var turnAnchor: Frame?
+    // A horizontal lead-in is evidence for a rounded bend, never a trigger.
+    private var lead: Frame?
+    private var turnColumn: Double?
+    private(set) var turnMiss: TurnMiss?
+    var turnReady: Bool { turnAnchor != nil && !blocked }
+    var cancelled: Bool { blocked }
+    private var verticalLeg = false
+    private var origin: Frame?
+    private var previous: Frame?
+    private var edge: Trigger?
+    private var blocked = false
+    private var fresh = false
+    private var fired = false
+    private var pending: (Trigger,Frame,Bool)?
+    private var maxTravel = 0.0
+    package private(set) var message = "Lift your finger to begin."
+    package init() {}
+
+    package mutating func cancel(_ reason: String) {
+        blocked = true; pending = nil; origin = nil; edge = nil; message = reason
+    }
+
+    package func zone(_ f: Frame, _ c: Config) -> Trigger? {
+        guard (0...1).contains(f.x), (0...1).contains(f.y) else { return nil }
+        let w = c.width
+        if f.x >= 1-w && f.y >= 1-w { return .corner }
+        if c.excludeCorners == true && (f.x <= w || f.x >= 1-w) && (f.y <= w || f.y >= 1-w) { return nil }
+        let distances: [(Trigger,Double)] = [(.left,f.x),(.right,1-f.x),(.top,1-f.y),(.bottom,f.y)]
+        guard let closest = distances.min(by: { $0.1 < $1.1 }), closest.1 <= w else { return nil }
+        if closest.0.vertical && (f.y < c.start || f.y > c.end) { return nil }
+        return closest.0
+    }
+
+    // Only summaries leave this state machine. A contact can never re-arm after cancellation.
+    package mutating func receive(_ f: Frame, config: Config, held: Bool, recent: Bool, button: Bool = false, turn: Bool = false, centerTurn: Bool = false) -> Detection? {
+        defer { previous = f }
+        if let last = previous, last.count > 0 && !(0...0.10).contains(f.time - last.time) {
+            cancel("Contact interrupted. Lift to retry.")
+        }
+        if f.count == 0 {
+            defer { origin = nil; turnAnchor = nil; lead = nil; turnColumn = nil; turnMiss = nil; verticalLeg = false; edge = nil; blocked = false; fired = false; maxTravel = 0 }
+            guard !centerTurn, !blocked, held, !button, let start = origin, let edge, !fired,
+                  f.time - start.time < 0.4, maxTravel < 0.03, edge == .corner || edge == .bottom
+            else { if origin != nil { pending = nil }; return nil }
+            let tap: Trigger = edge == .corner ? .corner : .media
+            if let (prior,p,firstFresh) = pending, prior == tap,
+               (0...0.45).contains(f.time - p.time), hypot(start.x-p.x,start.y-p.y)<0.08 {
+                pending = nil
+                return Detection(trigger:tap,delta:0,fresh:firstFresh,first:true)
+            }
+            pending = (tap,Frame(f.time,start.x,start.y),fresh)
+            message = "Tap once more in the same spot."
+            return nil
+        }
+        guard !blocked else { return nil }
+        guard f.count == 1, !button else { cancel("Extra contact or click ignored."); return nil }
+        guard held else { cancel("Press the selected key before touching the edge."); return nil }
+        if origin == nil {
+            guard let z = zone(f,config) else { cancel("Start inside a highlighted edge."); return nil }
+            origin = f; fresh = recent; edge = z
+            message = recent ? "Fresh key detected. Move now." : "Key already held. Move to compare."
+        }
+        guard let start = origin, let edge, f.id == start.id else { cancel("Finger changed."); return nil }
+        let dx = f.x-start.x, dy = f.y-start.y
+        maxTravel = max(maxTravel,hypot(dx,dy))
+        if maxTravel >= 0.03 { pending = nil }
+        guard edge != .corner else { return nil }
+        if turn {
+            // Confine keyless bottom input to the central third of a shallow strip.
+            if centerTurn && (edge != .bottom || !(1.0/3...2.0/3).contains(start.x) || start.y > 0.06) {
+                turnMiss = .offEdge
+                cancel("Start at the very bottom, near the center.")
+                return nil
+            }
+            let limitInward = centerTurn ? 0.20 : 0.14
+            // Keep the whole bottom strip available for a stationary tap pair.
+            if !edge.vertical, !(0.25...0.75).contains(start.x) {
+                if maxTravel >= 0.03 { cancel("Start in the middle half of the top or bottom edge.") }
+                return nil
+            }
+            // In local coordinates X is across the edge, Y is along it.
+            let reverse = edge == .right || edge == .top
+            let path = edge.vertical ? "up or down" : "left or right"
+            let start = edge.vertical ? start : Frame(start.time,start.y,start.x,id:start.id)
+            let f = edge.vertical ? f : Frame(f.time,f.y,f.x,id:f.id)
+            let dy = f.y-start.y
+            let inward = reverse ? start.x-f.x : f.x-start.x
+            guard let pivot = turnAnchor else {
+                // A curved approach may have crossed the vertical tolerance between
+                // samples. Only bridge it after a predominantly horizontal start
+                // and a change of heading. Never accept a vertical start or
+                // lower the minimum inward distance needed to arm.
+                // Preserve the early tangent, even at a low sample rate. The
+                // allowance covers position noise at the beginning of the bend.
+                if (0.025..<0.055).contains(inward), abs(dy) <= inward * 0.4 + 0.002 {
+                    lead = f
+                }
+                if (0.04...0.065).contains(abs(dy)), inward >= 0.046,
+                   let lead, abs(f.x-lead.x) <= 0.038,
+                   abs(f.y-lead.y) >= abs(f.x-lead.x),
+                   (lead.y-start.y)*dy >= -0.0002,
+                   (reverse ? f.x <= lead.x : f.x >= lead.x) {
+                    if inward >= 0.055 {
+                        turnAnchor = Frame(f.time,f.x,lead.y,id:f.id)
+                        verticalLeg = true
+                        message = "Ready. Slide \(path)."
+                    }
+                    return nil
+                }
+                guard abs(dy) < 0.04, inward >= -0.018, inward <= limitInward else {
+                    turnMiss = inward > limitInward ? .tooFar : (inward < -0.018 ? .drift : .earlyTurn)
+                    cancel("Lift and try again. Move inward before sliding \(path).")
+                    return nil
+                }
+                if inward >= 0.055 {
+                    turnAnchor = f
+                    message = "Ready. Slide \(path)."
+                } else { message = "Move a little farther toward the center." }
+                return nil
+            }
+            // Follow the horizontal approach to its furthest point. Once the finger
+            // turns, freeze that point so a drifting or reversing path cannot re-arm.
+            if !verticalLeg {
+                let prior = reverse ? start.x - pivot.x : pivot.x - start.x
+                if abs(f.y-pivot.y) >= 0.02 || abs(dy) >= 0.04 {
+                    verticalLeg = true
+                    // A sparse sample can cross the bend in both axes. Estimate
+                    // where it crossed the first vertical limit, then freeze the
+                    // corridor. Keep the original Y for level and travel.
+                    if inward > prior, abs(f.y-pivot.y) > 0, inward-prior <= 0.035 {
+                        let limit = f.y > pivot.y ? start.y+0.04 : start.y-0.04
+                        let fraction = min(0.02,abs(limit-pivot.y)) / abs(f.y-pivot.y)
+                        turnColumn = pivot.x + (f.x-pivot.x)*min(1,fraction)
+                    }
+                } else if inward > prior {
+                    guard inward <= limitInward else { turnMiss = .tooFar; cancel("Moved too far inward. Lift and try a shorter turn."); return nil }
+                    turnAnchor = f
+                    return nil
+                }
+            }
+            guard abs(f.x - (turnColumn ?? pivot.x)) <= 0.045, inward >= 0.03, inward <= limitInward else {
+                turnMiss = inward > limitInward ? .tooFar : .drift
+                cancel("Moved sideways. Lift to restart.")
+                return nil
+            }
+            let travel = f.y - pivot.y
+            guard fired || abs(travel) >= 0.065 else { return nil }
+            defer { fired = true }
+            return Detection(trigger:edge,delta:edge.vertical && config.flip ? -travel : travel,fresh:edge.vertical ? false:fresh,first:!fired)
+        }
+        let main = edge.vertical ? dy : dx, cross = edge.vertical ? dx : dy
+        if abs(cross) > 0.045 && abs(cross)*2.5 > abs(main) {
+            cancel("Sideways movement ignored."); return nil
+        }
+        guard (fired || abs(main) >= 0.065), abs(main) >= 2.5*abs(cross) else { return nil }
+        defer { fired = true }
+        return Detection(trigger:edge,delta:edge.vertical && config.flip ? -main : main,fresh:fresh,first:!fired)
+    }
+}
+
+package struct Preview {
+    package static func level(from start: Double, delta: Double, config: Config) -> Double {
+        let steps = config.precise ? 64.0 : 16.0
+        return (min(1,max(0,start+delta*config.sensitivity/0.75))*steps).rounded()/steps
+    }
+}

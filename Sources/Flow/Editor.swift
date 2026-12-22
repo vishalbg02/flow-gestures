@@ -1,0 +1,174 @@
+import SwiftUI
+import FlowCore
+
+struct Editor: View {
+    @EnvironmentObject var m: Workspace
+    @State var value: Config
+    @State var selected: String
+    @State var tab = 0
+    @State private var link = ""
+    @State private var title = ""
+    @State private var shortcut = ""
+    @State private var toolMessage = ""
+    @State private var reviewedShortcuts = false
+    private var needsReview: Bool { !value.addedShortcuts(comparedTo:m.config).isEmpty }
+    var index: Int { value.profiles.firstIndex { $0.id == selected } ?? 0 }
+    var profile: Profile { value.profiles[index] }
+    var body: some View {
+        VStack(spacing:14) {
+            HStack {
+                Text("Edit settings").font(.title2.bold())
+                Spacer()
+                Picker("Profile",selection:$selected) {
+                    ForEach(value.profiles) { Text($0.name).tag($0.id) }
+                }.frame(maxWidth:230)
+            }
+            Picker("Section",selection:$tab) {
+                Text("Bindings").tag(0); Text("Quick Tools").tag(1); Text("Trackpad").tag(2); Text("Check changes").tag(3)
+            }.labelsHidden().pickerStyle(.segmented)
+            ScrollView {
+                VStack(alignment:.leading,spacing:15) {
+                    switch tab {
+                    case 0: rules
+                    case 1: tools
+                    case 2: settings
+                    default: ProfileReviewView(value:$value,selected:$selected,tab:$tab)
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading).padding(6)
+            }
+            Divider()
+            if tab == 3 && needsReview {
+                Toggle("I reviewed the new Apple Shortcuts on this Mac",isOn:$reviewedShortcuts)
+            }
+            HStack {
+                Button("Cancel") {
+                    if !m.config.profiles.contains(where:{ $0.id == m.selected }) { m.selected = "*" }
+                    m.draft = nil
+                }.keyboardShortcut(.cancelAction)
+                Spacer()
+                if let error = value.error { Text(error).foregroundStyle(.red).lineLimit(3) }
+                if tab == 3 {
+                    Button("Save settings") { m.commit(value) }.buttonStyle(.borderedProminent).disabled(value.error != nil || value == m.config || (needsReview && !reviewedShortcuts))
+                } else { Button("Review changes") { tab = 3 }.buttonStyle(.borderedProminent) }
+            }
+        }.padding(22).frame(width:630,height:545)
+        .background(Color(rgb:m.dark ? 0x121620 : 0xf8faff))
+        .interactiveDismissDisabled()
+        .onChange(of:value.profiles) { _,_ in reviewedShortcuts = false }
+        .onChange(of:selected) { _,_ in
+            link = ""; title = ""; shortcut = ""; toolMessage = ""
+        }
+    }
+    var rules: some View {
+        Group {
+            if index > 0 { Toggle("Exclude \(profile.name) from FLOW",isOn:$value.profiles[index].excluded) }
+            ForEach(Trigger.allCases) { trigger in
+                HStack {
+                    Text(trigger.rawValue)
+                    Spacer()
+                    Picker(trigger.rawValue,selection:Binding<Action?>(get:{profile.bindings[trigger]},set:{value.profiles[index].bindings[trigger] = $0})) {
+                        if index > 0 { Text("Inherit Default").tag(nil as Action?) }
+                        ForEach(trigger.choices,id:\.self) { a in Text(a.rawValue).tag(Optional(a)) }
+                    }.labelsHidden().frame(width:205).disabled(profile.excluded)
+                }
+            }
+            HStack {
+                Button("Swap left and right") {
+                    let left = value.resolve(.left,app:profile.id).action
+                    let right = value.resolve(.right,app:profile.id).action
+                    value.profiles[index].bindings[.left] = right
+                    value.profiles[index].bindings[.right] = left
+                }.disabled(profile.excluded)
+                Spacer()
+                if index > 0 {
+                    Button("Remove profile",role:.destructive) {
+                        let old = index; selected = "*"; value.profiles.remove(at:old)
+                    }
+                }
+            }
+            Text("Each trigger has one action per profile. Disabled explicitly blocks an inherited action. The top-right corner takes priority over adjacent slides.").foregroundStyle(.secondary)
+        }
+    }
+    var tools: some View {
+        Group {
+            Text("Choose 2–5 tools. Opening a tool always takes an explicit selection.").foregroundStyle(.secondary)
+            ForEach(profile.tools.indices,id:\.self) { i in
+                let item = profile.tools[i]
+                HStack {
+                    Image(systemName:item.shortcutName != nil ? "square.stack.3d.up" : item.url == nil ? "app" : "globe")
+                    VStack(alignment:.leading) {
+                        Text(item.title).bold()
+                        Text(item.shortcutName == nil ? item.target : "Apple Shortcut · asks before running").foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    Spacer()
+                    if m.target(item) == nil { Text("Unavailable").foregroundStyle(.orange) }
+                    Button("Remove") { value.profiles[index].tools.remove(at:i); toolMessage = "" }
+                }
+            }
+            Divider()
+            Button("Add application…") {
+                if let item = m.chooseApp() { add(item) }
+            }.disabled(profile.tools.count >= 5)
+            HStack {
+                TextField("Label",text:$title).frame(width:145)
+                TextField("https://",text:$link)
+                Button("Add link") {
+                    if add(Tool(title,link)) { title = ""; link = "" }
+                }.disabled(profile.tools.count >= 5 || Tool(title,link).url == nil || !Tool(title,link).valid)
+            }
+            HStack {
+                TextField("Exact name from Apple Shortcuts",text:$shortcut)
+                    .disableAutocorrection(true)
+                Button("Add shortcut") {
+                    if let item = Tool.shortcut(shortcut), add(item) { shortcut = "" }
+                }.disabled(profile.tools.count >= 5 || Tool.shortcut(shortcut) == nil)
+            }
+            if !toolMessage.isEmpty { Text(toolMessage).foregroundStyle(.orange) }
+            Text("Check the shortcut’s name and actions in Shortcuts first. FLOW passes no input and asks before each run.").font(.callout).foregroundStyle(.secondary)
+        }
+    }
+    @discardableResult private func add(_ item: Tool) -> Bool {
+        guard item.valid else { toolMessage = "Choose a valid tool."; return false }
+        guard !profile.tools.contains(where:{ $0.target == item.target }) else {
+            toolMessage = "This tool is already in \(profile.name)."
+            return false
+        }
+        guard profile.tools.count < 5 else { return false }
+        toolMessage = ""
+        value.profiles[index].tools.append(item)
+        return true
+    }
+    var settings: some View {
+        Group {
+            Text("Trackpad defaults").font(.headline)
+            Picker("Required key",selection:$value.key) { ForEach(Key.allCases,id:\.self) { Text($0.rawValue) } }
+            Toggle("Require a fresh press within 500 ms",isOn:$value.fresh)
+            Text("Option can change drag behavior. Control can open a context menu. Shift or Command can extend selection. Fn may activate system shortcuts. Test your key in each app before enabling gestures.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            slider("Edge width",$value.width,0.06...0.20)
+            ZoneMap(config:value)
+            slider("Side zone starts",$value.start,0...0.85)
+            slider("Side zone ends",$value.end,0.15...1)
+            HStack {
+                Text("Measured from the bottom").foregroundStyle(.secondary)
+                Spacer()
+                Button("Full height") { value.start = 0; value.end = 1 }
+                Button("Lower quarter") { value.start = 0; value.end = 0.25 }
+            }
+            Toggle("Exclude the other three corners",isOn:Binding(
+                get:{ value.excludeCorners ?? false },set:{ value.excludeCorners = $0 }))
+            Text("Top right stays reserved for double tap. The zone map previews your changes.").font(.callout).foregroundStyle(.secondary)
+            slider("Sensitivity",$value.sensitivity,0.5...2)
+            Toggle("Use 64 steps instead of 16",isOn:$value.precise)
+            Toggle("Flip vertical direction",isOn:$value.flip)
+            Toggle("Reverse track swipes",isOn:$value.reverse)
+            Toggle("Haptic ticks during live slides",isOn:$value.haptics)
+            Toggle("Show level on screen",isOn:$value.hud)
+        }
+    }
+    func slider(_ text:String,_ binding:Binding<Double>,_ range:ClosedRange<Double>) -> some View {
+        HStack {
+            Text(text).frame(width:134,alignment:.leading); Slider(value:binding,in:range,step:0.01)
+            Text("\(Int((binding.wrappedValue*100).rounded()))%").monospacedDigit().frame(width:48)
+        }
+    }
+}

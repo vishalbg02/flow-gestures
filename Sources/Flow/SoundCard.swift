@@ -1,0 +1,88 @@
+import SwiftUI
+
+struct SoundCard: View {
+    @EnvironmentObject private var m: Workspace
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @ObservedObject var sound: OutputSound
+    @State private var start: SoundSnapshot?
+    @State private var draft: Double?
+    private var disabled: Bool { m.paused || m.runtime.running }
+
+    private var inactiveNote: String {
+        if m.paused { return "Resume FLOW to use sound controls." }
+        if m.runtime.running { return "Sound stays off during practice." }
+        if m.live {
+            let warning = sound.status == "Sound controls off" ? "" : sound.status + " "
+            return warning + "Stop live gestures before enabling sound."
+        }
+        if sound.status != "Sound controls off" { return sound.status }
+        return "Enable volume and mute for this session"
+    }
+
+    var body: some View {
+        Card {
+            HStack(spacing:14) {
+                Label("Sound",systemImage:"speaker.wave.2.fill").font(.title3.bold())
+                if let output = sound.current, sound.enabled {
+                    Text(draft.map { "\(Int(($0*100).rounded()))%" } ?? output.levelText)
+                        .monospacedDigit().foregroundStyle(.secondary)
+                    Slider(value:level(output),in:0...1) { editing in
+                        if editing {
+                            start = output
+                        } else {
+                            if let start, let draft, !disabled { sound.apply(draft,from:start) }
+                            start = nil; draft = nil
+                        }
+                    }
+                    .tint(.flow).accessibilityLabel("Output volume")
+                    .disabled(disabled || output.muted || sound.pending)
+                    Button {
+                        if !disabled { sound.toggleMute(from:output) }
+                    } label: {
+                        Label(output.muted ? "Unmute":"Mute",systemImage:output.muted ? "speaker.wave.2":"speaker.slash")
+                    }
+                    .disabled(disabled || !output.canMute || sound.pending)
+                } else {
+                    Text(inactiveNote)
+                        .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    Spacer()
+                }
+                Toggle("Enable sound controls",isOn:$sound.enabled)
+                    .toggleStyle(.switch).labelsHidden()
+                    .disabled(!sound.enabled && (disabled || m.live))
+                    .help("Enable volume and quick mute for this session")
+            }
+            if sound.enabled {
+                HStack {
+                    Text(sound.status)
+                    Spacer()
+                    VolumeStripButton().controlSize(.small)
+                    Text(sound.current?.canMute == false ? "Mute unavailable" :
+                        (m.live ? "Live gestures on" : "Buttons only • Gestures off"))
+                }.font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .animation(reduced || m.reduce ? nil : .easeInOut(duration:0.2),value:sound.enabled)
+        .onChange(of:sound.enabled) { _,_ in start = nil; draft = nil }
+        .onChange(of:disabled) { _,blocked in
+            if blocked {
+                start = nil; draft = nil
+                if sound.enabled { sound.enabled = false }
+            }
+        }
+        .task(id:sound.enabled) {
+            while sound.enabled && !Task.isCancelled {
+                do { try await Task.sleep(for:.seconds(2)) } catch { return }
+                if NSApp.isActive && start == nil { sound.refresh() }
+            }
+        }
+    }
+
+    private func level(_ output: SoundSnapshot) -> Binding<Double> {
+        Binding(get:{draft ?? output.value},set:{ value in
+            guard !disabled, sound.enabled, !sound.pending, !output.muted else { return }
+            if start != nil { draft = value }
+            else { sound.apply(value,from:output) } // keyboard and accessibility adjustments
+        })
+    }
+}

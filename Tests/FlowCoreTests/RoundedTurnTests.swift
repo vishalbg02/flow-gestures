@@ -1,0 +1,80 @@
+import XCTest
+@testable import FlowCore
+
+final class RoundedTurnTests:XCTestCase {
+    private typealias Point = (Double,Double)
+    private func run(_ path:[Point], side:Trigger, sign:Double, fault:Int? = nil) -> LiveRouter {
+        var config = Config(), router = LiveRouter()
+        config.update(side,app:"*",tuning:Tuning(key:nil,fresh:false,gain:1,inward:true))
+        for (i,p) in path.enumerated() {
+            let x = side == .right ? 0.96-p.0 : 0.04+p.0
+            let frame = Frame(Double(i)*0.008,x,0.5+sign*p.1,count:i == fault ? 2:1)
+            XCTAssertNil(router.receive(frame,config:config,app:"*",current:.clear,soundEnabled:true))
+        }
+        _ = router.receive(Frame(Double(path.count)*0.008,0,0,count:0),config:config,app:"*",current:.clear,soundEnabled:true)
+        return router
+    }
+    func testRoundedTurnsRequireASeparateApproachAndLift() {
+        let paths:[[Point]] = [
+            [(0,0),(0.014,0.001),(0.027,0.009),(0.042,0.019),(0.053,0.033),(0.064,0.054),(0.071,0.075),(0.075,0.093),(0.078,0.220)],
+            [(0,0),(0.015,0.002),(0.024,0.003),(0.035,0.015),(0.045,0.025),(0.057,0.047),(0.061,0.085),(0.062,0.222)],
+            [(0,0),(0.020,0.003),(0.036,0.012),(0.048,0.028),(0.056,0.049),(0.060,0.077),(0.060,0.16)],
+            [(0,0),(0.040,0.006),(0.072,0.024),(0.096,0.054),(0.112,0.096),(0.119,0.15),(0.120,0.25)]
+        ]
+        for edge in [Trigger.left,.right] {
+            for sign in [1.0,-1.0] {
+                for path in paths {
+                    let router = run(path,side:edge,sign:sign)
+                    XCTAssertEqual(router.matched,edge)
+                    XCTAssertEqual(router.travel > 0, sign > 0)
+                    for i in path.indices {
+                        XCTAssertNil(run(path,side:edge,sign:sign,fault:i).matched)
+                    }
+                }
+            }
+        }
+    }
+
+    func testShortLeadVerticalFirstDragsAndReturningDriftStayBlocked() {
+        let blocked:[[Point]] = [
+            [(0,0),(0.028,0.0135),(0.060,0.049),(0.06,0.25)],
+            [(0,0),(0.027,0.009),(0.061,0.042),(0.061,0.26)],
+            [(0,0),(0.028,-0.010),(0.059,0.045),(0.059,0.26)],
+            [(0,0),(0,0.045),(0.04,0.01),(0.06,0.05),(0.06,0.22)],
+            [(0,0),(0.02,0.02),(0.04,0.035),(0.06,0.05),(0.06,0.25)],
+            [(0,0),(0.036,0.01),(0.050,0.045),(0.054,0.055),(0.054,0.29)],
+            [(0,0),(0.036,0.01),(0.056,0.049),(0.060,0.122)],
+            [(0,0),(0.036,0.01),(0.056,0.049),(0.060,0.19),(0.118,0.22),(0.06,0.27)],
+            [(0,0),(0.035,0.01),(0.06,0.052),(0.15,0.070),(0.06,0.22)],
+            [(0,0),(0.035,0.01),(0.061,0.16),(0.061,0.25)]
+        ]
+        for edge in [Trigger.left,.right] {
+            for sign in [1.0,-1.0] {
+                for path in blocked {
+                    XCTAssertNil(run(path,side:edge,sign:sign).matched)
+                }
+            }
+        }
+    }
+
+    func testStraightPointingAndDiagonalsAcrossSpeeds() {
+        var total = 0
+        for side in [Trigger.left,.right] {
+            for sign in [-1.0,1.0] {
+                for count in [4,12,37,80] {
+                    for depth in stride(from:0,through:180,by:5) {
+                        for height in [130,155,190,250,360] {
+                            let path:[Point] = (0...count).map { i in
+                                let t = Double(i)/Double(count)
+                                return (Double(depth)*0.001*t, Double(height)*0.001*t)
+                            }
+                            XCTAssertNil(run(path,side:side,sign:sign).matched)
+                            total += 1
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(total,2960)
+    }
+}

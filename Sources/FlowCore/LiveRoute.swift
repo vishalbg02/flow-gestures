@@ -1,0 +1,235 @@
+import Foundation
+
+package enum MediaCommand: Int32, Equatable {
+    case toggle = 2, next = 4, previous = 5
+    package var title: String {
+        switch self {
+        case .toggle: "Play / pause"
+        case .next: "Next track"
+        case .previous: "Previous track"
+        }
+    }
+}
+
+package enum LiveEffect: Equatable {
+    case volume(Double), mute
+    case brightness(Double)
+    case media(MediaCommand)
+    case tools(Match)
+}
+
+package struct LiveRoute {
+    package let trigger: Trigger
+    package let match: Match
+    package let tuning: Tuning
+    let soundEnabled: Bool
+    package init(_ trigger: Trigger, config: Config, app: String, pinned: String?, soundEnabled: Bool = false) {
+        self.soundEnabled = soundEnabled
+        self.trigger = trigger
+        match = config.resolve(trigger,app:app,pinned:pinned)
+        // Bottom swipes and double-taps are evaluated from the same initial contact.
+        let edge: Trigger = trigger == .media ? .bottom : trigger
+        let mode = config.tuning(for:edge,app:pinned ?? app)
+        tuning = trigger == .media ? mode.tapMode : mode
+    }
+    package var instruction: String {
+        if trigger.doubleTap {
+            guard let key = tuning.key else { return "Tap twice" }
+            return (tuning.fresh ? "Fresh " : "") + key.rawValue + " + Tap twice"
+        }
+        return tuning.caption
+    }
+    package var supported: Bool {
+        switch match.action {
+        case .brightness,.play,.tracks,.tools: true
+        case .mute,.volume: soundEnabled
+        case .zoom,.off: false
+        }
+    }
+    func effect(delta: Double, config: Config) -> LiveEffect? {
+        guard trigger.doubleTap || tuning.reachedSlide(delta) else { return nil }
+        switch match.action {
+        case .volume where soundEnabled: return .volume(delta * tuning.gain / 0.75)
+        case .mute where soundEnabled: return .mute
+        case .brightness: return .brightness(delta * tuning.gain / 0.75)
+        case .tracks: return .media((delta > 0) != config.reverse ? .next : .previous)
+        case .play: return .media(.toggle)
+        case .tools: return .tools(match)
+        default: return nil
+        }
+    }
+    package static func level(base: Double, change: Double, precise: Bool, minimum: Double = 0.05) -> Double {
+        let steps = precise ? 64.0 : 16.0
+        return max(minimum,min(1,base + (change * steps).rounded()/steps))
+    }
+}
+
+package enum Press: Equatable {
+    case clear, one(Key), precision, mixed
+}
+
+/// A live action is proposed exactly once, on lift. Cancellations persist until
+/// all contacts end. A profile switch also invalidates an incomplete tap pair.
+package struct LiveRouter {
+    private var detector = Recognizer()
+    private var press: Press = .clear
+    private var pressedAt: Double?
+    private var sampled = false
+    private var active: LiveRoute?
+    private var previous: Frame?
+    private var blocked = false
+    private var displacement: Double?
+    private var context: String?
+    private var pin: String?
+    private var first: Frame?
+    private var sizes = [Double]()
+    private var wideFrames = 0
+    private var peakSlide = 0.0
+    package private(set) var precise = false
+    package private(set) var reason = "Start on an edge."
+    package private(set) var travel = 0.0
+    package private(set) var preview: Double?
+    package var action: Action? { active?.match.action }
+    package var turnReady: Bool { detector.turnReady && !blocked }
+    package var cancelled: Bool { blocked || detector.cancelled }
+    package var zone: Trigger? { active?.trigger }
+    package private(set) var turnMiss: TurnMiss?
+    private mutating func reject(_ why: String, _ issue:TurnMiss = .interrupted) {
+        if turnMiss == nil { turnMiss = issue }
+        reason = why
+        interrupt()
+    }
+    package private(set) var matched: Trigger?
+    package init() {}
+
+    package mutating func interrupt() {
+        detector = Recognizer()
+        blocked = first != nil
+        active = nil; displacement = nil; preview = nil
+        pressedAt = nil; sampled = false
+    }
+    package mutating func sample(_ current: Press, at time: Double, button: Bool) {
+        if first != nil && (button || current != press) { reject(button ? "A click or drag cancelled the gesture." : "The modifier changed during contact.",button ? .click:.keyChanged) }
+        if first == nil && button { interrupt() }
+        if current != press {
+            if first == nil { detector = Recognizer() }
+            let chord = current == .precision && (press == .one(.option) || press == .one(.shift))
+            pressedAt = sampled && (press == .clear || chord) ? time : nil
+            press = current
+        }
+        sampled = true
+    }
+
+    package mutating func receive(_ frame: Frame, config: Config, app: String, pinned: String? = nil,
+                                  current: Press, button: Bool = false, soundEnabled: Bool = false) -> LiveEffect? {
+        matched = nil
+        if app != context || pin != pinned {
+            if context != nil { reject("The active app or pinned profile changed.") }
+            context = app; pin = pinned
+        }
+        sample(current,at:frame.time,button:button)
+        if frame.approaching {
+            if first != nil { reject("Contact interrupted before lift.") }
+            return nil
+        }
+        if let route = active, route.soundEnabled, !soundEnabled, route.match.action == .volume || route.match.action == .mute {
+            reject("Sound was switched off.")
+        }
+        defer {
+            previous = frame
+            if frame.count == 0 {
+                first = nil; active = nil; displacement = nil; blocked = false; preview = nil
+            }
+        }
+        if let last = previous, last.count > 0 && !(0...0.10).contains(frame.time-last.time) {
+            reject("Input stalled. Lift and retry.")
+        }
+        if first == nil && frame.count > 0 {
+            first = frame
+            if !blocked { turnMiss = nil }
+            sizes.removeAll(keepingCapacity:true); wideFrames = 0
+            precise = config.precise; travel = 0; peakSlide = 0
+            reason = "Move farther along the edge, then lift."
+            guard frame.count == 1, !button else { reject(button ? "Click or drag ignored." : "Multiple contacts ignored.",button ? .click:.extraTouch); return nil }
+            guard let edge = detector.zone(frame,config) else { reject("Contact began outside the active zones.",.offEdge); return nil }
+            let route = LiveRoute(edge,config:config,app:app,pinned:pinned,soundEnabled:soundEnabled)
+            let mode = route.tuning
+            let activation = mode.centerTurn && current != .clear ? mode.tapMode : mode
+            let wanted = activation.key.map(Press.one) ?? .clear
+            let fresh = pressedAt.map { (-0.02...0.5).contains(frame.time-$0) } ?? false
+            let chord = config.precisionChord == true && current == .precision &&
+                (mode.key == .shift || mode.key == .option) && [.brightness,.volume].contains(route.match.action)
+            guard current == wanted || chord else {
+                reject("Expected " + route.instruction + ".",current == .clear && mode.key != nil ? .keyMissing : .key)
+                return nil
+            }
+            guard !activation.fresh || fresh else { reject("Press the key within half a second before touching.",.keyEarly); return nil }
+            guard !app.isEmpty else { reject("No active app."); return nil }
+            precise = config.precise || chord
+            active = route
+        }
+        guard !blocked, !button, frame.count <= 1, let route = active, let start = first,
+              frame.count == 0 || frame.id == start.id else {
+            if !blocked && (frame.count > 0 || button) { reject(button ? "Click or drag ignored." : "Extra contact or finger change.") }
+            return nil
+        }
+        if frame.count > 0 {
+            guard (0...1).contains(frame.x), (0...1).contains(frame.y), frame.area >= 0, frame.area.isFinite else {
+                reject("Invalid trackpad sample."); return nil
+            }
+            if frame.area > 0 {
+                if sizes.count < 12 { sizes.append(frame.area) }
+                if sizes.count >= 4 {
+                    let normal = sizes.sorted()[sizes.count/2]
+                    wideFrames = frame.area > normal * 2.4 ? wideFrames + 1 : 0
+                    if wideFrames >= 2 { reject("Contact widened. Lift your palm.",.extraTouch); return nil }
+                }
+            }
+            if let delay = route.tuning.holdMS, frame.time-start.time < Double(delay)/1000 {
+                if hypot(frame.x-start.x,frame.y-start.y) > 0.025 { reject("Moved before the hold finished."); return nil }
+                _ = detector.receive(frame,config:config,held:true,recent:true)
+                reason = "Hold still for \(delay) ms before sliding."
+                return nil
+            }
+        }
+        let center = route.tuning.centerTurn && current == .clear
+        if route.tuning.centerTurn && !center && frame.count > 0 && hypot(frame.x-start.x,frame.y-start.y) >= 0.03 {
+            reject("Release the key before a center turn. The key is only for double taps.",.key)
+            return nil
+        }
+        let hit = detector.receive(frame,config:config,held:true,recent:true,turn:route.tuning.usesTurn,centerTurn:center)
+        if frame.count > 0 {
+            if let issue = detector.turnMiss { turnMiss = issue }
+            if let hit, hit.trigger == route.trigger {
+                if center {
+                    if peakSlide != 0 && (peakSlide * hit.delta <= 0 || abs(peakSlide) - abs(hit.delta) > 0.075) {
+                        reject("Direction changed. Lift and start again.",.drift)
+                        return nil
+                    }
+                    if abs(hit.delta) > abs(peakSlide) { peakSlide = hit.delta }
+                }
+                displacement = hit.delta; travel = hit.delta
+                switch route.effect(delta:hit.delta,config:config) {
+                case .brightness(let change), .volume(let change): preview = change
+                default: preview = nil
+                }
+                reason = !route.tuning.reachedSlide(hit.delta) ? (center ? "Slide at least 18% of the trackpad." : "Slide at least 12% of the trackpad.") : route.match.reason
+            } else if displacement != nil {
+                // The path left its corridor after detection.
+                reject("Path left the edge corridor.")
+            } else { reason = detector.message }
+            return nil
+        }
+        if let hit, hit.trigger.doubleTap {
+            matched = hit.trigger; reason = config.resolve(hit.trigger,app:app,pinned:pinned).reason
+            return LiveRoute(hit.trigger,config:config,app:app,pinned:pinned,soundEnabled:soundEnabled).effect(delta:0,config:config)
+        }
+        guard let amount = displacement else {
+            if route.trigger == .bottom || route.trigger == .corner { reason = detector.message }
+            return nil
+        }
+        guard route.tuning.reachedSlide(amount) else { return nil }
+        matched = route.trigger
+        return route.effect(delta:amount,config:config)
+    }
+}

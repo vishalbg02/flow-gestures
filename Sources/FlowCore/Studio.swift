@@ -1,0 +1,94 @@
+import Foundation
+
+package struct Tuning: Codable, Equatable {
+    package var holdMS: Int?
+    package var key: Key?
+    package var fresh: Bool
+    package var gain: Double
+    // Missing in pre-turn profiles, which keep their original slide behavior.
+    private var inward: Bool?
+    package var usesTurn: Bool { inward == true }
+    // A protected tap pair remains independent of a deliberate keyless bottom turn.
+    package private(set) var bottomTapKey:Key?
+    package var centerTurn:Bool { bottomTapKey != nil }
+    package static func bottomCenter(from existing:Tuning) -> Self {
+        var mode = Tuning(key:nil,fresh:false,gain:existing.gain,inward:true)
+        mode.bottomTapKey = existing.bottomTapKey ?? existing.key ?? .option
+        return mode
+    }
+    package var tapMode:Self {
+        if let bottomTapKey { return Tuning(key:bottomTapKey,fresh:true,gain:1) }
+        return self
+    }
+    package var minimumSlide:Double { centerTurn ? 0.18 : 0.12 }
+    package func reachedSlide(_ delta:Double) -> Bool {
+        // Normalized distances are differences of two positions. Ignore rounding at the boundary.
+        abs(delta) + 1e-12 >= minimumSlide
+    }
+    package init(key: Key?, fresh: Bool, gain: Double, inward: Bool = false) {
+        self.inward = inward ? true : nil
+        self.key = key; self.fresh = fresh; self.gain = gain
+    }
+    package var caption: String {
+        if centerTurn { return "Center turn · No key" }
+        if let holdMS { return "Hold \(holdMS) ms + Slide" }
+        if usesTurn { return key.map { "Fresh " + $0.rawValue + " + Turn" } ?? "Inward turn" }
+        guard let key else { return "Slide only" }
+        return (fresh ? "Fresh " : "") + key.rawValue + " + Slide"
+    }
+}
+
+extension Config {
+    package func tuning(for edge: Trigger, app: String) -> Tuning {
+        profiles.first { $0.id == app }?.tuning?[edge] ?? profiles[0].tuning?[edge]
+            ?? Tuning(key:key, fresh:fresh, gain:sensitivity)
+    }
+
+    package mutating func update(_ edge: Trigger, app: String, action: Action? = nil,
+                                 tuning: Tuning? = nil, inherit: Bool = false) {
+        guard let index = profiles.firstIndex(where: { $0.id == app }) else { return }
+        if inherit, index > 0 {
+            profiles[index].bindings[edge] = nil
+            profiles[index].tuning?[edge] = nil
+            return
+        }
+        if let action, edge.choices.contains(action) { profiles[index].bindings[edge] = action }
+        if let tuning {
+            if profiles[index].tuning == nil { profiles[index].tuning = [:] }
+            profiles[index].tuning?[edge] = tuning
+        }
+    }
+}
+
+package enum Studio {
+    package static let edges: [Trigger] = [.right,.left,.bottom,.top]
+    package static func replay(_ elapsed: Double, base: Double) -> Double {
+        let points = [base, base > 0.58 ? 0.25 : 0.90, base > 0.58 ? 0.88 : 0.27, base]
+        let time = elapsed/1.05
+        guard time >= 0, time < 3 else { return base }
+        let i = Int(time)
+        let k = (1-cos((time-Double(i))*Double.pi))/2
+        return points[i]+(points[i+1]-points[i])*k
+    }
+    package static func select(x: Double, y: Double, current: Trigger) -> Trigger {
+        let areas: [(Trigger,Double)] = [(.right,1-x),(.left,x),(.top,y),(.bottom,1-y)]
+        guard let hit = areas.min(by: { $0.1 < $1.1 }), hit.1 <= 0.1 else { return current }
+        return hit.0
+    }
+    package static func projected(_ base: Double, delta: Double, gain: Double) -> Double {
+        min(1,max(0,base+delta*gain/0.84))
+    }
+    package static func readout(_ match: Match, level: Double, reverse: Bool = false) -> String {
+        switch match.action {
+        case .tools:
+            guard !match.tools.isEmpty else { return "No tools" }
+            return match.tools[max(0,min(match.tools.count-1,Int(level*Double(match.tools.count))))].title
+        case .tracks:
+            if (0.38...0.62).contains(level) { return "Now playing" }
+            return (level < 0.38) != reverse ? "Previous" : "Next"
+        case .zoom: return "\(Int((50 + level*150).rounded()))%"
+        case .off: return "Off"
+        default: return "\(Int((level*100).rounded()))%"
+        }
+    }
+}

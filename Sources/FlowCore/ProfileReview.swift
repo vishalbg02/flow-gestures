@@ -1,0 +1,317 @@
+import Foundation
+
+extension Storage {
+    /// Imported profiles are drafts. Local permission grants, active sessions and
+    /// keyboard registrations never transfer between installations.
+    package static func reviewImport(_ file: URL) throws -> Config {
+        var draft = try load(file)
+        draft.shortcut = false
+        var ids = Set<String>()
+        for profile in draft.profiles {
+            guard ids.insert(profile.id.lowercased()).inserted,
+                  !profile.name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+                  profile.name.rangeOfCharacter(from:.controlCharacters) == nil else {
+                throw NSError(domain:"FLOW",code:2,userInfo:[NSLocalizedDescriptionKey:"Check for duplicate app identifiers or invalid profile names."])
+            }
+            // A stale "fresh" flag without a key must not be presented as a safety gate.
+            if profile.tuning?.values.contains(where: { $0.key == nil && $0.fresh }) == true {
+                throw NSError(domain:"FLOW",code:4,userInfo:[NSLocalizedDescriptionKey:"\(profile.name) requests a fresh key press without specifying a key. Choose a modifier in the source profile and export again."])
+            }
+            guard profile.tuning?[.shortcut] == nil, profile.tuning?[.media] == nil else {
+                throw NSError(domain:"FLOW",code:3,userInfo:[NSLocalizedDescriptionKey:"\(profile.name) has unsupported tuning. Bottom double tap shares the bottom edge settings, and Quick Tools has no separate tuning."])
+            }
+        }
+        return draft
+    }
+}
+
+/// Templates change a draft for one application only. Nothing here launches a tool.
+package enum ProfilePreset: String, Identifiable, CaseIterable {
+    case study = "Study", browsing = "Browsing", development = "Development"
+    case presentation = "Presentation", media = "Media"
+    package var id: String { rawValue }
+    package var symbol: String {
+        switch self {
+        case .study: "book.fill"
+        case .browsing: "safari.fill"
+        case .development: "chevron.left.forwardslash.chevron.right"
+        case .presentation: "play.rectangle.fill"
+        case .media: "music.note"
+        }
+    }
+    package var template: Profile {
+        let notes = Tool("Notes","com.apple.Notes")
+        let timer = Tool("Clock","com.apple.clock")
+        switch self {
+        case .study:
+            return Profile("com.apple.Preview","Preview",[notes,Tool("Dictionary","com.apple.Dictionary"),Tool("Calculator","com.apple.calculator")],
+                           [.right:.tools,.bottom:.off,.media:.off])
+        case .browsing:
+            return Profile("com.apple.Safari","Safari",[notes,Tool("Dictionary","com.apple.Dictionary"),Tool("Calculator","com.apple.calculator")],
+                           [.right:.tools,.shortcut:.tools])
+        case .development:
+            return Profile("com.apple.dt.Xcode","Xcode",[Tool("Terminal","com.apple.Terminal"),Tool("Simulator","com.apple.iphonesimulator"),Tool("Documentation","https://developer.apple.com/documentation/")],
+                           [.right:.tools,.top:.off])
+        case .presentation:
+            return Profile("com.apple.iWork.Keynote","Keynote",[timer,notes],
+                           [.left:.off,.right:.off,.top:.off,.bottom:.off,.corner:.off,.media:.off,.shortcut:.tools])
+        case .media:
+            return Profile("com.apple.Music","Music",[Tool("Music","com.apple.Music"),timer,notes],
+                           [.right:.tracks,.bottom:.tracks,.media:.play,.top:.tools])
+        }
+    }
+    /// Gaming requires an explicit app selection, so it has no fixed template.
+    /// Never overwrite existing tools or rules. Removing the exclusion restores them.
+    package static func gaming(excluding app: Tool, in baseline: Config) -> Config? {
+        guard baseline.error == nil, app.valid, app.target != "*", !app.target.contains(":") else { return nil }
+        var draft = baseline
+        if let index = draft.profiles.firstIndex(where:{ $0.id == app.target }) {
+            draft.profiles[index].excluded = true
+        } else {
+            guard draft.profiles.count < 100 else { return nil }
+            var game = Profile(app.target,app.title,baseline.profiles[0].tools)
+            game.excluded = true
+            draft.profiles.append(game)
+        }
+        return draft
+    }
+
+    package func draft(in baseline: Config) -> Config {
+        var result = baseline
+        let sample = template
+        if let index = result.profiles.firstIndex(where: { $0.id == sample.id }) {
+            result.profiles[index].tools = sample.tools
+            result.profiles[index].bindings.merge(sample.bindings) { _,new in new }
+        } else { result.profiles.append(sample) }
+        for (trigger, action) in sample.bindings where Studio.edges.contains(trigger) && action != .off {
+            result.update(trigger,app:sample.id,tuning:Tuning(key:.option,fresh:true,gain:1))
+        }
+        return result
+    }
+}
+
+/// A read-only snapshot for reviewing a draft, independent of runtime settings.
+/// No component of this snapshot enters a portable profile.
+package struct RuleReadiness {
+    package enum Sound { case off, unavailable, volumeOnly, volumeAndMute }
+    package let helper: Bool
+    package let display: Bool
+    package let playback: Bool
+    package let sound: Sound
+
+    package init(helper: Bool, display: Bool, playback: Bool, sound: Sound) {
+        self.helper = helper
+        self.display = display
+        self.playback = playback
+        self.sound = sound
+    }
+
+    package func warnings(for row: BindingChange, in draft: Config) -> [String] {
+        guard row.after.action != .off, row.trigger != .shortcut else { return [] }
+        var notices = [String]()
+        if !helper { notices.append("Trackpad input needs the bundled helper. Reinstall FLOW to use this gesture.") }
+        // Recognizer.zone reserves the top-right corner even when mute is off.
+        if row.trigger == .right && draft.start >= 1 - draft.width {
+            notices.append("The top-right corner covers the entire start zone. Extend the zone lower in Gestures.")
+        }
+        switch row.after.action {
+        case .zoom:
+            notices.append("Zoom only works in practice. Choose another action for live gestures.")
+        case .brightness where !display:
+            notices.append("Built-in display unavailable. Check brightness in Controls.")
+        case .tracks, .play:
+            if !playback { notices.append("Media controls are unavailable. Choose another action.") }
+        case .volume, .mute:
+            switch sound {
+            case .off: notices.append("Enable Sound in Controls to use this gesture.")
+            case .unavailable: notices.append("Choose a sound output with adjustable volume.")
+            case .volumeOnly where row.after.action == .mute:
+                notices.append("This output supports volume changes but lacks mute. Choose another output.")
+            default: break
+            }
+        default: break
+        }
+        return notices
+    }
+}
+
+package struct BindingChange: Identifiable {
+    package let trigger: Trigger
+    package var id: String { trigger.rawValue }
+    package let before: Match
+    package let after: Match
+    package let oldTuning: Tuning
+    package let newTuning: Tuning
+    package let actionChanged: Bool
+    package let tuningChanged: Bool
+    package let zoneChanged: Bool
+    package var changed: Bool { zoneChanged || before != after || actionChanged || (trigger != .shortcut && (oldTuning != newTuning || tuningChanged)) }
+    package init(trigger: Trigger, app: String, old: Config, new: Config) {
+        self.trigger = trigger
+        before = old.resolve(trigger,app:app)
+        after = new.resolve(trigger,app:app)
+        zoneChanged = trigger != .shortcut && after.action != .off &&
+            (old.width != new.width || (trigger.vertical && (old.start != new.start || old.end != new.end)) ||
+             (trigger != .corner && (old.excludeCorners == true) != (new.excludeCorners == true)))
+        let source: Trigger = trigger == .media ? .bottom : trigger
+        // A bottom double tap shares the swipe's key, but never its bend or gain.
+        // Compare only the settings that can change this trigger's behavior.
+        func effective(_ config:Config) -> Tuning {
+            let mode = config.tuning(for:source,app:app)
+            guard trigger.doubleTap else { return mode }
+            let tap = mode.tapMode
+            return Tuning(key:tap.key,fresh:tap.fresh,gain:1)
+        }
+        oldTuning = effective(old)
+        newTuning = effective(new)
+        let a = old.profiles.first { $0.id == app }
+        let b = new.profiles.first { $0.id == app }
+        actionChanged = a?.bindings[trigger] != b?.bindings[trigger]
+        tuningChanged = trigger.doubleTap ? oldTuning != newTuning : a?.tuning?[source] != b?.tuning?[source]
+    }
+}
+
+package struct ProfileImpact: Identifiable {
+    package var id: String { profile.id }
+    package let profile: Profile
+    package let old: Profile?
+    package let new: Profile?
+    package let rows: [BindingChange]
+    package let warnings: [String]
+    package var changed: Bool { old != new || rows.contains(where:\.changed) }
+    package var status: String {
+        if old == nil { return new?.excluded == true ? "New · Excluded" : "New" }
+        if new == nil { return "Removed" }
+        if new?.excluded == true { return "Excluded" }
+        return changed ? "Changes" : "Unchanged"
+    }
+    package init(_ profile: Profile, old baseline: Config, new draft: Config) {
+        self.profile = profile
+        old = baseline.profiles.first { $0.id == profile.id }
+        new = draft.profiles.first { $0.id == profile.id }
+        rows = Trigger.allCases.map { BindingChange(trigger:$0,app:profile.id,old:baseline,new:draft) }
+        var notes = [String]()
+        // Compare the destinations the picker will actually use, even when the
+        // imported label changes only in case or whitespace.
+        func label(_ tool: Tool) -> String {
+            tool.title.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
+        }
+        if let new {
+            let previous = old?.tools ?? baseline.profiles[0].tools
+            let groups = Dictionary(grouping:new.tools,by:label)
+            for tool in new.tools {
+                if let peers = groups[label(tool)], peers.count > 1, peers.first == tool {
+                    notes.append("Multiple tools are named “\(tool.title)”. Give each a distinct name in Edit tools.")
+                }
+                if let prior = previous.first(where:{ label($0) == label(tool) && $0.target != tool.target }),
+                   !previous.contains(tool) {
+                    notes.append("“\(tool.title)” now opens a different target. Check \(prior.target) → \(tool.target) before saving.")
+                }
+            }
+        }
+        if old?.excluded == true && new?.excluded != true {
+            notes.append("Removing this exclusion allows gestures in \(profile.name).")
+        }
+        if new == nil {
+            notes.append("This app will use Default, including its tools.")
+        } else if profile.excluded {
+            notes.append("Gestures and the Quick Tools shortcut are off in this app, even with a pinned profile.")
+        } else {
+            let unguarded = rows.filter {
+                Studio.edges.contains($0.trigger) && $0.after.action != .off &&
+                $0.newTuning.key == nil && !$0.newTuning.usesTurn
+            }
+            if !unguarded.isEmpty {
+                notes.append("Pointing can trigger " + unguarded.map { $0.trigger.rawValue.lowercased() }.joined(separator:", ") + ". Choose a modifier or inward turn in Gestures.")
+            }
+            if profile.id != "*" {
+                let overrides = rows.filter { item in
+                    baseline.profiles[0].bindings[item.trigger] != draft.profiles[0].bindings[item.trigger]
+                        && profile.bindings[item.trigger] != nil
+                }
+                if !overrides.isEmpty {
+                    notes.append("App rules override your Default edits for " + overrides.map { $0.trigger.rawValue }.joined(separator:", ") + ".")
+                }
+            }
+            let blocked = rows.filter {
+                profile.id != "*" && profile.bindings[$0.trigger] == .off &&
+                draft.profiles[0].bindings[$0.trigger] != .off
+            }
+            if !blocked.isEmpty {
+                notes.append("Disabled here despite Default rules for " + blocked.map { $0.trigger.rawValue }.joined(separator:", ") + ".")
+            }
+            if profile.tools.contains(where: { $0.shortcutName != nil }) {
+                notes.append("Verify each shortcut in Shortcuts on this Mac. FLOW asks again before running it.")
+            }
+        }
+        warnings = notes
+    }
+}
+
+extension Config {
+    package func addedShortcuts(comparedTo baseline: Config) -> [String] {
+        profiles.flatMap { profile -> [String] in
+            let saved = baseline.profiles.first { $0.id == profile.id }?.tools ?? []
+            return profile.tools.compactMap { tool in
+                guard let name = tool.shortcutName, !saved.contains(tool) else { return nil }
+                return "\(profile.name)  ·  \(name)"
+            }
+        }
+    }
+
+    package func globalChanges(comparedTo old: Config) -> [String] {
+        var changes = [String]()
+        func percent(_ x: Double) -> String { "\(Int((x * 100).rounded()))%" }
+        func add(_ label: String, _ a: String, _ b: String) {
+            if a != b { changes.append("\(label)  ·  \(a) → \(b)") }
+        }
+        func toggle(_ label: String, _ a: Bool, _ b: Bool) {
+            add(label,a ? "On" : "Off",b ? "On" : "Off")
+        }
+        add("Default key",old.key.rawValue,key.rawValue)
+        toggle("Fresh key",old.fresh,fresh)
+        add("Edge width",percent(old.width),percent(width))
+        add("Side zone","\(percent(old.start))–\(percent(old.end))","\(percent(start))–\(percent(end))")
+        add("Sensitivity",percent(old.sensitivity),percent(sensitivity))
+        toggle("Exclude three corners",old.excludeCorners == true,excludeCorners == true)
+        toggle("Fine steps",old.precise,precise)
+        toggle("Precision key",old.precisionChord == true,precisionChord == true)
+        toggle("Flip vertical direction",old.flip,flip)
+        toggle("Reverse tracks",old.reverse,reverse)
+        toggle("Haptics",old.haptics,haptics)
+        add("Haptic strength",old.hapticStyle ?? "standard",hapticStyle ?? "standard")
+        toggle("Level meter",old.hud,hud)
+        add("Meter style",old.hudStyle ?? "system",hudStyle ?? "system")
+        toggle("Global shortcut",old.shortcut,shortcut)
+        return changes
+    }
+
+    package func impacts(comparedTo baseline: Config) -> [ProfileImpact] {
+        let ids = Set(profiles.map(\.id))
+        return (profiles + baseline.profiles.filter { !ids.contains($0.id) }).map {
+            ProfileImpact($0,old:baseline,new:self)
+        }
+    }
+    /// Reinstate a removed exclusion without reverting any other app or field.
+    @discardableResult package mutating func keepExclusion(for app: String, baseline: Config) -> Bool {
+        guard app != "*", let old = baseline.profiles.first(where:{ $0.id == app && $0.excluded }) else { return false }
+        if let index = profiles.firstIndex(where:{ $0.id == app }) {
+            profiles[index].excluded = true
+        } else {
+            guard profiles.count < 100 else { return false }
+            profiles.append(old)
+        }
+        return true
+    }
+
+    /// Move only a changed Default action to one narrower scope. Other edits survive.
+    @discardableResult package mutating func narrow(_ trigger: Trigger, to app: String, baseline: Config) -> Bool {
+        guard app != "*", let index = profiles.firstIndex(where: { $0.id == app }),
+              !profiles[index].excluded, profiles[index].bindings[trigger] == nil,
+              let desired = profiles.first?.bindings[trigger],
+              let original = baseline.profiles.first?.bindings[trigger], original != desired else { return false }
+        profiles[0].bindings[trigger] = original
+        profiles[index].bindings[trigger] = desired
+        return true
+    }
+}

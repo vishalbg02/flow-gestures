@@ -1,0 +1,215 @@
+import AppKit
+import SwiftUI
+import FlowCore
+
+/// Independent of the foreground practice session. Only one helper can be active.
+@MainActor final class LiveInput {
+    private var child: Process?
+    private var pipe: Pipe?
+    private var worker: Task<Void,Never>?
+    private var timer: Timer?
+    private var token = UUID()
+    private var router = LiveRouter()
+    private var stream = LiveStream(start:0,wall:Date())
+    private weak var feedback: Feedback?
+    private var contacting = false
+    private let motion = PointerGate()
+    private var soundBase: SoundSnapshot?
+    private var baseline: ScreenLevel?
+    private var lastHUD: Int?
+    private var source: String?
+    private var lastFrame = 0.0
+    private var time: Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW))/1e9 }
+
+    func invalidate() {
+        stream.invalidate(at:time,touching:contacting)
+        if lastHUD != nil { feedback?.close() }
+        router = LiveRouter()
+        motion.release(); soundBase = nil
+        baseline = nil; lastHUD = nil; source = nil
+    }
+    func stop() {
+        motion.close()
+        token = UUID()
+        timer?.invalidate(); timer = nil
+        worker?.cancel(); worker = nil
+        try? pipe?.fileHandleForWriting.close()
+        pipe = nil; child = nil
+        contacting = false
+        invalidate()
+        feedback = nil
+    }
+    func begin(_ owner: Workspace, waitForLift: Bool = false) {
+        stop()
+        feedback = owner.feedback
+        if owner.stabilize {
+            if AXIsProcessTrusted() && motion.open() { motion.focused = true }
+            else {
+                owner.stabilize = false
+                owner.notice = "Pointer stabilization unavailable. Check Accessibility and the built-in trackpad."
+            }
+        }
+        let id = token
+        let process = Process(), output = Pipe(), control = Pipe()
+        process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ContactSource")
+        process.arguments = ["--speed"]
+        process.standardInput = control; process.standardOutput = output; process.standardError = FileHandle.nullDevice
+        stream = LiveStream(start:time,wall:Date(),waitForLift:waitForLift)
+        do { try process.run() } catch { owner.endLive("Trackpad unavailable. Open the packaged app."); return }
+        child = process; pipe = control
+        let reader = output.fileHandleForReading
+        worker = Task.detached(priority:.userInitiated) { [weak self, weak owner] in
+            do {
+                for try await line in reader.bytes.lines {
+                    guard !Task.isCancelled else { return }
+                    await self?.consume(line,id:id,owner:owner)
+                }
+            } catch {
+                await self?.ended(id,owner:owner,clean:false)
+                return
+            }
+            await self?.ended(id,owner:owner,clean:true)
+        }
+        let watch = Timer(timeInterval:0.016,repeats:true) { [weak self,weak owner] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.token == id, let owner else { return }
+                let now = self.time
+                guard self.check(owner,now:now) else { return }
+                if self.contacting && now-self.lastFrame > 0.12 { self.invalidate() }
+                self.router.sample(Self.modifiers,at:now,button:NSEvent.pressedMouseButtons != 0)
+                if self.router.preview == nil || !owner.stabilize { self.motion.release() }
+                if self.router.preview == nil && self.lastHUD != nil {
+                    owner.feedback.close()
+                    self.lastHUD = nil
+                }
+            }
+        }
+        timer = watch; RunLoop.main.add(watch,forMode:.common)
+    }
+    private func ended(_ id: UUID, owner: Workspace?, clean: Bool) {
+        guard id == token,let owner,owner.live else { return }
+        invalidate()
+        guard clean else { owner.endLive("Gesture input interrupted. Enable it again to reconnect."); return }
+        let now = time
+        stream.finish(at:now)
+        _ = check(owner,now:now)
+    }
+
+    private func check(_ owner: Workspace, now: Double) -> Bool {
+        guard owner.live, let child else { return false }
+        let status = child.isRunning ? nil : child.terminationStatus
+        switch stream.health(now:now,wall:Date(),exitStatus:status) {
+        case .reading: return true
+        case .finishing: break // Recheck on the next timer tick.
+        case .rotate:
+            owner.liveNote = "Reconnecting…"
+            begin(owner,waitForLift:stream.waitForLift)
+        case .disconnected: owner.endLive("Gesture input ended. Enable it again to reconnect.")
+        case .interrupted: owner.endLive("Session interrupted. Enable gestures again when ready.")
+        case .timeout: owner.endLive("Trackpad did not respond. Enable gestures again to retry.")
+        }
+        return false
+    }
+    static var modifiers: Press {
+        let flags = NSEvent.modifierFlags.intersection([.option,.command,.control,.function,.shift])
+        switch flags {
+        case []: return .clear
+        case [.shift,.option]: return .precision
+        case .option: return .one(.option)
+        case .command: return .one(.command)
+        case .shift: return .one(.shift)
+        case .control: return .one(.control)
+        case .function: return .one(.fn)
+        default: return .mixed
+        }
+    }
+    private func consume(_ line: String,id: UUID,owner: Workspace?) {
+        guard token == id,let owner,owner.live else { return }
+        let now = time
+        guard check(owner,now:now) else { return }
+        if line == "READY", stream.handshake() { owner.liveNote = "Ready in other apps"; return }
+        guard let frame = stream.parse(line) else { owner.endLive("Incomplete trackpad data. Enable gestures again to retry."); return }
+        if frame.approaching {
+            if contacting { invalidate() }
+            return
+        }
+        let wasDown = contacting
+        contacting = frame.count > 0
+        lastFrame = now
+        defer { if !contacting { motion.release(); soundBase = nil; baseline = nil; lastHUD = nil; source = nil } }
+        guard stream.accepts(frame,now:now),
+              owner.acceptsBackgroundGestures,
+              let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+              app != Bundle.main.bundleIdentifier, app != "com.apple.loginwindow",
+              !wasDown || source == app else { invalidate(); return }
+        if !wasDown && contacting { source = app }
+        if !wasDown && !contacting { return }
+        let effect = router.receive(frame,config:owner.config,app:app,pinned:owner.pinned,
+                                    current:Self.modifiers,button:NSEvent.pressedMouseButtons != 0,soundEnabled:owner.sound.enabled)
+        if !wasDown && contacting {
+            if router.action == .brightness { baseline = DisplayLight.read() }
+            if owner.sound.enabled && (router.action == .volume || router.action == .mute || router.zone == .bottom) {
+                soundBase = owner.sound.snapshot()
+            }
+        }
+        let volume = router.action == .volume
+        let base = volume ? soundBase?.value : baseline?.value
+        if let change = router.preview, let base, !volume || (owner.sound.enabled && soundBase?.muted == false) {
+            if owner.stabilize { motion.renew(now) }
+            let level = LiveRoute.level(base:base,change:change,precise:router.precise,minimum:volume ? 0:0.05)
+            let percent = Int((level*100).rounded())
+            if percent != lastHUD {
+                let changed = lastHUD != nil || abs(level-base) > 0.0001
+                lastHUD = percent
+                if changed && owner.config.haptics {
+                    let style = owner.config.hapticStyle
+                    NSHapticFeedbackManager.defaultPerformer.perform(style == "light" ? .alignment : style == "strong" ? .generic : .levelChange,performanceTime:.now)
+                }
+                if owner.config.hud {
+                    let label = volume ? "Volume" : "Brightness"
+                    owner.feedback.show("\(label) \(percent)% on lift",icon:volume ? "speaker.wave.2.fill":"sun.max.fill",still:owner.reduce,style:owner.config.hudStyle)
+                }
+            }
+        } else {
+            motion.release()
+            if lastHUD != nil && effect == nil { owner.feedback.close(); lastHUD = nil }
+        }
+        guard let effect, let trigger = router.matched, !contacting,
+              NSWorkspace.shared.frontmostApplication?.bundleIdentifier == app else { return }
+        owner.perform(effect,from:app,trigger:trigger,baseline:baseline,soundBase:soundBase,precise:router.precise)
+    }
+}
+
+@MainActor final class Feedback {
+    private var panel: NSPanel?
+    private var hide: Task<Void,Never>?
+    func close() { hide?.cancel(); panel?.orderOut(nil) }
+    func show(_ message: String, icon: String, still: Bool, style: String? = nil) {
+        guard let screen = NSScreen.main else { return }
+        let box = panel ?? NSPanel(contentRect:NSRect(x:0,y:0,width:330,height:52),
+            styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
+        panel = box
+        box.level = .floating; box.hidesOnDeactivate = false; box.ignoresMouseEvents = true
+        box.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.transient]
+        box.backgroundColor = .clear; box.isOpaque = false; box.hasShadow = true
+        let light = style == "light" || (style != "dark" && NSApp.effectiveAppearance.bestMatch(from:[.aqua,.darkAqua]) == .aqua)
+        let colors = light ? [Color.white,Color(rgb:0xd3efff)] : [Color(rgb:0x14223b),Color(rgb:0x104e78)]
+        box.contentView = NSHostingView(rootView:Label(message,systemImage:icon).font(.headline)
+            .foregroundStyle(light ? Color(rgb:0x132b42) : .white).padding(.horizontal,20).frame(width:330,height:52)
+            .background(LinearGradient(colors:colors,startPoint:.leading,endPoint:.trailing),in:Capsule()))
+        box.setFrameOrigin(NSPoint(x:screen.visibleFrame.midX-165,y:screen.visibleFrame.maxY-90))
+        hide?.cancel()
+        box.alphaValue = 1; box.orderFrontRegardless()
+        hide = Task { @MainActor in
+            do { try await Task.sleep(for:.milliseconds(1100)) } catch { return }
+            if !still && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                for i in (0..<10).reversed() {
+                    guard !Task.isCancelled else { return }
+                    box.alphaValue = Double(i)/10
+                    do { try await Task.sleep(for:.milliseconds(16)) } catch { return }
+                }
+            }
+            box.orderOut(nil)
+        }
+    }
+}

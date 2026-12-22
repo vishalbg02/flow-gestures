@@ -1,0 +1,393 @@
+import SwiftUI
+import Carbon
+import FlowCore
+import UniformTypeIdentifiers
+
+enum Page: String, CaseIterable, Identifiable {
+    case overview = "Overview", gestures = "Gestures", profiles = "Profiles", test = "Test Gesture"
+    case controls = "Controls", compare = "Compare gestures", audit = "Gesture check"
+    case setup = "Setup", tools = "Quick Tools", settings = "Settings", diagnostics = "Diagnostics"
+    var id: Self { self }
+    var icon: String {
+        switch self {
+        case .overview: "rectangle.grid.2x2"
+        case .controls: "slider.horizontal.3"
+        case .gestures: "hand.draw"
+        case .profiles: "square.stack.3d.up"
+        case .test: "play.circle"
+        case .compare: "arrow.turn.up.left"
+        case .audit: "checkmark.shield"
+        case .setup: "checkmark.circle"
+        case .tools: "bolt"
+        case .settings: "gearshape"
+        case .diagnostics: "waveform.path.ecg"
+        }
+    }
+}
+
+@MainActor final class Workspace: ObservableObject {
+    @Published var config = Config()
+    var editorTab = 0
+    @Published var draft: Config? { didSet { if draft == nil { editorTab = 0 } else { input.invalidate() } } }
+    @Published var selected = "*"
+    static let opensAudit = CommandLine.arguments.contains("--gesture-check") || CommandLine.arguments.contains("--try-draft")
+    var pendingTrial = CommandLine.arguments.contains("--try-draft")
+    func consumeTrialLaunch(available:Bool) -> Bool {
+        guard pendingTrial else { return false }
+        pendingTrial = false
+        return available && page == .audit && pinned == nil && !paused && !live &&
+            !runtime.running && picker == nil && draft == nil && !needsRecovery
+    }
+    @Published var page: Page = Workspace.opensAudit ? .audit :
+        CommandLine.arguments.contains("--compare") ? .compare :
+        (CommandLine.arguments.contains("--guided-test") ? .test : .controls)
+    @Published var edge = Trigger.right
+    @Published var guided = true
+    private let preferences: UserDefaults?
+    @Published var dark: Bool { didSet { preferences?.set(dark,forKey:"dark") } }
+    @Published var reduce: Bool { didSet { preferences?.set(reduce,forKey:"reduce") } }
+    @Published var pinned: String? { didSet { input.invalidate(); picker = nil; if started { registerKey() } } }
+    @Published var live = false
+    @Published var liveNote = "Off"
+    @Published var light: ScreenLevel?
+    @Published var player = "System player"
+    @Published var isPlaying: Bool?
+    @Published var controlNote = ""
+    @Published var lastAction = ""
+    let input = LiveInput()
+    let sound = OutputSound()
+    let volumeStrip = VolumeStrip()
+    let windowPairs = WindowPairs()
+    let screenEdge = ScreenEdgeController()
+    @Published var stabilize = false
+    private var soundUpdates: Any?
+    let feedback = Feedback()
+    var reading = UUID()
+    @Published var paused = false
+    @Published private(set) var needsRecovery = false
+    @Published private(set) var recoveryNote = ""
+    private let journal: StartupJournal?
+    private var usingDefaults = false
+    @Published var issue: String?
+    @Published var notice = ""
+    @Published var canUndo = false
+    @Published var picker: Match? { didSet { toolReview = nil } }
+    @Published var toolReview: ToolReview?
+    var openDestination: (URL) -> Bool = { NSWorkspace.shared.open($0) }
+    @Published var context = ""
+    @Published var shortcutStatus = "Off"
+    @Published var runtime = Session()
+    var subscription: Any?
+    private var observed: NSObjectProtocol?
+    private var pauseObservers: [NSObjectProtocol] = []
+    private var hotkey: EventHotKeyRef?
+    private var handler: EventHandlerRef?
+    private var lastApp = ""
+    private var started = false
+    private var previous: Config?
+    var showPicker: (() -> Void)?
+    let store: Storage
+
+    init(file: URL? = nil, appearance: Bool? = nil, startup: StartupJournal? = nil) {
+        let preferences: UserDefaults? = file == nil ? .standard : nil
+        self.preferences = preferences
+        self._dark = Published(initialValue:appearance ?? (preferences?.object(forKey:"dark") as? Bool) ?? true)
+        self._reduce = Published(initialValue:preferences?.bool(forKey:"reduce") ?? false)
+        store = Storage(file ?? URL.applicationSupportDirectory.appending(path:"local.flow.studio/settings.json"))
+        journal = startup ?? (file == nil ? StartupJournal(file:store.file.appendingPathExtension("startup")) : nil)
+        if let journal {
+            do {
+                let state = try journal.begin()
+                paused = state != .ready
+                needsRecovery = state == .interrupted
+            } catch {
+                paused = true
+                needsRecovery = true
+                recoveryNote = "FLOW couldn’t save its startup state. Check local storage."
+            }
+            if needsRecovery {
+                canUndo = FileManager.default.fileExists(atPath:store.backup.path)
+                return
+            }
+        }
+        if file == nil { runtime.loadTurns() }
+        if FileManager.default.fileExists(atPath: store.file.path) {
+            do { config = try Storage.load(store.file) }
+            catch {
+                if journal != nil {
+                    paused = true
+                    needsRecovery = true
+                    recoveryNote = "The saved settings file couldn’t be read."
+                } else if let saved = try? Storage.load(store.backup) {
+                    config = saved
+                    notice = "Previous settings restored. Review before saving."
+                } else { notice = "Settings unreadable. Showing defaults." }
+                config.shortcut = false
+            }
+        }
+        canUndo = (try? Storage.load(store.backup)) != nil
+    }
+    var profile: Profile { config.profiles.first { $0.id == selected } ?? config.profiles[0] }
+    var front: String {
+        let current = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let candidate = current == Bundle.main.bundleIdentifier ? lastApp : (current ?? lastApp)
+        return candidate == "com.apple.loginwindow" ? "" : candidate
+    }
+    var frontName: String { NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == front }?.localizedName ?? "Default" }
+    func launch() {
+        guard !started else { return }
+        started = true
+        SetupCoordinator.launch(self)
+        soundUpdates = sound.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        // Leave the Dock tile to Launch Services. The in-app PNG fills 96% of its canvas.
+        lastApp = NSWorkspace.shared.runningApplications.first { $0.isActive && $0.bundleIdentifier != Bundle.main.bundleIdentifier }?.bundleIdentifier ?? ""
+        if !paused { refreshDevices() }
+        observed = NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didActivateApplicationNotification,object:nil,queue:.main) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            MainActor.assumeIsolated {
+                self?.input.invalidate()
+                if app.bundleIdentifier == Bundle.main.bundleIdentifier {
+                    if self?.paused == false { self?.refreshDevices() }
+                    return
+                }
+                self?.lastApp = app.bundleIdentifier ?? ""
+                self?.registerKey()
+                if app.bundleIdentifier == "com.apple.loginwindow" { self?.endLive("Stopped on lock") }
+                self?.picker = nil
+                self?.stop("Focus changed. Start again in FLOW.")
+            }
+        }
+        NotificationCenter.default.addObserver(forName:NSApplication.willTerminateNotification,object:nil,queue:.main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.completeStartup(); self?.endLive(); self?.stop(); self?.releaseKey() }
+        }
+        for event in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.screensDidSleepNotification] {
+            let observer = NSWorkspace.shared.notificationCenter.addObserver(forName:event,object:nil,queue:.main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.endLive("Stopped for sleep or session change")
+                    self?.stop("Session interrupted. Start again to reconnect.")
+                    self?.picker = nil
+                }
+            }
+            pauseObservers.append(observer)
+        }
+        registerKey() // Revalidate the saved keyboard shortcut on launch.
+        Task { @MainActor [weak self] in
+            // Keep the marker through the first render and startup callbacks.
+            try? await Task.sleep(for:.seconds(2))
+            self?.completeStartup()
+        }
+    }
+    func releaseKey() {
+        if let hotkey { UnregisterEventHotKey(hotkey) }
+        hotkey = nil
+    }
+    func registerKey() {
+        releaseKey()
+        shortcutStatus = paused ? "Paused" : "Off"
+        guard config.shortcut && !paused else { return }
+        guard config.resolve(.shortcut,app:front,pinned:pinned).action == .tools else {
+            shortcutStatus = "Off in this app"; return
+        }
+        if handler == nil {
+            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),eventKind: UInt32(kEventHotKeyPressed))
+            let result = InstallEventHandler(GetApplicationEventTarget(), { _, event, ptr in
+                guard let event, let ptr else { return OSStatus(eventNotHandledErr) }
+                var id = EventHotKeyID()
+                guard GetEventParameter(event,EventParamName(kEventParamDirectObject),EventParamType(typeEventHotKeyID),nil,MemoryLayout<EventHotKeyID>.size,nil,&id) == noErr,
+                      id.signature == 0x464C4F57, id.id == 1 else { return OSStatus(eventNotHandledErr) }
+                MainActor.assumeIsolated { Unmanaged<Workspace>.fromOpaque(ptr).takeUnretainedValue().openTools() }
+                return noErr
+            },1,&spec,Unmanaged.passUnretained(self).toOpaque(),&handler)
+            if result != noErr { shortcutStatus = "Unavailable"; return }
+        }
+        let status = RegisterEventHotKey(UInt32(kVK_Space),UInt32(controlKey | optionKey),
+                    EventHotKeyID(signature:0x464C4F57,id:1),GetApplicationEventTarget(),0,&hotkey)
+        shortcutStatus = status == noErr ? "Registered" : "Unavailable · use the menu bar"
+    }
+
+    // The floating strip owns its scroll and drag until it closes.
+    var menuPresented = false {
+        didSet { if menuPresented != oldValue { input.invalidate() } }
+    }
+    var acceptsBackgroundGestures: Bool {
+        !menuPresented && !paused && !runtime.running && picker == nil && draft == nil && !volumeStrip.visible
+    }
+
+    func openTools() {
+        guard !paused, !runtime.running, draft == nil, picker == nil else { return }
+        let id = front
+        let rule = config.resolve(.shortcut,app:id,pinned:pinned)
+        guard rule.action == .tools else { notice = rule.reason; return }
+        presentTools(rule,context:frontName)
+    }
+    func presentTools(_ rule: Match,context name:String) {
+        guard rule.action == .tools, !paused, !runtime.running, draft == nil, picker == nil else { return }
+        context = name
+        input.invalidate()
+        picker = rule
+        showPicker?()
+        NSApp.activate(ignoringOtherApps:true)
+    }
+    func target(_ item: Tool) -> URL? {
+        guard item.valid else { return nil }
+        if let shortcut = item.shortcutURL { return shortcut }
+        if let url = item.url { return url }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier:item.target)
+    }
+    func open(_ item: Tool) {
+        guard !paused, !runtime.running, draft == nil, toolReview == nil,
+              picker?.tools.contains(item) == true, let url = target(item) else { return }
+        if item.url != nil || item.shortcutName != nil {
+            toolReview = ToolReview(item:item,destination:url,origin:front)
+            return
+        }
+        picker = nil
+        launchTarget(item,url)
+    }
+    func openShortcutItem(_ item: Tool) {
+        let match = config.resolve(.shortcut,app:front,pinned:pinned)
+        guard !paused, !runtime.running, draft == nil, picker == nil,
+              match.action == .tools, match.tools.contains(item), let url = target(item) else { return }
+        if item.url != nil || item.shortcutName != nil {
+            presentTools(match,context:frontName)
+            open(item)
+        } else { launchTarget(item,url) }
+    }
+    func confirmTool(_ review: ToolReview) {
+        guard toolReview == review else { return }
+        let allowed = !paused && !runtime.running && draft == nil && review.origin == front &&
+            picker?.tools.contains(review.item) == true && target(review.item) == review.destination
+        picker = nil
+        guard allowed else { return }
+        launchTarget(review.item,review.destination)
+    }
+    private func launchTarget(_ item: Tool,_ url: URL) {
+        if !openDestination(url) { issue = "Unable to open \(item.title)." }
+    }
+    func togglePause() {
+        if paused {
+            if needsRecovery {
+                do {
+                    let saved = FileManager.default.fileExists(atPath:store.file.path) ? try Storage.load(store.file) : Config()
+                    config = saved
+                    needsRecovery = false
+                } catch {
+                    recoveryNote = "Saved settings are unreadable. Choose a backup or use defaults."
+                    return
+                }
+            }
+            do { try journal?.write(usingDefaults ? .interrupted : .ready) }
+            catch { recoveryNote = "Couldn’t save the resume state. FLOW is still paused."; return }
+            paused = false
+            recoveryNote = ""
+            if started { refreshDevices(); registerKey() }
+        } else {
+            enterPause()
+            completeStartup()
+        }
+    }
+
+    private func enterPause() {
+        input.invalidate()
+        reading = UUID()
+        paused = true
+        picker = nil
+        endLive("Paused • enable gestures to resume")
+        stop()
+        releaseKey()
+        shortcutStatus = "Paused"
+    }
+
+    func completeStartup() {
+        do { try journal?.write(needsRecovery || usingDefaults ? .interrupted : paused ? .paused : .ready) }
+        catch {
+            if !paused { enterPause() }
+            recoveryNote = "FLOW is paused but couldn’t save this state for the next launch."
+        }
+    }
+
+    func resumeWithDefaults() {
+        guard paused, needsRecovery, draft == nil else { return }
+        config = Config()
+        usingDefaults = true
+        needsRecovery = false
+        togglePause()
+        if !paused { notice = "Using defaults for this session. Saving settings replaces the saved copy." }
+    }
+
+    func restoreWhilePaused() {
+        guard paused, draft == nil else { return }
+        do {
+            let saved = try Storage.load(store.backup)
+            // Only replace the primary file. A failed write must leave the backup intact.
+            let data = try JSONEncoder().encode(saved)
+            guard data.count <= 1_000_000 else { throw CocoaError(.fileWriteOutOfSpace) }
+            try data.write(to:store.file,options:.atomic)
+            config = saved
+            previous = nil
+            selected = "*"
+            pinned = nil
+            canUndo = false
+            needsRecovery = false
+            usingDefaults = false
+            recoveryNote = "Previous settings restored. FLOW is still paused."
+            completeStartup()
+        } catch {
+            recoveryNote = "Couldn’t restore the previous copy. No settings changed."
+        }
+    }
+    func stop(_ reason: String = "Preview stopped.") { runtime.stop(reason) }
+    func edit(tools: Bool = false) { stop(); picker = nil; editorTab = tools ? 1 : 0; draft = config }
+    func commit(_ value: Config, quietly: Bool = false) {
+        guard !needsRecovery else { issue = "Choose how to recover your settings before saving changes."; return }
+        if let error = value.error { issue = error; return }
+        do {
+            try store.save(value,previous:config)
+            if usingDefaults { usingDefaults = false; completeStartup() }
+            if live { endLive("Rules changed • enable again after review") }
+            previous = config; canUndo = true
+            config = value; draft = nil; picker = nil
+            if !value.profiles.contains(where:{ $0.id == selected }) { selected = "*" }
+            if !value.profiles.contains(where:{ $0.id == pinned && !$0.excluded }) { pinned = nil }
+            stop(); if !quietly { registerKey() }; notice = quietly ? "" : "Settings saved"
+        } catch { issue = error.localizedDescription }
+    }
+    func undo() {
+        guard !needsRecovery else { issue = "Use Restore previous settings in recovery."; return }
+        if let value = previous ?? (try? Storage.load(store.backup)) {
+            commit(value); notice = "Previous settings restored"
+        } else { issue = "No readable backup found." }
+    }
+    func chooseApp() -> Tool? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.directoryURL = URL(fileURLWithPath:"/Applications")
+        guard panel.runModal() == .OK, let url = panel.url, let id = Bundle(url:url)?.bundleIdentifier else { return nil }
+        return Tool(url.deletingPathExtension().lastPathComponent,id)
+    }
+    func addProfile() {
+        guard let app = chooseApp() else { return }
+        var new = config
+        if !new.profiles.contains(where:{ $0.id == app.target }) {
+            new.profiles.append(Profile(app.target,app.title,new.profiles[0].tools))
+        }
+        selected = app.target; draft = new
+    }
+    func exportFile() {
+        let panel = NSSavePanel(); panel.nameFieldStringValue = "FLOW Profiles.json"; panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            var copy = config; copy.shortcut = false
+            let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
+            try encoder.encode(copy).write(to:url,options:.atomic)
+        } catch { issue = error.localizedDescription }
+    }
+    func importFile() {
+        let panel = NSOpenPanel(); panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let imported = try Storage.reviewImport(url)
+            selected = "*"; editorTab = 3; draft = imported
+        } catch { issue = error.localizedDescription }
+    }
+}

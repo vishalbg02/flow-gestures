@@ -1,0 +1,338 @@
+import SwiftUI
+import ApplicationServices
+import FlowCore
+
+struct Profiles: View {
+    @EnvironmentObject var m: Workspace
+
+    var body: some View {
+        Heading("App profiles","Choose an app to adjust its gestures and Quick Tools. Unassigned gestures follow Default.")
+        HStack {
+            Button("Add app…",systemImage:"plus") { m.addProfile() }.buttonStyle(.borderedProminent)
+            Spacer()
+            Button("Review backup",systemImage:"clock.arrow.circlepath") { reviewBackup() }
+                .disabled(!m.canUndo)
+            Button("Import…") { m.importFile() }
+            Button("Export…") { m.exportFile() }
+        }
+        ProfileSnapshotView { value in review(value,selected:"*") }
+        Card {
+            Text("Start with a preset").font(.headline)
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:10),count:3),spacing:10) {
+                ForEach(ProfilePreset.allCases) { preset in
+                    presetButton(preset.rawValue,subtitle:preset.template.name,symbol:preset.symbol) {
+                        review(preset.draft(in:m.config),selected:preset.template.id)
+                    }.help("Preview \(preset.template.name) changes")
+                }
+                presetButton("Gaming",subtitle:"Choose a game…",symbol:"gamecontroller.fill") {
+                    reviewGame()
+                }.help("Choose an app to exclude from gestures and the Quick Tools shortcut")
+            }
+            Text("Review changes before saving. Gaming turns off gestures and the shortcut only in the app you choose.").foregroundStyle(.secondary)
+        }
+        ForEach(m.config.profiles) { p in
+            Card {
+                HStack {
+                    VStack(alignment:.leading,spacing:5) {
+                        HStack {
+                            Text(p.name).font(.headline)
+                            if m.pinned == p.id { Image(systemName:"pin.fill").foregroundStyle(Color.accentColor).accessibilityLabel("Pinned") }
+                            if p.id != "*" && NSWorkspace.shared.urlForApplication(withBundleIdentifier:p.id) == nil {
+                                Text("Missing app").foregroundStyle(.orange)
+                            }
+                        }
+                        Text(p.excluded ? "Excluded" : p.tools.map(\.title).joined(separator:"  ·  ")).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(m.pinned == p.id ? "Unpin" : "Pin") {
+                        m.pinned = m.pinned == p.id ? nil : p.id
+                    }.disabled(p.excluded || m.runtime.running || m.live)
+                    Button("Edit") { m.selected = p.id; m.edit() }
+                }
+            }
+        }
+        Text("Exports include app identifiers, links and shortcut names. Imported profiles keep the global keyboard shortcut off. Review each target before saving.").foregroundStyle(.secondary)
+    }
+
+    private func presetButton(_ title: String, subtitle: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action:action) {
+            HStack {
+                Image(systemName:symbol).foregroundStyle(Color.accentColor).frame(width:21)
+                VStack(alignment:.leading,spacing:3) {
+                    Text(title).font(.body.weight(.medium))
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength:0)
+            }.padding(10).background(.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:10))
+        }.buttonStyle(.plain)
+    }
+
+    private func reviewGame() {
+        guard let app = m.chooseApp() else { return }
+        guard let draft = ProfilePreset.gaming(excluding:app,in:m.config) else {
+            m.issue = m.config.profiles.count >= 100 ? "Remove a profile before adding another app." : "Choose a Mac app with a valid bundle identifier."
+            return
+        }
+        guard draft != m.config else {
+            m.notice = "\(app.title) is already excluded. Its saved rules are unchanged."
+            return
+        }
+        review(draft,selected:app.target)
+    }
+
+    private func review(_ value: Config, selected: String) {
+        m.stop()
+        m.picker = nil
+        m.selected = selected
+        m.editorTab = 3
+        m.draft = value
+    }
+
+    private func reviewBackup() {
+        do {
+            let previous = try Storage.load(m.store.backup)
+            review(previous,selected:"*")
+        } catch {
+            m.issue = "Couldn’t read the previous settings. \(error.localizedDescription)"
+        }
+    }
+}
+
+struct ProfileReviewView: View {
+    @EnvironmentObject private var m: Workspace
+    @Binding var value: Config
+    @Binding var selected: String
+    @Binding var tab: Int
+    @State private var filter: Trigger?
+    @State private var choosingApps = false
+    private struct FullDraft { let original: Config; let selection: Config; let app: String }
+    @State private var fullDraft: FullDraft?
+
+    private var readiness: RuleReadiness {
+        let sound: RuleReadiness.Sound
+        if !m.sound.enabled { sound = .off }
+        else if let current = m.sound.current { sound = current.canMute ? .volumeAndMute : .volumeOnly }
+        else { sound = .unavailable }
+        return RuleReadiness(
+            helper:FileManager.default.isExecutableFile(atPath:Bundle.main.bundlePath+"/Contents/Helpers/ContactSource"),
+            display:m.light != nil,playback:Playback.available,sound:sound
+        )
+    }
+
+    private func appChecks(_ device: RuleReadiness) -> [String] {
+        var checks = [String]()
+        if !device.helper {
+            checks.append("Trackpad helper missing. Use Quick Tools from the menu bar.")
+        }
+        if !device.display { checks.append("Built-in brightness unavailable.") }
+        if !device.playback { checks.append("Media controls unavailable.") }
+        switch device.sound {
+        case .off: checks.append("Sound controls are off for this session.")
+        case .unavailable: checks.append("No writable sound output detected.")
+        case .volumeOnly: checks.append("Mute unavailable on the selected output.")
+        case .volumeAndMute: break
+        }
+        if value.profiles.contains(where:{ !$0.excluded && $0.bindings.values.contains(.zoom) }) {
+            checks.append("Zoom is available in practice only.")
+        }
+        if m.stabilize && !AXIsProcessTrusted() { checks.append("Pointer stabilization needs Accessibility access.") }
+        if value.shortcut && m.shortcutStatus.contains("Unavailable") {
+            checks.append("Keyboard shortcut unavailable. Open Quick Tools from the menu bar.")
+        }
+        if m.pinned != nil { checks.append("A pinned profile overrides automatic selection until you unpin it. Exclusions still apply.") }
+        return checks
+    }
+
+    var body: some View {
+        let device = readiness
+        let impacts = value.impacts(comparedTo:m.config)
+        let changes = value.globalChanges(comparedTo:m.config)
+        let shortcuts = value.addedShortcuts(comparedTo:m.config)
+        let choices = ProfileSelection(draft:value,local:m.config)
+        let count = impacts.filter(\.changed).count
+        VStack(alignment:.leading,spacing:12) {
+            HStack {
+                Text(count == 1 ? "1 affected profile" : "\(count) affected profiles").font(.headline)
+                Spacer()
+                Picker("Compare",selection:$filter) {
+                    Text("Changes").tag(nil as Trigger?)
+                    ForEach(Trigger.allCases) { trigger in
+                        Text(trigger.rawValue).tag(Optional(trigger))
+                    }
+                }.frame(maxWidth:245)
+            }
+            Text("Automatic app selection · No actions run here. Saving replaces all profiles and keeps one backup.").foregroundStyle(.secondary)
+            if let previous = fullDraft, previous.selection == value {
+                HStack {
+                    Label("Reviewing selected apps only",systemImage:"checkmark.circle")
+                    Spacer()
+                    Button("Restore full draft") {
+                        value = previous.original
+                        selected = previous.app
+                        fullDraft = nil
+                        filter = nil
+                    }
+                }
+            } else if !choices.entries.isEmpty {
+                HStack {
+                    Button("Choose apps…") { choosingApps = true }
+                    Text("Keep your local defaults and other apps.").foregroundStyle(.secondary)
+                }
+            }
+            if impacts.contains(where:{ $0.rows.contains { Studio.edges.contains($0.trigger) && $0.changed } }) {
+                Text("Simulated movements use each rule’s intended slides and the same six controls. Sound is simulated.").font(.callout).foregroundStyle(.secondary)
+            }
+            if value == m.config { Text("No changes to save. Choose a gesture to compare apps.") }
+            if !shortcuts.isEmpty {
+                Text("Review in Apple Shortcuts").font(.headline)
+                ForEach(shortcuts.indices,id:\.self) { i in Text(shortcuts[i]).textSelection(.enabled) }
+                Text("A local shortcut with the same name can perform different actions. Check each one before saving.").foregroundStyle(.secondary)
+            }
+            if !changes.isEmpty {
+                Text("Across all apps").font(.headline)
+                ForEach(changes,id:\.self) { Text($0) }
+            }
+            Card {
+                Text("On this Mac").font(.headline)
+                Text("Top-right double tap takes priority. Device access and macOS permissions stay local.").foregroundStyle(.secondary)
+                ForEach(appChecks(device),id:\.self) { text in
+                    Label(text,systemImage:"info.circle").font(.callout)
+                }
+            }
+            let ordered = impacts.filter { $0.id == selected } + impacts.filter { $0.id != selected }
+            ForEach(ordered) { impact in
+                review(impact,device:device)
+            }
+        }
+        .sheet(isPresented:$choosingApps) {
+            ProfileSelectionView(choices:choices,pinned:m.pinned) { proposal,app in
+                fullDraft = FullDraft(original:value,selection:proposal,app:selected)
+                value = proposal
+                selected = app
+                filter = nil
+            }
+        }
+    }
+
+    private func review(_ impact: ProfileImpact, device: RuleReadiness) -> some View {
+        let profile = impact.profile
+        let rows = impact.rows.filter { row in
+            if let filter { return row.trigger == filter }
+            return row.changed
+        }
+        return VStack(alignment:.leading,spacing:8) {
+            Divider()
+            HStack {
+                Text(profile.name).font(.headline)
+                Text(impact.status).foregroundStyle(.secondary)
+                Spacer()
+                if impact.old?.excluded == true && impact.new?.excluded != true {
+                    Button("Keep excluded") {
+                        value.keepExclusion(for:profile.id,baseline:m.config)
+                    }.disabled(impact.new == nil && value.profiles.count == 100)
+                }
+                if impact.new != nil {
+                    Button("Edit bindings") { selected = profile.id; tab = 0 }.buttonStyle(.link)
+                }
+            }
+            if profile.id != "*" {
+                Text(profile.id).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                if impact.new != nil && NSWorkspace.shared.urlForApplication(withBundleIdentifier:profile.id) == nil {
+                    Label("Missing app. The profile won’t match automatically.",systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
+                }
+            }
+            ForEach(impact.warnings,id:\.self) { message in
+                Label(message,systemImage:"info.circle").font(.callout).foregroundStyle(.secondary)
+            }
+            if let new = impact.new, impact.old?.tools != new.tools {
+                if let old = impact.old {
+                    Text("Was  ·  " + old.tools.map(\.title).joined(separator:"  ·  ")).foregroundStyle(.secondary)
+                }
+                ForEach(new.tools.indices,id:\.self) { i in
+                    let item = new.tools[i]
+                    HStack {
+                        Text(item.title).bold()
+                        Text(item.shortcutName == nil ? item.target : "Apple Shortcut").foregroundStyle(.secondary).textSelection(.enabled)
+                        if m.target(item) == nil { Text("Unavailable").foregroundStyle(.orange) }
+                    }.font(.callout)
+                }
+                Button("Edit tools") { selected = profile.id; tab = 1 }.buttonStyle(.link)
+            } else if let new = impact.new {
+                ForEach(new.tools.indices,id:\.self) { i in
+                    if m.target(new.tools[i]) == nil {
+                        Text("Unavailable  ·  \(new.tools[i].title)").foregroundStyle(.orange)
+                    }
+                }
+            }
+            ForEach(rows) { row in
+                binding(row,profile:profile,device:device)
+            }
+        }
+    }
+
+    @ViewBuilder private func movementCheck(_ edge: Trigger, app: String) -> some View {
+        let before = ActivationReview.evaluate(m.config,edge:edge,app:app)
+        let after = ActivationReview.evaluate(value,edge:edge,app:app)
+        if let after {
+            let risky = after.intended < 2 || !after.conflicts.isEmpty
+            let summary = before.map { "\($0.intended) → \(after.intended) of 2 slides · \($0.conflicts.count) → \(after.conflicts.count) of 6 unintended matches" }
+                ?? "\(after.intended)/2 slides · \(after.conflicts.count)/6 unintended matches"
+            Label(summary,systemImage:risky ? "exclamationmark.triangle" : "checkmark.circle")
+                .foregroundStyle(risky ? Color.orange : Color.secondary).font(.callout).fixedSize(horizontal:false,vertical:true)
+            if !after.conflicts.isEmpty {
+                Text(after.conflicts.joined(separator:" · ")).foregroundStyle(.secondary).font(.callout)
+            }
+        }
+    }
+
+    private func binding(_ row: BindingChange, profile: Profile, device: RuleReadiness) -> some View {
+        let options = value.profiles.filter { $0.id != "*" && !$0.excluded && $0.bindings[row.trigger] == nil }
+        return VStack(alignment:.leading,spacing:4) {
+            HStack {
+                Text(row.trigger.rawValue)
+                Spacer()
+                Text(row.before.action.rawValue).foregroundStyle(.secondary)
+                Image(systemName:"arrow.right")
+                Text(row.after.action.rawValue).bold()
+            }
+            HStack {
+                Text(row.before.reason == row.after.reason ? row.after.reason : row.before.reason + " → " + row.after.reason)
+                    .font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                if row.actionChanged && profile.id == "*" && !options.isEmpty {
+                    Menu("Limit action to…") {
+                        ForEach(options) { app in
+                            Button(app.name) {
+                                if value.narrow(row.trigger,to:app.id,baseline:m.config) { selected = app.id }
+                            }
+                        }
+                    }.fixedSize().help("Restore the Default action and apply the change only to an app that inherits it.")
+                }
+            }
+            if row.trigger != .shortcut, row.oldTuning != row.newTuning || row.tuningChanged {
+                Text("\(detail(row.oldTuning,for:row.trigger)) → \(detail(row.newTuning,for:row.trigger))").font(.callout)
+            }
+            if row.zoneChanged {
+                Text("The starting area changed for this gesture.").font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach(device.warnings(for:row,in:value),id:\.self) { message in
+                Label(message,systemImage:"exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
+            }
+            if row.changed && Studio.edges.contains(row.trigger) {
+                if value.profiles.count <= 10 || profile.id == selected {
+                    movementCheck(row.trigger,app:profile.id)
+                } else {
+                    DisclosureGroup("Simulate movements") { movementCheck(row.trigger,app:profile.id) }
+                }
+            }
+        }.padding(10).background(.primary.opacity(0.035),in:RoundedRectangle(cornerRadius:10))
+    }
+
+    private func detail(_ tuning: Tuning, for trigger: Trigger) -> String {
+        if trigger.doubleTap {
+            return tuning.key.map { (tuning.fresh ? "Fresh " : "") + $0.rawValue + " + Tap twice" } ?? "Tap twice"
+        }
+        return "\(tuning.caption) · \(Int((tuning.gain * 100).rounded()))%"
+    }
+}

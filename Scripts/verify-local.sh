@@ -1,0 +1,35 @@
+#!/bin/bash
+# Development checks only. No live gesture capture or dispatch.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+d=.build/Verify
+mkdir -p "$d"
+if (( $# > 1 )); then echo "Usage: $0 [settings.json]" >&2; exit 2; fi
+if (( $# )); then test -r "$1"; fi
+./Scripts/replay-corpus.sh "$@" >"$d/replay.log"
+tail -3 "$d/replay.log"
+./Scripts/check-app-routes.sh >"$d/reference.log"
+if (( $# )); then
+    ./Scripts/check-app-routes.sh "$1" >"$d/routes.log"
+    swiftc -package-name FLOW -parse-as-library Sources/FlowCore/*.swift Scripts/CheckSavedRules.swift -o "$d/audit"
+    "$d/audit" "$1" | tee "$d/audit.log"
+fi
+bash Scripts/check-turn-curves.sh >"$d/curves.log"
+tail -1 "$d/curves.log"
+python3 Scripts/CheckTurnVariants.py .build/TraceSearch/replay | tee "$d/variants.log"
+run_suite() {
+    local log="$1"
+    shift
+    if ! "$@" >"$d/$log.log" 2>&1; then
+        tail -25 "$d/$log.log" >&2
+        exit 1
+    fi
+    echo "$log complete"
+}
+run_suite debug env FLOW_RENDER_DIR="$PWD/$d" swift test
+run_suite package ./Scripts/build.sh
+run_suite release swift test -c release
+codesign --verify --deep --strict .build/FLOW.app
+cmp .build/FLOW.app/Contents/Resources/FlowRibbon.icns Design/Brand/FLOW.icns
+.build/FLOW.app/Contents/Helpers/ContactSource --inventory | tee "$d/device.log"
+echo "Local verification complete. Run Scripts/release-preflight.sh separately for distribution."
