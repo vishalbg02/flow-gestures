@@ -23,13 +23,20 @@ struct GestureAuditView: View {
         let review = reports.filter { $0.rows.contains(where:\.needsReview) }
         VStack(alignment:.leading,spacing:18) {
             Heading("Check all gestures","Simulated slides, taps and everyday movements. No trackpad input or system actions.")
-            if bottomOnly != nil && source == snapshot {
-                Button("Try bottom edge without a key",systemImage:"hand.draw") {
+            if let bottomOnly, source == snapshot {
+                BottomTurnReview(proposal:bottomOnly,current:snapshot.config) {
+                    guard m.canTryAuditDraft, m.config == snapshot.config else { return }
+                    // Keep the detailed comparison aligned when the guide closes.
+                    chosen = [.bottom]
+                    centerBottom = true
+                    proposal = bottomOnly
+                    calculating = false
                     tryingBottom = true
                     trial = true
+                } review: {
+                    m.reviewAuditDraft(bottomOnly,from:snapshot.config)
                 }
-                .buttonStyle(PrimaryButton())
-                .disabled(m.runtime.running || m.live || m.paused || m.draft != nil || m.picker != nil)
+                .disabled(!m.canTryAuditDraft)
             }
             DraftResultsView(report:lastPractice)
             if let pinned = m.config.profiles.first(where:{ $0.id == m.pinned }) {
@@ -81,16 +88,14 @@ struct GestureAuditView: View {
                         }
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                         HStack(spacing:14) {
-                            Button("Try without saving",systemImage:"hand.draw") { trial = true }
-                                .buttonStyle(PrimaryButton())
-                                .disabled(m.runtime.running || m.live || m.paused)
+                            Button("Try without saving",systemImage:"hand.draw") {
+                                guard m.canTryAuditDraft, m.config == snapshot.config else { return }
+                                trial = true
+                            }.buttonStyle(PrimaryButton())
                             Button("Review changes") {
-                                guard snapshot.config == m.config, m.pinned == nil else { return }
-                                m.selected = "*"
-                                m.editorTab = 3
-                                m.draft = proposal?.draft
+                                if let proposal { m.reviewAuditDraft(proposal,from:snapshot.config) }
                             }.controlSize(.large)
-                        }.disabled(proposal == nil || m.draft != nil)
+                        }.disabled(proposal == nil || !m.canTryAuditDraft)
                     }.task(id:Selection(edges:chosen,center:centerBottom)) { [selected = chosen, center = centerBottom, reports] in
                         guard !selected.isEmpty else { return }
                         let result:GestureAudit.Proposal?
