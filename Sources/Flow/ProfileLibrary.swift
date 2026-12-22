@@ -139,6 +139,8 @@ struct ProfileReviewView: View {
     @Binding var tab: Int
     @State private var filter: Trigger?
     @State private var choosingApps = false
+    @Environment(\.colorScheme) private var scheme
+    private var warning: Color { scheme == .dark ? .orange : Color(rgb:0x995000) }
     private struct FullDraft {
         let original: Config
         let selection: Config
@@ -146,6 +148,33 @@ struct ProfileReviewView: View {
         var limit: String? = nil
     }
     @State private var fullDraft: FullDraft?
+    @State private var replacement: FullDraft?
+    @State private var repairError: String?
+
+    private func replace(_ repair: ProfileRepair) {
+        let original = value
+        let baseline = m.config
+        guard let app = m.chooseApp() else { return }
+        guard value == original, m.config == baseline else {
+            repairError = ProfileRepair.Failure.stale.rawValue
+            return
+        }
+        let result = repair.replacing(with:app,in:value,local:baseline,installed:{
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier:$0) != nil
+        })
+        switch result {
+        case .failure(let issue): repairError = issue.rawValue
+        case .success(let proposal):
+            replacement = FullDraft(original:value,selection:proposal,app:selected,
+                                    limit:"\(repair.source.title) → \(app.title)")
+            value = proposal
+            switch repair {
+            case .app: selected = app.target
+            case .tool(let profile,_): selected = profile.id
+            }
+            filter = nil
+        }
+    }
 
     private var readiness: RuleReadiness {
         let sound: RuleReadiness.Sound
@@ -201,7 +230,21 @@ struct ProfileReviewView: View {
                 }.frame(maxWidth:245)
             }
             Text("Automatic app selection · No actions run here. Saving replaces all profiles and keeps one backup.").foregroundStyle(.secondary)
+                .fixedSize(horizontal:false,vertical:true)
             ExclusionReview(baseline:m.config,value:$value)
+            if let last = replacement, last.selection == value {
+                HStack {
+                    Label(last.limit ?? "Replacement ready for review",systemImage:"arrow.triangle.2.circlepath")
+                        .fixedSize(horizontal:false,vertical:true)
+                    Spacer()
+                    Button("Undo replacement") {
+                        value = last.original
+                        selected = last.app
+                        replacement = nil
+                        filter = nil
+                    }
+                }
+            }
             if let previous = fullDraft, previous.selection == value {
                 HStack {
                     Label(previous.limit ?? "Reviewing selected apps only",systemImage:"checkmark.circle")
@@ -242,6 +285,7 @@ struct ProfileReviewView: View {
             Card {
                 Text("On this Mac").font(.headline)
                 Text("Top-right double tap takes priority. Device access and macOS permissions stay local.").foregroundStyle(.secondary)
+                    .fixedSize(horizontal:false,vertical:true)
                 ForEach(appChecks(device),id:\.self) { text in
                     Label(text,systemImage:"info.circle").font(.callout)
                 }
@@ -251,6 +295,9 @@ struct ProfileReviewView: View {
                 review(impact,device:device)
             }
         }
+        .alert("Couldn’t replace app",isPresented:Binding(get:{ repairError != nil },set:{ if !$0 { repairError = nil } })) {
+            Button("OK") { repairError = nil }
+        } message: { Text(repairError ?? "") }
         .sheet(isPresented:$choosingApps) {
             ProfileSelectionView(choices:choices,pinned:m.pinned) { proposal,app in
                 fullDraft = FullDraft(original:value,selection:proposal,app:selected)
@@ -317,8 +364,15 @@ struct ProfileReviewView: View {
             }
             if profile.id != "*" {
                 Text(profile.id).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                if impact.new != nil && NSWorkspace.shared.urlForApplication(withBundleIdentifier:profile.id) == nil {
-                    Label("Missing app. The profile won’t match automatically.",systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
+                if let incoming = impact.new, NSWorkspace.shared.urlForApplication(withBundleIdentifier:profile.id) == nil {
+                    Label("Missing app. The profile won’t match automatically.",systemImage:"exclamationmark.triangle").foregroundStyle(warning)
+                    let repair = ProfileRepair.app(incoming)
+                    if repair.canReplace(in:m.config) {
+                        Button("Choose another app…") { replace(repair) }
+                            .accessibilityLabel("Choose another app for \(incoming.name)")
+                        Text("Move this profile’s rules and Quick Tools to an app without a profile. Review the new target before saving.")
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    }
                 }
             }
             ForEach(impact.warnings,id:\.self) { message in
@@ -333,20 +387,35 @@ struct ProfileReviewView: View {
                     HStack {
                         Text(item.title).bold()
                         Text(item.shortcutName == nil ? item.target : "Apple Shortcut").foregroundStyle(.secondary).textSelection(.enabled)
-                        if m.target(item) == nil { Text("Unavailable").foregroundStyle(.orange) }
+                        if m.target(item) == nil { missingTool(item,in:new) }
                     }.font(.callout)
                 }
                 Button("Edit tools") { selected = profile.id; tab = 1 }.buttonStyle(.link)
             } else if let new = impact.new {
                 ForEach(new.tools.indices,id:\.self) { i in
                     if m.target(new.tools[i]) == nil {
-                        Text("Unavailable  ·  \(new.tools[i].title)").foregroundStyle(.orange)
+                        HStack {
+                            Text(new.tools[i].title).bold()
+                            Text(new.tools[i].target).foregroundStyle(.secondary).textSelection(.enabled)
+                            missingTool(new.tools[i],in:new)
+                        }.font(.callout)
                     }
                 }
             }
             ForEach(rows) { row in
                 binding(row,profile:profile,device:device)
             }
+        }
+    }
+
+    @ViewBuilder private func missingTool(_ item:Tool, in profile:Profile) -> some View {
+        let repair = ProfileRepair.tool(profile,item)
+        Text("Unavailable").foregroundStyle(warning).fixedSize()
+        if repair.canReplace(in:m.config) {
+            Button("Replace…") { replace(repair) }
+                .accessibilityLabel("Replace \(item.title) in \(profile.name) Quick Tools")
+                .help("Choose a local app for this slot in the draft.")
+                .fixedSize()
         }
     }
 
@@ -358,7 +427,7 @@ struct ProfileReviewView: View {
             let summary = before.map { "\($0.intended) → \(after.intended) of 2 slides · \($0.conflicts.count) → \(after.conflicts.count) of 6 unintended matches" }
                 ?? "\(after.intended)/2 slides · \(after.conflicts.count)/6 unintended matches"
             Label(summary,systemImage:risky ? "exclamationmark.triangle" : "checkmark.circle")
-                .foregroundStyle(risky ? Color.orange : Color.secondary).font(.callout).fixedSize(horizontal:false,vertical:true)
+                .foregroundStyle(risky ? warning : Color.secondary).font(.callout).fixedSize(horizontal:false,vertical:true)
             if !after.conflicts.isEmpty {
                 Text(after.conflicts.joined(separator:" · ")).foregroundStyle(.secondary).font(.callout)
             }
@@ -397,7 +466,7 @@ struct ProfileReviewView: View {
             }
             ForEach(device.warnings(for:row,in:value),id:\.self) { message in
                 Label(message,systemImage:"exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
+                    .font(.callout).foregroundStyle(warning).fixedSize(horizontal:false,vertical:true)
             }
             if row.changed && Studio.edges.contains(row.trigger) {
                 if value.profiles.count <= 10 || profile.id == selected {
