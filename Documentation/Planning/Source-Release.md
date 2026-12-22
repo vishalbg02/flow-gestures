@@ -23,6 +23,12 @@ The build script compiles the app and contact helper and gives this local build 
 - The direct build lives in `.build/FLOW.app`. For a direct build, remove that copy after quitting. Local settings and reports live separately under `~/Library/Application Support/local.flow.studio/`. Keep this folder for upgrades and recovery. Removing it discards your settings and practice history.
 - Source builds use manual upgrades. Settings shows the steps for your copy, including upgrade and removal commands when running the Homebrew formula. A local ad hoc signature cannot pass FLOW’s optional trusted publisher check for prebuilt updates.
 
+## Check for updates
+
+Settings can check the public GitHub releases endpoint for the latest stable source version. The optional launch check starts off and runs at most once per day on normal launches. Manual checks work without opting in. GitHub receives the request and IP address. FLOW uses an ephemeral session without stored credentials or cookies, does not send profile or device data, and refuses redirects. Checks are unavailable while the repository is private or has no public release.
+
+When a newer source release is available, inspect its page and select a local archive with **Verify archive**. FLOW compares the size and SHA-256 with the asset metadata without extracting the file. Matching bytes establish consistency with the release metadata. They do not prove authorship or that the code is safe. Review the code before building. No update is automatically downloaded or installed.
+
 ## Release policy
 
 The planned publication route is a free public GitHub source release and an optional Homebrew tap that compiles this source on the user's Mac. There is no Mac App Store submission, paid membership requirement for source publication, or hosted service dependency. A source snapshot is a private rehearsal until the owner approves a license and the public release. Redistribution rights depend on the license included with the released version.

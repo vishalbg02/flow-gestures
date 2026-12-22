@@ -71,6 +71,7 @@ enum Page: String, CaseIterable, Identifiable {
     let volumeStrip = VolumeStrip()
     let windowPairs = WindowPairs()
     let screenEdge = ScreenEdgeController()
+    let sourceUpdates = SourceUpdates()
     @Published var stabilize = false
     private var soundUpdates: Any?
     let feedback = Feedback()
@@ -159,6 +160,12 @@ enum Page: String, CaseIterable, Identifiable {
         guard !started else { return }
         started = true
         SetupCoordinator.launch(self)
+        if preferences != nil && !paused && !needsRecovery && !Self.opensAudit && !page.isPracticePage && page != .setup {
+            sourceUpdates.check(onLaunch:true) { [weak self] release in
+                guard let self, !self.paused, !self.showingEveryday, self.notice.isEmpty else { return }
+                self.notice = "FLOW \(release.version) source is available. See Settings."
+            }
+        }
         if Self.opensEveryday && canTryAuditDraft { showEveryday() }
         soundUpdates = sound.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         // Leave the Dock tile to Launch Services. The in-app PNG fills 96% of its canvas.

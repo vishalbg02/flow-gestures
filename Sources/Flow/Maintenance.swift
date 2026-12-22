@@ -80,7 +80,8 @@ struct MaintenanceView: View {
                     .foregroundStyle(.secondary)
             }
             Text(maintenance.update).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
-            Text("Updates are manual. After an upgrade, check permissions before enabling live gestures.")
+            SourceUpdatesView(updates:m.sourceUpdates)
+            Text("After an upgrade, check permissions before enabling live gestures.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Divider()
             Label("Check a prebuilt app",systemImage:"checkmark.shield").font(.headline)
