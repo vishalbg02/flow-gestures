@@ -3,7 +3,7 @@
 
 **Product review · Updated 22 December 2026 · P0 in progress**
 
-[FLOW 0.5.5 · Repeated gestures and device changes](Documentation/Native-Preview/Reliability-0.5.5/README.md)
+[FLOW 0.5.9 · Everyday testing and source distribution](Documentation/Native-Preview/Everyday-0.5.9/README.md)
 
 [Launch feature checklist](Documentation/Planning/Launch-Features.md) · [Native app design](Documentation/Planning/Native-Design.md) · [Feasibility and first 14 days](Documentation/Planning/Feasibility.md)
 
@@ -130,4 +130,8 @@ These are the original solo full-time estimates for the core. The expanded launc
 2. **First support target** — start on Apple silicon, propose macOS 15 as a candidate floor and test 15, 26 and 27 before publishing compatibility. Keep Intel open pending actual test hardware.
 3. **Release** — retain FLOW provisionally, Apache 2.0 proposed, free source distribution first. Settle the public brand and identifier before release investment.
 
-**Current state · 22 December 2026** — [FLOW 0.5.5](Documentation/Native-Preview/Reliability-0.5.5/README.md) is installed locally. Simulated repeated slides blocked 120 of 120 interruptions and matched all 120 follow-ups on the saved rules. The separate ordinary movement examples still found 15 unintended matches. Five synthetic side turns out of 33,000 were missed. The private repository tracks source and test history. The Homebrew cask is in pre-release testing. The 0.5.1 physical trial took 15 attempts to complete six directions, including five modifier retries. The 0.5.3 bottom-only practice recorded one attempt in each direction and zero retries. Its report omitted the activation method. Starting with 0.5.4, saved reports identify each turn method. The unsaved turn draft retained 50 intended matches and removed 15 unintended matches across five simulated profiles. Real usage and distribution checks remain open. In [0.3.1](Documentation/Native-Preview/Movement-0.3.1/README.md) we saw a problem with Slide only. The right-edge Slide only check matched both deliberate slides and one unintended pointing movement out of five controls. The earlier [P0 lab](TrackpadLab/Evidence/RESULTS.md) Option run recognized 12/12 deliberate slides and triggered on 6/24 controls. Physical qualification remains open.
+**Current state · 22 December 2026** — [FLOW 0.5.9](Documentation/Native-Preview/Everyday-0.5.9/README.md) is installed locally. Default left and right now use inward turns. Top and bottom require a fresh Option press and a turn. The migration preserves app overrides and the previous settings for Undo. The latest baseline had 20 unintended matches across 170 simulated ordinary movements. The new rules had none, retained 50 of 50 intended matches and recovered all 120 follow-up slides after interruptions.
+
+Two partial everyday checks on 0.5.6 observed 380 and 489 touches with zero proposed actions. The second stopped at the helper restart boundary. The passive test in 0.5.9 uses one bounded helper for the entire half hour. See the current report for physical evidence and limits. [Earlier physical results](Documentation/Native-Preview/Reliability-0.5.5/README.md) and the [P0 lab](TrackpadLab/Evidence/RESULTS.md) remain historical baselines.
+
+The [Homebrew formula](Documentation/Planning/Homebrew.md) builds from source. A local test tap exercised installation, upgrade and removal with test settings. The repository remains private. Launch still requires license and asset review, public download verification, and hardware and user qualification.

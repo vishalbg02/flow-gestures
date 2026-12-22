@@ -18,11 +18,13 @@ open .build/FLOW.app --args --gesture-check
 
 The packaged app contains the helper, icon and artwork. Practice waits for Start. Sound controls and pointer stabilization stay off until explicitly enabled.
 
+Choose **Gesture check → Everyday use test** or launch the packaged app with `--everyday` to open the guide. Start runs a 30-minute check during ordinary use of other apps. All actions stay off. The most recent full and partial reports appear separately on Gesture check.
+
 Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native renders, packaging and a read-only device inventory. The first replay downloads pinned public recordings. An optional local settings file can be passed as a single argument. Temporary data and test outputs stay under `.build/`. The [source inventory](Documentation/Native-Preview/Turn-0.4/Corpus/README.md) explains the limits of the recordings.
 
 ## Current preview
 
-[FLOW 0.5.5](Documentation/Native-Preview/Reliability-0.5.5/README.md) adds automatic checks for repeated slides, per-app activation review and stronger protection against stale device readings.
+[FLOW 0.5.9](Documentation/Native-Preview/Everyday-0.5.9/README.md) adds a guided everyday test, saved coverage reports, better recognition of sparsely sampled turns and separate upgrade guidance for source builds and Homebrew.
 
 <img src="Documentation/Native-Preview/Progress-0.5.4/MenuReady.png" alt="FLOW session review with six assignments and a warning on the top edge" width="340">
 
