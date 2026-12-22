@@ -101,4 +101,8 @@ Use a release build without debugger. Record hardware and OS. Warm up for two mi
 
 Measure p50, p95 and worst-case latencies using monotonic timestamps over at least 1,000 synthetic recognizer events plus separate real trials. Start recognition timing when the decisive event or dwell deadline arrives. Target p95 <5 ms to decision and <10 ms from decision to adapter start. Report intentional dwell, waiting for user interaction, target app completion and perceived end-to-end time separately. Target p95 <100 ms for local UI acknowledgement. Prove recovery after rapid events and slow adapters before optimizing.
 
-**These are proposed thresholds. No runtime measurements or hardware passes have been recorded.**
+### Offline decision timing
+
+Run `./Scripts/check-latency.sh` on a Mac to compile an optimized copy of FlowCore and time synthetic events. Each of the five-profile and 100-profile workloads targets the last profile, covers every edge in both directions and discards 16 warm-up rounds. A second finger interrupts half the strokes. Assertions check the selected edge, direction, proposed action and absence of duplicate actions. Each interval covers one call to LiveRouter. Clock reads contribute overhead. Sub-microsecond samples are sensitive to clock resolution. The test reports p50, p95 and maximum in nanoseconds and flags a p95 at or above 5 ms for review.
+
+The proposed targets for helper transport, adapter start, visible acknowledgement, resource use and real gestures still need separate measurements. A successful synthetic run cannot establish end-to-end latency or hardware compatibility.

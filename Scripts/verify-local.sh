@@ -15,6 +15,7 @@ if (( $# )); then
     "$d/audit" "$1" | tee "$d/audit.log"
 fi
 ./Scripts/test-observation.sh
+./Scripts/check-latency.sh | tee "$d/latency.log"
 bash Scripts/check-turn-curves.sh >"$d/curves.log"
 tail -1 "$d/curves.log"
 python3 Scripts/CheckTurnVariants.py .build/TraceSearch/replay --extended | tee "$d/variants.log"
