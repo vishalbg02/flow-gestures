@@ -11,9 +11,17 @@ Run these from a clean repository checkout.
 ./Scripts/prepare-source-release.sh --draft
 ```
 
-The second command prints the local output folder containing a source archive, checksum, commit ID and `Formula/flow-macos-source.rb`. The source archive uses the committed tree. The formula builds the app locally with Xcode and places it under its own Homebrew prefix. The `flow-macos` launcher opens that copy. `flow-macos --version` reads its packaged version without opening a window. The test uses Homebrew’s actual formula loader and a temporary prefix when Homebrew is available. It does not add a tap or install a package in the Cellar.
+The second command prints the local output folder containing a source archive, checksum, commit ID and `Formula/flow-macos-source.rb`. The source archive uses the committed tree. The formula builds the app locally with Xcode and places it under its own Homebrew prefix. The `flow-macos` launcher opens that copy. `flow-macos --version` reads its packaged version without opening a window. The test checks the generated formula with Homebrew’s parser. It then installs a separate temporary copy of Homebrew, creates a local test tap, substitutes a file URL for the archive, and runs install, test and removal. It checks the launcher, signatures and a settings fixture. Only the temporary Homebrew copy sees the tap and test installation. Homebrew may fetch its own test dependencies.
 
-For a release candidate, review the license and public destination, then run `./Scripts/prepare-source-release.sh --stage`. Staging requires a nonempty root license file and creates only local outputs. Check the tag, exact archive filename and SHA-256 against the reviewed release. A public source release, public tap and full installation, upgrade and removal tests on a clean Mac remain outstanding.
+To exercise an upgrade as well, pass a trusted earlier source release commit with a lower version. The script executes the build scripts and formulae from both commits. For the 0.5.7 to 0.5.8 trial use
+
+```sh
+./Scripts/test-source-tap.sh f6c3aed
+```
+
+Use Homebrew’s standard Swift flags when building from source. This keeps the Homebrew build sandbox in place and avoids starting a second Swift package sandbox inside it. The packaging script collects that release executable with `--package-release`. Ordinary builds continue to use Swift Package Manager directly.
+
+For a release candidate, review the license and public destination, then run `./Scripts/prepare-source-release.sh --stage`. Staging requires a nonempty root license file and creates only local outputs. Check the tag, exact archive filename and SHA-256 against the reviewed release. The local tap uses a nonstandard prefix and does not test downloading from a public URL. A public source release, public tap and installation, upgrade and removal tests on a clean Mac remain outstanding.
 
 ## Optional prebuilt cask
 

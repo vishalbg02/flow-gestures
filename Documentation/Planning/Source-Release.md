@@ -18,10 +18,10 @@ The build script compiles the app and contact helper and gives this local build 
 ## Use and remove
 
 - Open FLOW to configure your edges and practice. Background gestures require explicit activation. Sound and pointer stabilization are separate choices.
-- **Gesture check → Everyday use test** measures possible matches in other apps. Pressing Start begins 30 minutes of passive observation. The helper reads trackpad contacts and FLOW checks modifier and button state. The current app selects the profile in memory. Only summary counts, timings, version and Default activation labels are written to the local practice folder. Stop early for a partial report.
+- **Gesture check → Everyday use test** measures possible matches in other apps. Pressing Start begins 30 minutes of passive observation. The helper reads trackpad contacts and FLOW checks modifier and button state. The current app selects the profile in memory. Only summary counts, timings, version and Default activation labels are written to the local practice folder. Stop early for a partial report. Reopen Gesture check to view the last completed test and the last stopped test separately. The app indicates which edges saw no starts and whether default activation has changed.
 - **Pause** stops gesture handling. Quit FLOW from the menu bar before replacing or removing the app. Keep your previous build until you have verified the replacement. Permission grants can change between locally compiled versions.
 - The direct build lives in `.build/FLOW.app`. For a direct build, remove that copy after quitting. Local settings and reports live separately under `~/Library/Application Support/local.flow.studio/`. Keep this folder for upgrades and recovery. Removing it discards your settings and practice history.
-- Source builds use manual upgrades. A local ad hoc signature cannot pass FLOW’s optional trusted publisher check for prebuilt updates.
+- Source builds use manual upgrades. Settings shows the steps for your copy, including upgrade and removal commands when running the Homebrew formula. A local ad hoc signature cannot pass FLOW’s optional trusted publisher check for prebuilt updates.
 
 ## Release policy
 
