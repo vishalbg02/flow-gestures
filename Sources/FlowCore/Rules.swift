@@ -191,21 +191,69 @@ package struct Storage {
     package let file: URL
     package var backup: URL { file.appendingPathExtension("previous") }
     package init(_ file: URL) { self.file = file }
+    private static let limit = 1_000_000
+
+    /// Inspect the entry itself before opening. A pipe would block the UI and
+    /// a link could redirect profile imports or the last working settings.
+    private static func exists(_ url:URL) throws -> Bool {
+        guard url.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }
+        do {
+            let attributes = try FileManager.default.attributesOfItem(atPath:url.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else {
+                throw CocoaError(.fileReadInvalidFileName)
+            }
+            return true
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return false
+        }
+    }
+
     package static func load(_ file: URL) throws -> Config {
-        let data = try Data(contentsOf: file, options: .mappedIfSafe)
-        guard data.count <= 1_000_000 else { throw CocoaError(.fileReadTooLarge) }
+        guard try exists(file) else { throw CocoaError(.fileReadNoSuchFile) }
+        let handle = try FileHandle(forReadingFrom:file)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount:limit+1) ?? Data()
+        guard data.count <= limit else { throw CocoaError(.fileReadTooLarge) }
         let value = try JSONDecoder().decode(Config.self, from: data)
         if let issue = value.error { throw NSError(domain:"FLOW",code:1,userInfo:[NSLocalizedDescriptionKey:issue]) }
         return value
     }
     package func save(_ value: Config, previous: Config) throws {
+        try save(value,previous:previous,install:{ try $0.write(to:file,options:.atomic) })
+    }
+
+    func save(_ value:Config, previous:Config, install:(Data) throws -> Void) throws {
         guard value.error == nil, previous.error == nil else { throw CocoaError(.fileWriteUnknown) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted,.sortedKeys,.withoutEscapingSlashes]
         let data = try encoder.encode(value)
-        guard data.count <= 1_000_000 else { throw CocoaError(.fileWriteOutOfSpace) }
-        try FileManager.default.createDirectory(at:file.deletingLastPathComponent(),withIntermediateDirectories:true)
-        try encoder.encode(previous).write(to:backup, options:.atomic)
-        try data.write(to:file,options:.atomic)
+        let undo = try encoder.encode(previous)
+        guard data.count <= Self.limit, undo.count <= Self.limit else { throw CocoaError(.fileWriteOutOfSpace) }
+        let manager = FileManager.default
+        let folder = file.deletingLastPathComponent()
+        try manager.createDirectory(at:folder,withIntermediateDirectories:true)
+        _ = try Self.exists(file)
+        let hadBackup = try Self.exists(backup)
+        // Keep the previous undo file alive until the primary write succeeds.
+        // Same-directory rename can roll back even after a disk-full error.
+        let held = folder.appendingPathComponent(".undo-" + UUID().uuidString)
+        if hadBackup { try manager.linkItem(at:backup,to:held) }
+        var release = hadBackup
+        defer { if release { try? manager.removeItem(at:held) } }
+        try undo.write(to:backup,options:.atomic)
+        do {
+            try install(data)
+        } catch {
+            if hadBackup {
+                release = false
+                guard rename(held.path,backup.path) == 0 else {
+                    throw NSError(domain:"FLOW",code:5,userInfo:[NSLocalizedDescriptionKey:
+                        "Settings weren’t saved. The earlier backup remains in " + held.lastPathComponent + "."])
+                }
+            } else {
+                try manager.removeItem(at:backup)
+            }
+            throw error
+        }
     }
 }
