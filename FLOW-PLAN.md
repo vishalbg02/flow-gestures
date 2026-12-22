@@ -3,7 +3,7 @@
 
 **Product review · Updated 22 December 2026 · P0 in progress**
 
-[FLOW 0.9.0 · Quick Tools and recovery](Documentation/Native-Preview/Recovery-0.9.0/README.md) · [FLOW 0.8.1 · Keyboard and accessibility](Documentation/Native-Preview/Access-0.8.1/README.md) · [FLOW 0.8.0 · Menu controls and full screen](Documentation/Native-Preview/Controls-0.8.0/README.md) · [FLOW 0.7.0 · Precision and reliability](Documentation/Native-Preview/Precision-0.7.0/README.md) · [FLOW 0.6.1 · Setup and app exclusions](Documentation/Native-Preview/Setup-0.6.1/README.md) · [Everyday testing](Documentation/Native-Preview/Everyday-0.5.9/README.md)
+[FLOW 0.10.0 · Session checks and interface](Documentation/Native-Preview/Readiness-0.10.0/README.md) · [FLOW 0.9.0 · Quick Tools and recovery](Documentation/Native-Preview/Recovery-0.9.0/README.md) · [FLOW 0.8.1 · Keyboard and accessibility](Documentation/Native-Preview/Access-0.8.1/README.md) · [FLOW 0.8.0 · Menu controls and full screen](Documentation/Native-Preview/Controls-0.8.0/README.md) · [FLOW 0.7.0 · Precision and reliability](Documentation/Native-Preview/Precision-0.7.0/README.md) · [FLOW 0.6.1 · Setup and app exclusions](Documentation/Native-Preview/Setup-0.6.1/README.md) · [Everyday testing](Documentation/Native-Preview/Everyday-0.5.9/README.md)
 
 [Launch feature checklist](Documentation/Planning/Launch-Features.md) · [Native app design](Documentation/Planning/Native-Design.md) · [Feasibility and first 14 days](Documentation/Planning/Feasibility.md)
 
@@ -130,7 +130,9 @@ These are the original solo full-time estimates for the core. The expanded launc
 2. **First support target** — start on Apple silicon, propose macOS 15 as a candidate floor and test 15, 26 and 27 before publishing compatibility. Keep Intel open pending actual test hardware.
 3. **Release** — retain FLOW provisionally, Apache 2.0 proposed, free source distribution first. Settle the public brand and identifier before release investment.
 
-**Current state · 22 December 2026** — [FLOW 0.9.0](Documentation/Native-Preview/Recovery-0.9.0/README.md) adds Flow Pad navigation, missing-app repair, optional expected actions for shared recipes, window recovery and review before undo. All 93,000 generated turns passed. An isolated Homebrew test upgraded 0.8.1 to 0.9.0. VoiceOver speech, hardware qualification and extended everyday use remain open.
+**Current state · 22 December 2026** — [FLOW 0.10.0](Documentation/Native-Preview/Readiness-0.10.0/README.md) uses inward turns on fresh installs and keeps saved activation choices. Controls and the menu rehearse available profiles before activation. The same simulated availability matrix yielded 332 accidental matches with the old straight-slide defaults and zero with the recommended turns across 2,492 ordinary examples. Real-world acceptance is still pending.
+
+[FLOW 0.9.0](Documentation/Native-Preview/Recovery-0.9.0/README.md) adds Flow Pad navigation, missing-app repair, optional expected actions for shared recipes, window recovery and review before undo. All 93,000 generated turns passed. An isolated Homebrew test upgraded 0.8.1 to 0.9.0. VoiceOver speech, hardware qualification and extended everyday use remain open.
 
 [FLOW 0.7.0](Documentation/Native-Preview/Precision-0.7.0/README.md) separates fine adjustments from taps and adds source update verification. Automated checks include real helper process handoffs with a simulated clock, 32,000 isolated timing samples and a local Homebrew upgrade from 0.6.1. The everyday test is deferred.
 

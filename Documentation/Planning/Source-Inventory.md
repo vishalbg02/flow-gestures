@@ -1,6 +1,6 @@
-# FLOW 0.9.0 source inventory
+# FLOW 0.10.0 source inventory
 
-Reviewed against the source tree at `9c4e2b1`. Use this inventory when deciding what can be distributed and when investigating missing functionality on another Mac. The root license and artwork permissions remain open. This inventory does not grant redistribution rights.
+Reviewed against the source tree at `1eb2ac3`. Use this inventory when deciding what can be distributed and when investigating missing functionality on another Mac. The root license and artwork permissions remain open. This inventory does not grant redistribution rights.
 
 ## What ships
 

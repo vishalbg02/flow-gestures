@@ -2,6 +2,8 @@
 
 Updated 22 December 2026 · [Product plan](../../FLOW-PLAN.md) · [P0 results](../../TrackpadLab/Evidence/RESULTS.md) · [SlideSense source review](SlideSense-Comparison.md)
 
+[FLOW 0.10.0](../Native-Preview/Readiness-0.10.0/README.md) adds pre-session rehearsal, factory turns, profile search, updated level feedback, display-edge checks and a common visual treatment across the window and menu. Simulations passed for the saved rules and new defaults across 72 sessions each. The physical and VoiceOver checks remain deferred.
+
 [FLOW 0.9.0](../Native-Preview/Recovery-0.9.0/README.md) adds missing-app repair, reviewed recovery, numbered Flow Pad selection, checks for expected actions in shared recipes, and protection against restoring stale window positions. The saved profile replay produced zero proposals in 42,640 runs. Public recording replay cannot establish deliberate physical accuracy.
 
 [FLOW 0.8.1](../Native-Preview/Access-0.8.1/README.md) verifies real full-screen entry and exit in an isolated dashboard, adds a local VoiceOver check, and protects the Quick Tools shortcut during simulated VoiceOver transitions. Spoken feedback and actual shortcut handoff are still pending.

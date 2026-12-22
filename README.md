@@ -24,7 +24,13 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current preview
 
-[FLOW 0.9.0](Documentation/Native-Preview/Recovery-0.9.0/README.md) adds numbered Flow Pad selection, missing-app repair in profile drafts, expected action comparisons for shared recipes and protection for manually repositioned windows. Use **Settings → Review previous settings** to see a backup before applying it.
+[FLOW 0.10.0](Documentation/Native-Preview/Readiness-0.10.0/README.md) brings the ribbon to the sidebar, setup and menu bar. Open **Controls → Review rules** to simulate the profiles that could run in your session. New installations use inward turns. Older saved gestures keep their original activation.
+
+<img src="Documentation/Native-Preview/Readiness-0.10.0/ControlsFull.png" alt="FLOW Controls with the interactive trackpad map in a wide dark window" width="820">
+
+Search **Profiles → Apps** by app, tool or assignment. In **Settings**, choose General, Feedback, Quick Tools, Updates or Recovery. Press **⌘K** to find individual tasks.
+
+[FLOW 0.9.0](Documentation/Native-Preview/Recovery-0.9.0/README.md) adds numbered Flow Pad selection, missing-app repair in profile drafts, expected action comparisons for shared recipes and protection for manually repositioned windows. Use **Settings → Recovery → Review previous settings** to see a backup before applying it.
 
 Choose **Quick Tools → Open live picker**. Press a number to highlight an item, then Return to open or review it. Escape cancels. Dragging and scrolling inside the pad only change the selection.
 
