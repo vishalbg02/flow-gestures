@@ -165,6 +165,137 @@ final class WindowPairTests: XCTestCase {
         }
     }
 
+    @MainActor func testManualMoveRequiresFrameSpecificApprovalAndKeepsOtherWindowRestored() async throws {
+        let layout = WindowPairLayout { [self.screen] }
+        let a = FakeWindow(1), b = FakeWindow(2)
+        try layout.arrange(a,b)
+        a.frame.size.width -= 100
+        let writes = a.writes
+        XCTAssertThrowsError(try layout.restore())
+        XCTAssertEqual(a.writes,writes)
+        XCTAssertEqual(b.frame,b.original)
+        let successful = b.writes
+        let first = try XCTUnwrap(layout.review)
+        XCTAssertEqual(first.apps,a.name)
+        a.frame.origin.x += 10
+        XCTAssertThrowsError(try layout.restore(approved:first))
+        XCTAssertNil(layout.review)
+        XCTAssertEqual(a.writes,writes)
+        XCTAssertThrowsError(try layout.restore())
+        let second = try XCTUnwrap(layout.review)
+        XCTAssertThrowsError(try layout.restore(approved:first))
+        XCTAssertEqual(a.writes,writes)
+        try layout.restore(approved:second)
+        XCTAssertEqual(a.frame,a.original)
+        XCTAssertEqual(b.writes,successful)
+        XCTAssertFalse(layout.canRestore)
+        XCTAssertNil(layout.review)
+    }
+
+    @MainActor func testApprovalCannotMoveAnotherWindowAfterItBecomesAvailable() async throws {
+        let layout = WindowPairLayout { [self.screen] }
+        let a = FakeWindow(1), b = FakeWindow(2)
+        try layout.arrange(a,b)
+        a.frame.size.height -= 100
+        b.blocked = true
+        XCTAssertThrowsError(try layout.restore())
+        let approval = try XCTUnwrap(layout.review)
+        let writes = b.writes
+        b.blocked = false
+        XCTAssertThrowsError(try layout.restore(approved:approval))
+        XCTAssertEqual(a.frame,a.original)
+        XCTAssertEqual(b.writes,writes)
+        XCTAssertTrue(layout.canRestore)
+        try layout.restore()
+        XCTAssertEqual(b.frame,b.original)
+        XCTAssertFalse(layout.canRestore)
+    }
+
+    @MainActor func testRestoreRechecksBothWindowsAfterWriting() async throws {
+        let layout = WindowPairLayout { [self.screen] }
+        let a = FakeWindow(1), b = FakeWindow(2)
+        try layout.arrange(a,b)
+        a.refusal = { _ in b.frame.origin.x = 5 }
+        XCTAssertThrowsError(try layout.restore())
+        XCTAssertTrue(layout.canRestore)
+        XCTAssertEqual(a.frame,a.original)
+        XCTAssertNotEqual(b.frame,b.original)
+        a.refusal = nil
+        XCTAssertThrowsError(try layout.restore())
+        let approval = try XCTUnwrap(layout.review)
+        XCTAssertEqual(approval.apps,b.name)
+        try layout.restore(approved:approval)
+        XCTAssertEqual(b.frame,b.original)
+    }
+
+    @MainActor func testManualChangeAfterTimedOutWriteIsProtectedOnRollbackRetry() async throws {
+        let layout = WindowPairLayout { [self.screen] }
+        let a = FakeWindow(1), b = FakeWindow(2)
+        b.refusal = { window in
+            window.blocked = true
+            throw PairFailure("Timed out")
+        }
+        XCTAssertThrowsError(try layout.arrange(a,b))
+        b.refusal = nil
+        b.blocked = false
+        b.frame.size.width -= 15
+        let writes = b.writes
+        XCTAssertThrowsError(try layout.restore())
+        XCTAssertEqual(b.writes,writes)
+        let approval = try XCTUnwrap(layout.review)
+        XCTAssertEqual(approval.apps,b.name)
+        try layout.restore(approved:approval)
+        XCTAssertEqual(b.frame,b.original)
+        XCTAssertFalse(layout.canRestore)
+    }
+
+    @MainActor func testForgetInvalidatesReviewAndNeverChangesManuallyResizedWindows() async throws {
+        let layout = WindowPairLayout { [self.screen] }
+        let a = FakeWindow(1), b = FakeWindow(2)
+        try layout.arrange(a,b)
+        a.frame.size.width -= 100
+        b.frame.size.width -= 100
+        XCTAssertThrowsError(try layout.restore())
+        let approval = try XCTUnwrap(layout.review)
+        let writes = a.writes+b.writes
+        layout.forget()
+        XCTAssertNil(layout.review)
+        XCTAssertThrowsError(try layout.restore(approved:approval))
+        XCTAssertEqual(a.writes+b.writes,writes)
+        XCTAssertFalse(layout.canRestore)
+    }
+
+    @MainActor func testDisplayOrderIsIrrelevantButChangedWorkAreaBlocksApprovedWrites() async throws {
+        let other = PairDisplay(id:2,frame:screen.frame.offsetBy(dx:1440,dy:0),work:screen.work.offsetBy(dx:1440,dy:0))
+        var connected = [screen,other]
+        let layout = WindowPairLayout { connected }
+        let a = FakeWindow(1), b = FakeWindow(2)
+        try layout.arrange(a,b)
+        connected.reverse()
+        a.frame.size.width -= 100
+        XCTAssertThrowsError(try layout.restore())
+        XCTAssertEqual(b.frame,b.original)
+        let approval = try XCTUnwrap(layout.review)
+        let writes = a.writes
+        connected[1] = PairDisplay(id:1,frame:screen.frame,work:screen.work.insetBy(dx:10,dy:10))
+        XCTAssertThrowsError(try layout.restore(approved:approval))
+        XCTAssertEqual(a.writes,writes)
+        XCTAssertNil(layout.review)
+        connected[1] = screen
+        XCTAssertThrowsError(try layout.restore())
+        try layout.restore(approved:XCTUnwrap(layout.review))
+        XCTAssertEqual(a.frame,a.original)
+    }
+
+    @MainActor func testDuplicateDisplayIdentityBlocksArrangement() async throws {
+        let duplicate = PairDisplay(id:1,frame:screen.frame.offsetBy(dx:1440,dy:0),work:screen.work.offsetBy(dx:1440,dy:0))
+        let layout = WindowPairLayout { [self.screen,duplicate] }
+        let a = FakeWindow(1), b = FakeWindow(2)
+        XCTAssertThrowsError(try layout.arrange(a,b))
+        XCTAssertEqual(a.writes+b.writes,0)
+        XCTAssertFalse(layout.canRestore)
+    }
+
     func testSilentClampingIsDetectedAndForgetNeverWrites() async throws {
         try await MainActor.run {
             let layout = WindowPairLayout { [self.screen] }

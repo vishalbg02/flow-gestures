@@ -34,10 +34,27 @@ struct PairFailure: LocalizedError {
 }
 
 @MainActor final class WindowPairLayout {
-    private struct Saved {
+    private final class Saved {
+        let id = UUID()
         let window: any PairWindow
         let original: CGRect
+        // Record the expected frame before each AX request since it can
+        // succeed and then time out. Replace it with the readback if available.
+        var placed: CGRect
+
+        init(window: any PairWindow, original: CGRect) {
+            self.window = window
+            self.original = original
+            self.placed = original
+        }
     }
+    struct Review {
+        fileprivate let id = UUID()
+        fileprivate var frames: [UUID:CGRect] = [:]
+        fileprivate var names: [String] = []
+        var apps: String { names.joined(separator:", ") }
+    }
+    private(set) var review: Review?
     private var pending: [Saved] = []
     private var displays: [PairDisplay] = []
     private var screen: PairDisplay?
@@ -47,6 +64,7 @@ struct PairFailure: LocalizedError {
     init(snapshot: @escaping () -> [PairDisplay]) { self.snapshot = snapshot }
 
     func forget() {
+        review = nil
         pending.removeAll()
         displays.removeAll()
         screen = nil
@@ -55,7 +73,10 @@ struct PairFailure: LocalizedError {
     func arrange(_ left: any PairWindow, _ right: any PairWindow) throws {
         guard !canRestore else { throw PairFailure("Restore or forget the previous layout first.") }
         guard left.pid != right.pid else { throw PairFailure("Select two different apps.") }
-        let baseline = snapshot()
+        let baseline = snapshot().sorted { $0.id < $1.id }
+        guard !baseline.isEmpty, Set(baseline.map(\.id)).count == baseline.count else {
+            throw PairFailure("Check the connected displays and try again.")
+        }
         let windows = try [left,right].map { Saved(window:$0,original:try $0.checkedFrame()) }
         let possible = baseline.filter { display in
             display.work.width >= 2 && display.work.height > 0 && display.frame.contains(display.work) &&
@@ -74,7 +95,7 @@ struct PairFailure: LocalizedError {
                 if target == current { continue }
                 // A failed operation can change geometry before reporting failure.
                 pending.append(item)
-                try move(item.window,from:current,to:target)
+                try move(item,from:current,to:target)
             }
             for (index,item) in windows.enumerated() {
                 guard try validated(item.window) == display.halves[index] else {
@@ -90,30 +111,65 @@ struct PairFailure: LocalizedError {
         }
     }
 
-    func restore() throws {
-        // Restore original handles only. A reopened app may have different windows.
-        var failed: [Saved] = []
-        var firstIssue: String?
+    func restore(approved: Review? = nil) throws {
+        if let approved, approved.id != review?.id {
+            throw PairFailure("The layout changed. Choose Restore to check it again.")
+        }
+        review = nil
+        var changes = Review()
+        var failures: [UUID:String] = [:]
+        // A confirmation covers only the handles and frames just reviewed.
+        // Newly available windows must wait for a separate Restore.
         for item in pending.reversed() {
+            let window = item.window
             do {
-                let current = try validated(item.window)
-                if current != item.original { try move(item.window,from:current,to:item.original) }
+                let current = try validated(window)
+                if current == item.original { continue }
+                if let approved {
+                    guard let frame = approved.frames[item.id] else {
+                        throw PairFailure("Choose Restore to retry \(window.name).")
+                    }
+                    guard frame == current else {
+                        throw PairFailure("\(window.name) moved again. Choose Restore to review its latest position.")
+                    }
+                } else if current != item.placed {
+                    changes.frames[item.id] = current
+                    changes.names.append(window.name)
+                    continue
+                }
+                try move(item,from:current,to:item.original)
             } catch {
-                failed.append(item)
-                firstIssue = firstIssue ?? error.localizedDescription
+                failures[item.id] = error.localizedDescription
             }
         }
-        pending = failed.reversed()
-        if let firstIssue {
+        // The second write can displace an already restored window. Only
+        // retire handles that still match after the entire operation.
+        pending = pending.filter { item in
+            let window = item.window
+            if failures[item.id] != nil || changes.frames[item.id] != nil { return true }
+            do {
+                if try validated(window) == item.original { return false }
+                failures[item.id] = "\(window.name) moved during restoration."
+            } catch {
+                failures[item.id] = error.localizedDescription
+            }
+            return true
+        }
+        if !pending.isEmpty {
+            var notes = pending.compactMap { failures[$0.id] }
+            if !changes.frames.isEmpty {
+                review = changes
+                notes.insert("\(changes.apps) moved or resized since pairing. Choose Restore changed windows to replace those positions, or forget to keep them.",at:0)
+            }
             let apps = pending.map { $0.window.name }.joined(separator:", ")
-            throw PairFailure("Restore pending for \(apps). \(firstIssue) Retry Restore or forget the saved positions.")
+            throw PairFailure("Restore pending for \(apps). " + notes.joined(separator:" "))
         }
         forget()
     }
 
     private func validated(_ window: any PairWindow) throws -> CGRect {
         let frame = try window.checkedFrame()
-        guard snapshot() == displays, let screen else {
+        guard snapshot().sorted(by:{ $0.id < $1.id }) == displays, let screen else {
             throw PairFailure("Display layout changed. Reconnect the original displays and match the previous layout.")
         }
         guard !frame.isEmpty && screen.frame.contains(frame) else {
@@ -122,23 +178,30 @@ struct PairFailure: LocalizedError {
         return frame
     }
 
-    private func move(_ window: any PairWindow, from start: CGRect, to end: CGRect) throws {
+    private func move(_ item: Saved, from start: CGRect, to end: CGRect) throws {
+        let window = item.window
         // Shrink before moving to keep intermediate frames inside the original screen.
         let small = CGSize(width:min(start.width,end.width),height:min(start.height,end.height))
         var current = start
         if start.size != small {
+            item.placed = CGRect(origin:current.origin,size:small)
             try window.setSize(small)
             current = try validated(window)
+            item.placed = current
             guard current.size == small else { throw PairFailure("\(window.name) refused the requested size.") }
         }
         if current.origin != end.origin {
+            item.placed = CGRect(origin:end.origin,size:current.size)
             try window.setPosition(end.origin)
             current = try validated(window)
+            item.placed = current
             guard current.origin == end.origin else { throw PairFailure("\(window.name) refused the requested position.") }
         }
         if current.size != end.size {
+            item.placed = end
             try window.setSize(end.size)
             current = try validated(window)
+            item.placed = current
         }
         guard current == end else { throw PairFailure("\(window.name) refused the requested layout.") }
     }

@@ -91,6 +91,7 @@ import ApplicationServices
     @Published private(set) var trusted = false
     @Published private(set) var status = ""
     @Published private(set) var canRestore = false
+    @Published private(set) var review: WindowPairLayout.Review?
     private let layout = WindowPairLayout(snapshot:WindowPairs.displays)
 
     private static func displays() -> [PairDisplay] {
@@ -130,19 +131,22 @@ import ApplicationServices
             status = layout.canRestore ? "\(left.title) and \(right.title) arranged. Restore before quitting FLOW." : "Both windows already fit."
         } catch { status = error.localizedDescription }
         canRestore = layout.canRestore
+        review = layout.review
     }
 
-    func restore() {
+    func restore(approved: WindowPairLayout.Review? = nil) {
         guard enabled && canRestore else { return }
         do {
-            try layout.restore()
+            try layout.restore(approved:approved)
             status = "Previous positions restored."
         } catch { status = error.localizedDescription }
         canRestore = layout.canRestore
+        review = layout.review
     }
 
     func forget() {
         layout.forget()
+        review = nil
         canRestore = false
         status = "Saved positions cleared. Windows left in place."
     }
@@ -160,6 +164,7 @@ private struct WindowPairCard: View {
     let blocked: Bool
     @Environment(\.scenePhase) private var phase
     @State private var confirming = false
+    @State private var replacing: WindowPairLayout.Review?
 
     var body: some View {
         Card {
@@ -194,6 +199,19 @@ private struct WindowPairCard: View {
                     Button("Refresh") { pair.refresh() }
                 }
                 if !pair.status.isEmpty { Text(pair.status).fixedSize(horizontal:false,vertical:true) }
+                if let review = pair.review {
+                    Button("Restore changed windows…") { replacing = review }
+                        .disabled(!pair.trusted || blocked)
+                        .confirmationDialog("Replace the current positions of \(review.apps) with their original positions?",
+                            isPresented:Binding(get:{ replacing != nil },set:{ if !$0 { replacing = nil } }),
+                            presenting:replacing) { choice in
+                                Button("Restore changed windows",role:.destructive) {
+                                    guard !blocked, pair.trusted else { return }
+                                    pair.restore(approved:choice)
+                                }
+                                Button("Cancel",role:.cancel) {}
+                            }
+                }
             }
         }
         .onAppear { pair.refresh() }
