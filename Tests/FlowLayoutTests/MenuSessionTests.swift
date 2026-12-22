@@ -9,6 +9,7 @@ final class MenuSessionTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let m = Workspace(file:file)
         m.page = .controls
+        m.config = Config() // Legacy slide rules exercise the warning state.
         m.menuPresented = true
         m.pinned = "*"
         return m

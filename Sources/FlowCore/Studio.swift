@@ -39,6 +39,19 @@ package struct Tuning: Codable, Equatable {
 }
 
 extension Config {
+    /// New installations and explicit factory resets use the recommended turns.
+    /// Keep Config() as the original straight-slide fixture. A missing tuning
+    /// field in an existing profile must still inherit that user's base mode.
+    package static let factory: Config = {
+        var config = Config()
+        for edge in Studio.edges {
+            let turn = Tuning(key:edge.vertical ? nil:config.key,
+                              fresh:!edge.vertical,gain:config.sensitivity,inward:true)
+            config.update(edge,app:"*",tuning:turn)
+        }
+        return config
+    }()
+
     package func tuning(for edge: Trigger, app: String) -> Tuning {
         profiles.first { $0.id == app }?.tuning?[edge] ?? profiles[0].tuning?[edge]
             ?? Tuning(key:key, fresh:fresh, gain:sensitivity)

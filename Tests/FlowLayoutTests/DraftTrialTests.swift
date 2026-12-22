@@ -139,6 +139,7 @@ final class DraftTrialTests:XCTestCase {
         for edge in [Trigger.left,.bottom] {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             let m = Workspace(file:url,appearance:true)
+            m.config = Config() // Offer the trial for a pre-turn profile.
             let saved = m.config
             let draft = try XCTUnwrap(GestureAudit.turnDraft(saved,app:"*",edge:edge))
             let offer = GestureAudit.Proposal(draft:draft,changed:edge.vertical ? [.left,.bottom,.top] : [.bottom,.top,.left],matches:2,conflicts:0)

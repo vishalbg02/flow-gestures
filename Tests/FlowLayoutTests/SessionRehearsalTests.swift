@@ -9,6 +9,25 @@ final class SessionRehearsalTests:XCTestCase {
         return try XCTUnwrap(result)
     }
 
+    @MainActor func testFactoryUsesRehearsedTurnsWithoutMigratingSavedSlides() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:file) }
+        let fresh = Workspace(file:file)
+        XCTAssertEqual(fresh.config,Config.factory)
+        XCTAssertEqual(fresh.config,SetupTurns.check(Config())?.preview)
+        XCTAssertFalse(fresh.live || fresh.sound.enabled || fresh.stabilize)
+        XCTAssertFalse(FileManager.default.fileExists(atPath:file.path))
+        var legacy = Config()
+        legacy.key = .control
+        let saved = try JSONEncoder().encode(legacy)
+        try saved.write(to:file)
+        let upgraded = Workspace(file:file)
+        XCTAssertEqual(upgraded.config,legacy)
+        XCTAssertEqual(upgraded.config.tuning(for:.right,app:"*").key,.control)
+        XCTAssertFalse(upgraded.config.tuning(for:.right,app:"*").usesTurn)
+        XCTAssertEqual(try Data(contentsOf:file),saved)
+    }
+
     func testRiskOnlyAfterAppSwitchIsVisibleEvenWithSoundOff() async throws {
         var config = Config()
         config.profiles[0].bindings[.top] = .off

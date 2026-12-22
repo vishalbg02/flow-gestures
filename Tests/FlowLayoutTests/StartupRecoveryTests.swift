@@ -88,7 +88,7 @@ final class StartupRecoveryTests: XCTestCase {
         XCTAssertTrue(m.paused)
         m.resumeWithDefaults()
         XCTAssertFalse(m.paused)
-        XCTAssertEqual(m.config,Config())
+        XCTAssertEqual(m.config,Config.factory)
         XCTAssertEqual(try Data(contentsOf:store.file),bad)
         XCTAssertTrue(model().needsRecovery)
     }

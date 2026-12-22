@@ -25,7 +25,7 @@ enum Page: String, CaseIterable, Identifiable {
 }
 
 @MainActor final class Workspace: ObservableObject {
-    @Published var config = Config()
+    @Published var config = Config.factory
     var editorTab = 0
     @Published var draft: Config? { didSet { if draft == nil { editorTab = 0 } else { input.invalidate() } } }
     @Published var selected = "*"
@@ -353,7 +353,7 @@ enum Page: String, CaseIterable, Identifiable {
         if paused {
             if needsRecovery {
                 do {
-                    let saved = FileManager.default.fileExists(atPath:store.file.path) ? try Storage.load(store.file) : Config()
+                    let saved = FileManager.default.fileExists(atPath:store.file.path) ? try Storage.load(store.file) : Config.factory
                     config = saved
                     needsRecovery = false
                 } catch {
@@ -392,7 +392,7 @@ enum Page: String, CaseIterable, Identifiable {
 
     func resumeWithDefaults() {
         guard paused, needsRecovery, draft == nil else { return }
-        config = Config()
+        config = Config.factory
         usingDefaults = true
         needsRecovery = false
         togglePause()

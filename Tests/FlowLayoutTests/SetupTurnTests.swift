@@ -49,6 +49,7 @@ final class SetupTurnTests:XCTestCase {
     @MainActor func testPreviewReviewCancelAndStalePlansCannotSaveOrStart() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let m = Workspace(file:file,appearance:true)
+        m.config = Config() // Pre-turn configuration.
         let plan = try XCTUnwrap(SetupTurns.check(m.config))
         let proposal = try XCTUnwrap(plan.proposal)
         m.page = .audit

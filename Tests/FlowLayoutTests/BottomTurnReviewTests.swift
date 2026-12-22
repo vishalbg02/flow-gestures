@@ -14,6 +14,7 @@ final class BottomTurnReviewTests:XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let m = Workspace(file:file,appearance:true)
         m.page = .audit
+        m.config = Config() // Legacy slide rules require a migration.
         let saved = m.config
         m.selected = saved.profiles[1].id
         let proposal = try bottom(saved)
@@ -33,6 +34,7 @@ final class BottomTurnReviewTests:XCTestCase {
     @MainActor func testReviewRejectsStaleOrBusyWorkspace() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let m = Workspace(file:file,appearance:true)
+        m.config = Config() // Legacy slide rules require a migration.
         let saved = m.config
         let proposal = try bottom(saved)
         m.page = .test

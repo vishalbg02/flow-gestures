@@ -196,7 +196,7 @@ struct Preferences: View {
             Button("Run guided confirmation") { m.guided = true; m.page = .test }.disabled(m.paused)
             Divider()
             Button("Review previous settings…") { m.reviewPreviousSettings() }.disabled(!m.canUndo || m.paused)
-            Button("Review factory settings…") { m.selected = "*"; m.editorTab = 3; m.draft = Config() }.disabled(m.needsRecovery)
+            Button("Review factory settings…") { m.selected = "*"; m.editorTab = 3; m.draft = Config.factory }.disabled(m.needsRecovery)
         }
     }
 }
