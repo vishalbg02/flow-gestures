@@ -54,6 +54,8 @@ package struct Recognizer {
     private var turnColumn: Double?
     private var bendSampled = false
     private var confirmingBend = false
+    private var peakApproach = 0.0
+    private var retreated = false
     private(set) var turnMiss: TurnMiss?
     var turnReady: Bool { turnAnchor != nil && !blocked }
     var cancelled: Bool { blocked }
@@ -101,7 +103,7 @@ package struct Recognizer {
             cancel("Contact interrupted. Lift to retry.")
         }
         if f.count == 0 {
-            defer { origin = nil; turnAnchor = nil; lead = nil; turnColumn = nil; bendSampled = false; confirmingBend = false; turnMiss = nil; verticalLeg = false; edge = nil; blocked = false; fired = false; maxTravel = 0 }
+            defer { origin = nil; turnAnchor = nil; lead = nil; turnColumn = nil; bendSampled = false; confirmingBend = false; peakApproach = 0; retreated = false; turnMiss = nil; verticalLeg = false; edge = nil; blocked = false; fired = false; maxTravel = 0 }
             guard allowTap, !centerTurn, !blocked, held, !button, let start = origin, let edge, !fired,
                   f.time - start.time < 0.4, maxTravel < 0.03, edge == .corner || edge == .bottom
             else { if origin != nil { pending = nil }; return nil }
@@ -154,7 +156,7 @@ package struct Recognizer {
                 // Keep the column of the original bend and the original travel baseline.
                 guard let previous, let lead, f.time > previous.time,
                       (previous.y-start.y)*(f.y-previous.y) > 0,
-                      (0.015...0.045).contains(abs(f.y-previous.y)),
+                      (0.010...0.045).contains(abs(f.y-previous.y)),
                       (reverse ? f.x <= previous.x : f.x >= previous.x),
                       abs(f.y-previous.y) >= 2 * abs(f.x-previous.x),
                       abs(f.y-lead.y) >= abs(f.x-lead.x) else {
@@ -167,6 +169,12 @@ package struct Recognizer {
                 message = "Ready. Slide \(path)."
             }
             guard let pivot = turnAnchor else {
+                // Do not combine a lead from one approach with a later attempt
+                // after the finger returned toward the edge. Allow sensor jitter.
+                if edge.vertical {
+                    peakApproach = max(peakApproach,inward)
+                    if peakApproach-inward > 0.006 { retreated = true }
+                }
                 // A curved approach may have crossed the vertical tolerance between
                 // samples. Only bridge it after a predominantly horizontal start
                 // and a change of heading. Never accept a vertical start or
@@ -222,7 +230,7 @@ package struct Recognizer {
                     // Within the same 0.2% noise allowance as the lead, a sampled
                     // side approach can cross both depth and heading boundaries
                     // together. Defer arming until we see a distinct vertical step.
-                    if edge.vertical, shortfall <= 0.002, inward >= 0.055, abs(dy) < 0.05,
+                    if edge.vertical, !retreated, shortfall <= 0.002, inward >= 0.055, abs(dy) < 0.05,
                        let previous, (previous.y-start.y)*dy > 0,
                        (0.02..<0.04).contains(abs(previous.y-start.y)),
                        (0.04..<0.055).contains(abs(previous.x-start.x)),

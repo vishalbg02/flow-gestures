@@ -1,5 +1,5 @@
 """Independent synthetic validation using quarter ellipses with timing and position jitter.
-Usage: python3 Scripts/CheckTurnVariants.py replay-binary [previous-replay-binary] [--extended] [--additional]
+Usage: python3 Scripts/CheckTurnVariants.py replay-binary [previous-replay-binary] [--extended] [--additional] [--confirmation]
 """
 import csv,io,math,random,subprocess,sys
 
@@ -59,11 +59,15 @@ if __name__=='__main__':
     if extended: args.remove('--extended')
     additional_sample='--additional' in args
     if additional_sample: args.remove('--additional')
+    confirmation='--confirmation' in args
+    if confirmation: args.remove('--confirmation')
     if len(args) not in (1,2): raise SystemExit(__doc__)
     primary=[812503,320889,744031]
     additional=[104729,130363,155921,181081,206369,231779,257053,282571] if extended else []
     # Extra paths reserved during the initial comparison of sparse leads.
     if additional_sample: additional.extend(range(451000,451010))
+    # Independent batch added after the delayed confirmation change.
+    if confirmation: additional.extend(range(612732,612742))
     total=0
     for seed in primary+additional:
         stream=inputs(seed)
@@ -75,7 +79,7 @@ if __name__=='__main__':
             print('Previous',len(old),'of 3000, recovered',len(new-old),'regressed',len(old-new))
             if old-new:
                 raise SystemExit("Previously matched turns lost")
-        minimum=3000 if seed in primary else 2995
+        minimum=3000
         if len(new)<minimum:
             raise SystemExit(f"Below the synthetic floor of {minimum} for seed {seed}")
     print("Total correct",total,"of",3000*(len(primary)+len(additional)))

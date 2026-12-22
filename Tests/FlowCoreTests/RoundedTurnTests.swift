@@ -131,6 +131,12 @@ final class RoundedTurnTests:XCTestCase {
                     let prefix = Array(path.prefix(5))
                     let (x,y) = prefix[4]
                     let end:Point = (x,0.23)
+                    var retreat = path
+                    retreat.insert(contentsOf:[(0.047,0.029),(0.020,0.005)],at:3)
+                    XCTAssertNil(run(retreat,side:edge,sign:sign).matched)
+                    var dense = path
+                    dense.insert(((x+path[5].0)/2,(y+path[5].1)/2),at:5)
+                    XCTAssertEqual(run(dense,side:edge,sign:sign).matched,edge)
                     let invalid:[[Point]] = [
                         prefix, Array(path.prefix(6)),                  // no separate slide
                         prefix + [end],                                // gap across the confirmation
