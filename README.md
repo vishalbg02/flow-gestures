@@ -24,6 +24,12 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current preview
 
+[FLOW 0.9.0](Documentation/Native-Preview/Recovery-0.9.0/README.md) adds numbered Flow Pad selection, missing-app repair in profile drafts, expected action comparisons for shared recipes and protection for manually repositioned windows. Use **Settings → Review previous settings** to see a backup before applying it.
+
+Choose **Quick Tools → Open live picker**. Press a number to highlight an item, then Return to open or review it. Escape cancels. Dragging and scrolling inside the pad only change the selection.
+
+<img src="Documentation/Native-Preview/Recovery-0.9.0/QuickToolsChoices.png" alt="Numbered Quick Tools picker with an unavailable app keeping its original slot" width="350">
+
 [FLOW 0.8.1](Documentation/Native-Preview/Access-0.8.1/README.md) adds task search, keyboard preview steps and a self-paced **Settings → Start VoiceOver check**. The full-screen button completed a real macOS Space transition in both directions. VoiceOver speech and extended physical use still need confirmation.
 
 Press **⌘K** and try “help”, “right edge”, “voice over check” or “dark mode”. Search explains when a destination stops background gestures. The selected preview in Gestures supports arrow keys without changing system levels.

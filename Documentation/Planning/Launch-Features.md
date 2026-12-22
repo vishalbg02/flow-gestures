@@ -2,6 +2,8 @@
 
 Updated 22 December 2026 · [Product plan](../../FLOW-PLAN.md) · [P0 results](../../TrackpadLab/Evidence/RESULTS.md) · [SlideSense source review](SlideSense-Comparison.md)
 
+[FLOW 0.9.0](../Native-Preview/Recovery-0.9.0/README.md) adds missing-app repair, reviewed recovery, numbered Flow Pad selection, checks for expected actions in shared recipes, and protection against restoring stale window positions. The saved profile replay produced zero proposals in 42,640 runs. Public recording replay cannot establish deliberate physical accuracy.
+
 [FLOW 0.8.1](../Native-Preview/Access-0.8.1/README.md) verifies real full-screen entry and exit in an isolated dashboard, adds a local VoiceOver check, and protects the Quick Tools shortcut during simulated VoiceOver transitions. Spoken feedback and actual shortcut handoff are still pending.
 
 [FLOW 0.8.0](../Native-Preview/Controls-0.8.0/README.md) adds an interactive menu for the four slide and two double-tap assignments, first-use guidance, full-screen controls and a 93,000-path turn regression suite. Physical validation remains open.
