@@ -69,7 +69,7 @@ enum FlowTheme: String, CaseIterable {
 struct SetupView: View {
     @EnvironmentObject var m: Workspace
     @Environment(\.accessibilityReduceMotion) private var systemReduce
-    @State private var tools = true
+    @State private var tools = false
     @State private var step = 0
     @State private var tried = false
     @State private var checked:Config?
@@ -82,30 +82,36 @@ struct SetupView: View {
     @State private var unavailable = false
     private var still: Bool { systemReduce || m.reduce }
     private var candidate: Match { m.config.resolve(.shortcut,app:"*") }
+    private var pageTitle: String { ["Choose", "Preview", "Next steps"][step] }
+    private var details: String {
+        if tools { return "Open Quick Tools from the FLOW menu. Choose an app, link or Shortcut to use it." }
+        return "In Controls, choose Review rules, then Enable gestures. Switch to another app to use your trackpad."
+    }
 
     var body: some View {
         VStack(alignment:.leading,spacing:18) {
             HStack {
-                Text("SETUP   \(step+1) / 3").font(.caption.bold()).tracking(1).foregroundStyle(.secondary)
+                Text("\(pageTitle)   \(step+1) / 3").font(.caption.bold()).tracking(1).foregroundStyle(.secondary)
                 ProgressView(value:Double(step+1),total:3).frame(width:92)
                 Spacer()
-                Button("Skip setup") { finish(.controls) }.buttonStyle(.link)
+                if step < 2 { Button("Skip setup") { finish(.controls) }.buttonStyle(.link) }
             }
             Group {
                 switch step {
                 case 0: welcome
-                case 1: choose
-                default: practice
+                case 1: practice
+                default: nextSteps
                 }
             }.id(step).transition(still ? .identity:.opacity.combined(with:.offset(y:6)))
             if step > 0 {
                 HStack {
-                    Button("Back") { step -= 1; tried = false; unavailable = false }
+                    Button("Back") { step -= 1; if step == 0 { tried = false }; unavailable = false }
                     Spacer()
                     if step == 1 {
-                        Button("Try a preview") { step = 2 }.buttonStyle(PrimaryButton())
+                        Button("Next") { step = 2 }.buttonStyle(PrimaryButton())
+                            .disabled(tools ? (!tried && candidate.action == .tools) : checked != m.config || (turns != nil && !tried))
                     } else {
-                        Button("Finish") { finish(.controls) }
+                        Button("Open Controls") { finish(.controls) }
                         if tools {
                             if m.config.shortcut || unavailable || candidate.action != .tools {
                                 Button("See Quick Tools") { finish(.tools) }.buttonStyle(PrimaryButton())
@@ -127,8 +133,8 @@ struct SetupView: View {
             }
         }.animation(still ? nil:.smooth(duration:0.23),value:step)
         .onChange(of:tools) { _,_ in tried = false }
-        .task(id:tools ? nil : m.config) {
-            guard !tools else { return }
+        .task(id:tools || step == 0 ? nil : m.config) {
+            guard !tools, step > 0 else { return }
             let source = m.config
             checked = nil
             recommendation = nil
@@ -155,44 +161,77 @@ struct SetupView: View {
                     Text("Make your Mac flow.").font(.system(size:24,weight:.bold))
                 }.padding(22).foregroundStyle(.white)
             }.frame(height:178).clipShape(RoundedRectangle(cornerRadius:20))
-            Text("Try a turn at the edge of your trackpad, or explore Quick Tools. Nothing runs during the preview.")
-                .font(.title3).fixedSize(horizontal:false,vertical:true)
-            HStack(spacing:15) {
-                Button("Try trackpad edges") { tools = false; step = 1 }.buttonStyle(PrimaryButton())
-                Button("Try Quick Tools") { tools = true; step = 1 }.buttonStyle(.link)
-                Button("Set up manually") { finish(.settings) }.buttonStyle(.link)
+            Text("What would you like to try?").font(.title2.bold())
+            VStack(spacing:10) {
+                lesson("Trackpad edges","See how to change volume or brightness with one finger.",icon:"hand.draw",isTools:false)
+                lesson("Quick Tools","Open your favorite apps from the menu bar.",icon:"square.grid.2x2",isTools:true)
             }
+            Label("The preview runs on screen. Nothing changes on your Mac.",systemImage:"lock.shield")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
     }
 
-    private var choose: some View {
-        VStack(alignment:.leading,spacing:15) {
-            Heading("Choose your first control","You can change this later in Settings.")
-            Picker("Control",selection:$tools) {
-                Text("Quick Tools").tag(true)
-                Text("Trackpad edges").tag(false)
-            }.pickerStyle(.segmented).labelsHidden()
-            Card {
-                if tools {
-                    Label("Control + Option + Space",systemImage:"command").font(.headline)
-                    Text("Use this optional shortcut from another app to open its tools. Select a tool to launch it. The FLOW menu also opens the picker without a shortcut.")
-                    Text("If another app already owns the combination, FLOW reports that during registration.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Label("Built-in trackpad",systemImage:"hand.draw").font(.headline)
-                    Text("The preview uses a picture of the trackpad. Physical gestures require the bundled helper and a private macOS framework. They start only when you enable them in Controls.")
-                    Text("Helper • " + (FileManager.default.isExecutableFile(atPath:Bundle.main.bundlePath+"/Contents/Helpers/ContactSource") ? "Installed, hardware unchecked" : "Unavailable in this build"))
-                    Text("Built-in brightness • " + (m.light == nil ? "Unavailable":"Available"))
+    private func lesson(_ title:String,_ detail:String,icon:String,isTools:Bool) -> some View {
+        Button {
+            tools = isTools
+            tried = false
+            step = 1
+        } label: {
+            HStack(spacing:14) {
+                Image(systemName:icon).font(.title2)
+                    .foregroundStyle(isTools ? Color.purple : Color.flow)
+                    .frame(width:42,height:42)
+                    .background((isTools ? Color.purple : Color.flow).opacity(0.13),in:RoundedRectangle(cornerRadius:12))
+                VStack(alignment:.leading,spacing:4) {
+                    Text(title).font(.headline)
+                    Text(detail).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 }
-                Text("Setup requests no Accessibility or Input Monitoring permission.")
-                    .font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Image(systemName:"chevron.right").foregroundStyle(.secondary)
+            }.padding(14).background(.primary.opacity(0.04),in:RoundedRectangle(cornerRadius:16))
+                .overlay(RoundedRectangle(cornerRadius:16).stroke(.primary.opacity(0.09)))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private var nextSteps: some View {
+        VStack(alignment:.leading,spacing:15) {
+            Heading("You’re ready to explore", "Choose what to enable. You can come back to Learn FLOW at any time.")
+            Card {
+                Label(tools ? "Open your tools" : "Turn gestures on when ready",systemImage:tools ? "square.grid.2x2":"hand.draw")
+                    .font(.headline)
+                Text(details).fixedSize(horizontal:false,vertical:true)
+                if tools {
+                    Text("Control + Option + Space is optional. It opens the picker without launching a tool.")
+                    if unavailable { Text("That shortcut is unavailable. Try the FLOW menu instead.").foregroundStyle(.orange) }
+                } else {
+                    if turns?.proposal != nil {
+                        Text("Review turns to see the suggested changes before saving. Your custom app rules stay in place.")
+                    }
+                    Text("To use volume and mute, enable Sound before starting gestures.")
+                    DisclosureGroup("Hardware and privacy") {
+                        VStack(alignment:.leading,spacing:6) {
+                            Text("Physical gestures use a helper and a private macOS framework. Setup requests no Accessibility or Input Monitoring permission.")
+                            Text(FileManager.default.isExecutableFile(atPath:Bundle.main.bundlePath+"/Contents/Helpers/ContactSource") ? "Trackpad helper installed. Hardware unchecked." : "Trackpad helper unavailable in this build.")
+                            Text(m.light == nil ? "Built-in brightness unavailable." : "Built-in brightness available.")
+                        }.foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    }
+                }
+            }
+            Card {
+                HStack {
+                    Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:28,height:28)
+                    Text("Find FLOW at the top of your screen").font(.headline)
+                }
+                Text("Click the blue ribbon in the menu bar. Choose Pause to stop gestures and shortcuts, or Learn to return here.")
+                    .fixedSize(horizontal:false,vertical:true)
             }
         }
     }
 
     private var practice: some View {
         VStack(alignment:.leading,spacing:14) {
-            Heading("Try it here",tools ? "Choose a sample tool. Nothing opens." : "Watch the path and try a direction. No trackpad input or system changes.")
+            Heading(tools ? "Choose a tool" : "Watch a gesture", tools ? "Click a tool to preview your selection. Nothing opens." : "Click a direction below. You only need to watch the picture. No gesture or key press is required.")
             if tools {
                 Card {
                     if candidate.action == .tools {
@@ -204,8 +243,7 @@ struct SetupView: View {
                                     .contentShape(Rectangle())
                             }.buttonStyle(.plain)
                         }
-                        if tried { Label("Selection rehearsed",systemImage:"checkmark.circle.fill").foregroundStyle(.green) }
-                        if unavailable { Text("⌃⌥Space is unavailable. Use the menu bar or review the shortcut in Settings.").foregroundStyle(.orange) }
+                        if tried { Label("Preview complete. Click Next to see where to find your tools.",systemImage:"checkmark.circle.fill").foregroundStyle(.green) }
                     } else {
                         Text("The Default profile has Quick Tools disabled. Edit the profile to reassign it.")
                     }
@@ -218,8 +256,7 @@ struct SetupView: View {
                 Text("Open Gesture check to see which rules are active and review each app. Your settings stay unchanged.")
                     .fixedSize(horizontal:false,vertical:true)
             }
-            Text("Closing the window leaves the ribbon icon in your menu bar. Choose Pause FLOW there to stop gestures and release the shortcut.")
-                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+
         }
     }
 

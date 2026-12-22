@@ -76,36 +76,38 @@ struct SetupTurnPreview:View {
                     Text(route.match.action.rawValue).font(.headline)
                     Text(instruction(route)).fixedSize(horizontal:false,vertical:true)
                     HStack {
-                        Button(edge.vertical ? "Try up" : "Try right") { play(true) }
-                        Button(edge.vertical ? "Try down" : "Try left") { play(false) }
+                        Button(edge.vertical ? "Show up" : "Show right") { play(true) }
+                        Button(edge.vertical ? "Show down" : "Show left") { play(false) }
                     }
                 }
             }
-            if let result { Text(result).font(.callout).fixedSize(horizontal:false,vertical:true) }
+            if let result {
+                Label(result,systemImage:"checkmark.circle.fill").font(.callout).fixedSize(horizontal:false,vertical:true)
+            }
             Divider()
-            Text("Simulation across \(plan.source.profiles.count) profiles").font(.headline)
-            let summary = plan.before == 0 ? "No unintended matches in \(plan.ordinary) ordinary movements." :
-                "Unintended matches dropped from \(plan.before) to 0 in \(plan.ordinary) ordinary movements."
-            Text("All \(plan.intended) intended gestures matched. " + summary)
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            if plan.proposal != nil {
-                Text("Only Default activation changes. Custom app rules stay in place. Review before saving.")
+            DisclosureGroup("How these turns were checked") {
+                let summary = plan.before == 0 ? "No unintended matches in \(plan.ordinary) ordinary movements." :
+                    "Unintended matches dropped from \(plan.before) to 0 in \(plan.ordinary) ordinary movements."
+                Text("All \(plan.intended) simulated gestures matched. " + summary)
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                if plan.proposal != nil {
+                    Text("Only the Default profile changes. Your custom rules stay in place.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                }
             }
         }
     }
 
     private func instruction(_ route:LiveRoute) -> String {
-        let key = route.tuning.key.map { "Press and hold " + $0.rawValue + " just before touching. " } ?? ""
-        return key + (edge.vertical ? "Move a little inward, then slide up or down and lift." :
-            "Start at the center of this edge. Move inward, slide sideways and lift.")
+        let start = edge.vertical ? "Start inside the highlighted side." : "Start in the middle of this edge."
+        return start + " " + route.movementHint
     }
 
     private func play(_ direction:Bool) {
         guard let example = plan.simulate(edge,forward:direction) else { return }
         forward = direction
         replay += 1
-        tried = true
-        result = example.explanation
+        tried = example.previewResult != nil
+        result = example.previewResult.map { $0 + " in the preview. Nothing changed on your Mac." } ?? example.explanation
     }
 }

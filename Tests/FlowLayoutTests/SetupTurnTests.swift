@@ -5,6 +5,18 @@ import XCTest
 @testable import FlowCore
 
 final class SetupTurnTests:XCTestCase {
+    func testBeginnerTextUsesRouterDirectionAndExistingOverrides() throws {
+        var c = Config()
+        c.flip = true
+        c.reverse = true
+        let plan = try XCTUnwrap(SetupTurns.check(c))
+        XCTAssertEqual(plan.simulate(.right,forward:true)?.previewResult,"Volume decreases")
+        XCTAssertEqual(plan.simulate(.left,forward:false)?.previewResult,"Brightness increases")
+        XCTAssertEqual(plan.simulate(.bottom,forward:true)?.previewResult,"Previous track")
+        XCTAssertEqual(plan.simulate(.top,forward:true)?.previewResult,"Quick Tools appears")
+        XCTAssertNil(Rehearsal(.drag,edge:.right,config:plan.preview,app:"*").previewResult)
+    }
+
     func testDefaultExamplesUseActualRouterAndNeverRecommendResidualRisk() throws {
         let c = Config()
         let plan = try XCTUnwrap(SetupTurns.check(c))

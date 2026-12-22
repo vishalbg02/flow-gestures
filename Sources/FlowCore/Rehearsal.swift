@@ -10,6 +10,7 @@ package struct Rehearsal: Identifiable {
     package var id: String { attempt.rawValue }
     package let action: Action?
     package let explanation: String
+    package let previewResult: String?
     package var deliberate: Bool { attempt == .forward || attempt == .backward }
     package var unexpected: Bool { !deliberate && action != nil }
     package init(_ test: Attempt, edge: Trigger, config: Config, app: String, pin: String? = nil, recentPoint: Bool = false) {
@@ -40,6 +41,14 @@ package struct Rehearsal: Identifiable {
         }
         let result = router.receive(Frame(1+Double(count+1)/50,0,0,count:0),config:config,app:app,pinned:pin,current:key,soundEnabled:true)
         action = result == nil ? nil : router.matched.map { config.resolve($0,app:app,pinned:pin).action }
+        switch result {
+        case .brightness(let delta): previewResult = delta > 0 ? "Brightness increases" : "Brightness decreases"
+        case .volume(let delta): previewResult = delta > 0 ? "Volume increases" : "Volume decreases"
+        case .media(let command): previewResult = command.title
+        case .tools: previewResult = "Quick Tools appears"
+        case .mute: previewResult = "Mute toggles"
+        case nil: previewResult = nil
+        }
         if let result {
             switch result {
             case .media(let cmd): explanation = route.match.reason + " • " + cmd.title
