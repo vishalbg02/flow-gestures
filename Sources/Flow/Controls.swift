@@ -201,7 +201,7 @@ struct Controls: View {
                 Divider()
                 Text("The profile above is for review. Live rules follow the frontmost app or your pin. For Fresh, press the key within half a second before touching the edge. Keep holding it, slide at least 12% along the pad and lift. Quick Tools waits for a selection.").fixedSize(horizontal:false,vertical:true)
                 if Studio.edges.contains(where:{ m.config.tuning(for:$0,app:m.selected).usesTurn }) {
-                    Label("Inward turn • Move up to the bend, then slide along the edge. For keyed turns, press the indicated key first and start in the middle half.",systemImage:"arrow.turn.up.left").fixedSize(horizontal:false,vertical:true)
+                    Label("Inward turn • Move a little toward the center. From a side edge, turn up or down. From the top or bottom, start near the middle and turn left or right. Lift to finish.",systemImage:"arrow.turn.up.left").fixedSize(horizontal:false,vertical:true)
                     if let tapKey = m.config.tuning(for:.bottom,app:m.selected).bottomTapKey {
                         Text("Center turn • Start in the middle third of the bottom 6%. Move up slightly, then slide across at least 18% of the pad. No key. Bottom double taps require a fresh \(tapKey.rawValue) press.").fixedSize(horizontal:false,vertical:true)
                     }

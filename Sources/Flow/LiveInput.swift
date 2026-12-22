@@ -2,6 +2,18 @@ import AppKit
 import SwiftUI
 import FlowCore
 
+/// Only active for an explicitly requested filter. Recheck at level release
+/// even if the last periodic check was recent. Neither query opens a prompt.
+struct StabilizationWatch {
+    private var checked:Double?
+    mutating func healthy(at now:Double,committing:Bool,available:() -> Bool,trusted:() -> Bool) -> Bool {
+        if !committing, let checked, (0..<1).contains(now-checked) { return true }
+        guard available(), trusted() else { checked = nil; return false }
+        checked = now
+        return true
+    }
+}
+
 /// Independent of the foreground practice session. Only one helper can be active.
 @MainActor final class LiveInput {
     private var child: Process?
@@ -14,6 +26,7 @@ import FlowCore
     private weak var feedback: Feedback?
     private var contacting = false
     private let motion = PointerGate()
+    private var watch = StabilizationWatch()
     private var soundBase: SoundSnapshot?
     private var baseline: ScreenLevel?
     private var lastHUD: Int?
@@ -29,6 +42,7 @@ import FlowCore
         baseline = nil; lastHUD = nil; source = nil
     }
     func stop() {
+        watch = StabilizationWatch()
         motion.close()
         token = UUID()
         timer?.invalidate(); timer = nil
@@ -45,6 +59,7 @@ import FlowCore
         if owner.stabilize {
             if AXIsProcessTrusted() && motion.open() { motion.focused = true }
             else {
+                motion.close()
                 owner.stabilize = false
                 owner.notice = "Pointer stabilization unavailable. Check Accessibility and the built-in trackpad."
             }
@@ -75,6 +90,7 @@ import FlowCore
                 guard let self, self.token == id, let owner else { return }
                 let now = self.time
                 guard self.check(owner,now:now) else { return }
+                self.checkStabilization(owner,now:now,committing:false)
                 if self.contacting && now-self.lastFrame > 0.12 { self.invalidate() }
                 self.router.sample(Self.modifiers,at:now,button:NSEvent.pressedMouseButtons != 0)
                 if self.router.preview == nil || !owner.stabilize { self.motion.release() }
@@ -86,6 +102,18 @@ import FlowCore
         }
         timer = watch; RunLoop.main.add(watch,forMode:.common)
     }
+    private func checkStabilization(_ owner:Workspace,now:Double,committing:Bool) {
+        guard owner.stabilize,
+              !watch.healthy(at:now,committing:committing,available:{ motion.available },
+                             trusted:{ AXIsProcessTrusted() }) else { return }
+        // Cancel the current stroke and clear its baselines before a buffered
+        // release can change a level. Unrelated future gestures stay available.
+        invalidate()
+        motion.close()
+        owner.stabilize = false
+        owner.notice = "Pointer stabilization stopped. Check Accessibility and restart gestures to use it again."
+    }
+
     private func ended(_ id: UUID, owner: Workspace?, clean: Bool) {
         guard id == token,let owner,owner.live else { return }
         invalidate()
@@ -135,6 +163,9 @@ import FlowCore
         if frame.approaching {
             if contacting { invalidate() }
             return
+        }
+        if contacting && frame.count == 0 && router.preview != nil {
+            checkStabilization(owner,now:now,committing:true)
         }
         let wasDown = contacting
         contacting = frame.count > 0

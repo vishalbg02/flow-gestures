@@ -35,7 +35,7 @@ struct FeedbackSettings: View {
                     m.issue = "This experimental option requires Accessibility for FLOW. Enable it in System Settings → Privacy & Security → Accessibility, then reopen FLOW. Other gestures work without it."
                 } else { m.stabilize = value }
             })).disabled(m.live || m.paused || m.runtime.running)
-            Text("Experimental • This session only. Movement before recognition can still move the pointer. Stop gestures before changing this setting.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Text("Experimental • This session only. Movement before recognition can move the pointer. If the filter or Accessibility access stops, FLOW cancels the current slide and turns stabilization off.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
     }
 }
