@@ -3,7 +3,7 @@
 
 **Product review · Updated 22 December 2026 · P0 in progress**
 
-[FLOW 0.5.9 · Everyday testing and source distribution](Documentation/Native-Preview/Everyday-0.5.9/README.md)
+[FLOW 0.6.1 · Setup and app exclusions](Documentation/Native-Preview/Setup-0.6.1/README.md) · [Everyday testing](Documentation/Native-Preview/Everyday-0.5.9/README.md)
 
 [Launch feature checklist](Documentation/Planning/Launch-Features.md) · [Native app design](Documentation/Planning/Native-Design.md) · [Feasibility and first 14 days](Documentation/Planning/Feasibility.md)
 
@@ -130,8 +130,8 @@ These are the original solo full-time estimates for the core. The expanded launc
 2. **First support target** — start on Apple silicon, propose macOS 15 as a candidate floor and test 15, 26 and 27 before publishing compatibility. Keep Intel open pending actual test hardware.
 3. **Release** — retain FLOW provisionally, Apache 2.0 proposed, free source distribution first. Settle the public brand and identifier before release investment.
 
-**Current state · 22 December 2026** — [FLOW 0.5.9](Documentation/Native-Preview/Everyday-0.5.9/README.md) is installed locally. Default left and right now use inward turns. Top and bottom require a fresh Option press and a turn. The migration preserves app overrides and the previous settings for Undo. The latest baseline had 20 unintended matches across 170 simulated ordinary movements. The new rules had none, retained 50 of 50 intended matches and recovered all 120 follow-up slides after interruptions.
+**Current state · 22 December 2026** — [FLOW 0.6.1](Documentation/Native-Preview/Setup-0.6.1/README.md) includes the turn setup and exclusion review. Default left and right now use inward turns. Top and bottom require a fresh Option press and a turn. The migration preserves app overrides and the previous settings for Undo. The latest baseline had 20 unintended matches across 170 simulated ordinary movements. The new rules had none, retained 50 of 50 intended matches and recovered all 120 follow-up slides after interruptions.
 
-Two partial everyday checks on 0.5.6 observed 380 and 489 touches with zero proposed actions. The second stopped at the helper restart boundary. The passive test in 0.5.9 uses one bounded helper for the entire half hour. See the current report for physical evidence and limits. [Earlier physical results](Documentation/Native-Preview/Reliability-0.5.5/README.md) and the [P0 lab](TrackpadLab/Evidence/RESULTS.md) remain historical baselines.
+Two partial everyday checks on 0.5.6 observed 380 and 489 touches with zero proposed actions. The second stopped at the helper restart boundary. The passive test in 0.5.9 uses one bounded helper for the entire half hour. A later check was manually stopped after 123 seconds. The [everyday report](Documentation/Native-Preview/Everyday-0.5.9/README.md) records the partial evidence and limits. [Earlier physical results](Documentation/Native-Preview/Reliability-0.5.5/README.md) and the [P0 lab](TrackpadLab/Evidence/RESULTS.md) remain historical baselines.
 
 The [Homebrew formula](Documentation/Planning/Homebrew.md) builds from source. A local test tap exercised installation, upgrade and removal with test settings. The repository remains private. Launch still requires license and asset review, public download verification, and hardware and user qualification.

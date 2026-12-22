@@ -24,7 +24,9 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current preview
 
-[FLOW 0.5.9](Documentation/Native-Preview/Everyday-0.5.9/README.md) adds a guided everyday test, saved coverage reports, better recognition of sparsely sampled turns and separate upgrade guidance for source builds and Homebrew.
+[FLOW 0.6.1](Documentation/Native-Preview/Setup-0.6.1/README.md) previews recommended turns during setup, flags apps that would lose exclusions and cancels pending level changes if pointer stabilization loses access. [Everyday use](Documentation/Native-Preview/Everyday-0.5.9/README.md) describes the separate passive check and its limits.
+
+<img src="Documentation/Native-Preview/Setup-0.6.1/SetupTurns.png" alt="Preview a recommended right-edge turn without changing the volume" width="440">
 
 <img src="Documentation/Native-Preview/Progress-0.5.4/MenuReady.png" alt="FLOW session review with six assignments and a warning on the top edge" width="340">
 
