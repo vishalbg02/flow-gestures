@@ -72,7 +72,13 @@ struct SetupView: View {
     @State private var tools = true
     @State private var step = 0
     @State private var tried = false
-    @State private var level = 0.4
+    @State private var checked:Config?
+    @State private var recommendation:SetupTurns?
+    private var turns:SetupTurns? {
+        guard let recommendation, recommendation.source == m.config, m.pinned == nil,
+              !recommendation.examples.isEmpty else { return nil }
+        return recommendation
+    }
     @State private var unavailable = false
     private var still: Bool { systemReduce || m.reduce }
     private var candidate: Match { m.config.resolve(.shortcut,app:"*") }
@@ -108,13 +114,31 @@ struct SetupView: View {
                                     .buttonStyle(PrimaryButton()).disabled(!tried || m.paused)
                             }
                         } else {
-                            Button("Review edge rules") { finish(.controls) }
-                                .buttonStyle(PrimaryButton()).disabled(!tried)
+                            Button(turns?.proposal == nil ? "Open gesture check" : "Review turns") {
+                                let plan = turns
+                                finish(.audit)
+                                if let plan, let proposal = plan.proposal {
+                                    m.reviewAuditDraft(proposal,from:plan.source)
+                                }
+                            }.buttonStyle(PrimaryButton()).disabled(checked != m.config || (turns != nil && !tried))
                         }
                     }
                 }
             }
         }.animation(still ? nil:.smooth(duration:0.23),value:step)
+        .onChange(of:tools) { _,_ in tried = false }
+        .task(id:tools ? nil : m.config) {
+            guard !tools else { return }
+            let source = m.config
+            checked = nil
+            recommendation = nil
+            tried = false
+            let worker = Task.detached(priority:.userInitiated) { SetupTurns.check(source) }
+            let result = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+            guard !Task.isCancelled, source == m.config else { return }
+            recommendation = result
+            checked = source
+        }
     }
 
     private var welcome: some View {
@@ -131,12 +155,12 @@ struct SetupView: View {
                     Text("Make your Mac flow.").font(.system(size:24,weight:.bold))
                 }.padding(22).foregroundStyle(.white)
             }.frame(height:178).clipShape(RoundedRectangle(cornerRadius:20))
-            Text("Try an app launcher or rehearse an edge gesture. The preview keeps your Mac’s settings untouched.")
+            Text("Try a turn at the edge of your trackpad, or explore Quick Tools. Nothing runs during the preview.")
                 .font(.title3).fixedSize(horizontal:false,vertical:true)
             HStack(spacing:15) {
-                Button("Try Quick Tools") { tools = true; step = 1 }.buttonStyle(PrimaryButton())
+                Button("Try trackpad edges") { tools = false; step = 1 }.buttonStyle(PrimaryButton())
+                Button("Try Quick Tools") { tools = true; step = 1 }.buttonStyle(.link)
                 Button("Set up manually") { finish(.settings) }.buttonStyle(.link)
-                Button("Try an edge") { tools = false; step = 1 }.buttonStyle(.link)
             }
         }
     }
@@ -168,9 +192,9 @@ struct SetupView: View {
 
     private var practice: some View {
         VStack(alignment:.leading,spacing:14) {
-            Heading("Try it here",tools ? "Choose a sample tool. Nothing opens." : "Drag up or down on the illustration to change the preview level.")
-            Card {
-                if tools {
+            Heading("Try it here",tools ? "Choose a sample tool. Nothing opens." : "Watch the path and try a direction. No trackpad input or system changes.")
+            if tools {
+                Card {
                     if candidate.action == .tools {
                         ForEach(candidate.tools) { item in
                             Button {
@@ -185,21 +209,14 @@ struct SetupView: View {
                     } else {
                         Text("The Default profile has Quick Tools disabled. Edit the profile to reassign it.")
                     }
-                } else {
-                    HStack {
-                        GlassPad(edge:.left,action:.brightness,value:level,label:"",showMeter:false)
-                            .frame(width:236,height:140)
-                            .gesture(DragGesture().onChanged { drag in
-                                level = min(1,max(0,1-drag.location.y/140)); tried = true
-                            })
-                        Spacer()
-                        VStack {
-                            Text("\(Int((level*100).rounded()))%").font(.largeTitle.monospacedDigit())
-                            Button("Try one step") { level = level >= 1 ? 0.5:min(1,level + 0.05); tried = true }
-                        }
-                        Spacer()
-                    }
                 }
+            } else if checked != m.config {
+                ProgressView("Checking your edge rules…")
+            } else if let turns {
+                SetupTurnPreview(plan:turns,tried:$tried)
+            } else {
+                Text("Open Gesture check to see which rules are active and review each app. Your settings stay unchanged.")
+                    .fixedSize(horizontal:false,vertical:true)
             }
             Text("Closing the window leaves the ribbon icon in your menu bar. Choose Pause FLOW there to stop gestures and release the shortcut.")
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
