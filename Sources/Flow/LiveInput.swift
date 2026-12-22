@@ -100,7 +100,10 @@ import FlowCore
         let status = child.isRunning ? nil : child.terminationStatus
         switch stream.health(now:now,wall:Date(),exitStatus:status) {
         case .reading: return true
-        case .finishing: break // Recheck on the next timer tick.
+        case .finishing:
+            // The helper can exit before the reader observes EOF. Drop the
+            // current preview and pointer lease while waiting for the drain.
+            invalidate()
         case .rotate:
             owner.liveNote = "Reconnecting…"
             begin(owner,waitForLift:stream.waitForLift)
@@ -127,7 +130,7 @@ import FlowCore
         guard token == id,let owner,owner.live else { return }
         let now = time
         guard check(owner,now:now) else { return }
-        if line == "READY", stream.handshake() { owner.liveNote = "Ready in other apps"; return }
+        if line == "READY", stream.handshake(at:now) { owner.liveNote = "Ready in other apps"; return }
         guard let frame = stream.parse(line) else { owner.endLive("Incomplete trackpad data. Enable gestures again to retry."); return }
         if frame.approaching {
             if contacting { invalidate() }

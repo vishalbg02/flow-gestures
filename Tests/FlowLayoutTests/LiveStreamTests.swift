@@ -28,6 +28,55 @@ final class LiveStreamTests: XCTestCase {
         XCTAssertNil(stream.parse("F 3 2.03 0 0 0 0 0 0"))
     }
 
+    func testPacketsMustMatchTheHelperBeforeCountingAsLift() throws {
+        var stream = ready()
+        XCTAssertNotNil(stream.parse("F 1 2.0 1 9 4 0.98 0.5 12"))
+        for payload in [
+            "0 0 4 0 0 0", "0 9 0 0 0 0", "0 0 0 0.1 0 0", "0 0 0 0 0 5",
+            "2 8 0 0 0 0", "1 9 4 1.1 0 5", "1 9 3 0 -0.1 5",
+            "1 9 4 0 0 -2", "1 9 4 0 0 100000001", "1 9 5 0 0 5", "1 9 1 0 -0.01 0"
+        ] {
+            XCTAssertNil(stream.parse("F 2 2.01 " + payload),payload)
+        }
+        let release = try XCTUnwrap(stream.parse("F 2 2.02 1 9 5 0.98 0.7 0"))
+        XCTAssertEqual(release.count,0)
+        XCTAssertFalse(release.approaching)
+        XCTAssertEqual(stream.parse("F 3 2.03 1 5 2 1 0 0")?.approaching,true)
+        XCTAssertEqual(stream.parse("F 4 2.04 1 5 3 -0.05 1.05 0")?.count,1)
+        XCTAssertEqual(stream.parse("F 5 2.05 32 0 0 0 0 0")?.count,32)
+        XCTAssertEqual(stream.parse("F 6 2.06 0 0 0 0 0 0")?.count,0)
+    }
+
+    func testWarmupStartsAtReadyAndUsesSampleAndDeliveryTimes() {
+        for delay in [0.0,0.6,2.8] {
+            let armed = 1 + delay
+            var stream = LiveStream(start:1,wall:wall)
+            XCTAssertFalse(stream.accepts(Frame(armed,0.96,0.5),now:armed))
+            XCTAssertTrue(stream.handshake(at:armed))
+            // A touch captured during the guard arrives 40 ms late.
+            XCTAssertFalse(stream.accepts(Frame(armed+0.44,0.96,0.5),now:armed+0.48))
+            XCTAssertFalse(stream.accepts(Frame(armed+0.50,0.84,0.5),now:armed+0.51))
+            XCTAssertFalse(stream.accepts(Frame(armed+0.54,0,0,count:0),now:armed+0.55))
+            XCTAssertTrue(stream.accepts(Frame(armed+0.60,0.96,0.5),now:armed+0.61))
+        }
+        var timeout = LiveStream(start:1,wall:wall)
+        XCTAssertFalse(timeout.handshake(at:0.99))
+        XCTAssertFalse(timeout.handshake(at:4.01))
+    }
+
+    func testNoPacketsOrLateRotationAfterFirstShutdownSignal() {
+        for exitFirst in [true,false] {
+            var stream = ready()
+            if !exitFirst { stream.finish(at:616) }
+            XCTAssertEqual(stream.health(now:616,wall:wall,exitStatus:exitFirst ? 0 : nil),.finishing)
+            XCTAssertNil(stream.parse("F 1 616.01 0 0 0 0 0 0"))
+            XCTAssertFalse(stream.accepts(Frame(616.01,0.96,0.5),now:616.02))
+            XCTAssertEqual(stream.health(now:616.1,wall:wall,exitStatus:nil),.finishing)
+            stream.finish(at:616.51)
+            XCTAssertEqual(stream.health(now:616.51,wall:wall,exitStatus:0),.disconnected)
+        }
+    }
+
     func testFocusChangeDropsBufferedContactUntilLift() {
         for touching in [true,false] {
             var stream = ready()

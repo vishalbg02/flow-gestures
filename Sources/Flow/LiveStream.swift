@@ -13,8 +13,10 @@ struct LiveStream {
     private var lastSample: Double?
     private var sequence: UInt32 = 0
     private var ended: Double?
+    private var exited: Double?
+    private var readyAt: Double?
     private var cutoff: Double
-    private(set) var ready = false
+    var ready: Bool { readyAt != nil }
     private(set) var waitForLift: Bool
 
     init(start: Double, wall: Date, waitForLift: Bool = false) {
@@ -24,9 +26,10 @@ struct LiveStream {
         cutoff = start
     }
 
-    mutating func handshake() -> Bool {
-        guard !ready && ended == nil else { return false }
-        ready = true
+    mutating func handshake(at now: Double? = nil) -> Bool {
+        let instant = now ?? start
+        guard !ready, ended == nil, exited == nil, (0...3).contains(instant - start) else { return false }
+        readyAt = instant
         return true
     }
 
@@ -35,7 +38,9 @@ struct LiveStream {
         if touching { waitForLift = true }
     }
 
-    mutating func finish(at now: Double) { ended = now }
+    mutating func finish(at now: Double) {
+        if ended == nil { ended = now }
+    }
 
     /// Check both in the timer and before consuming events. Uptime excludes
     /// sleep. A missed system notification must not resurrect buffered input.
@@ -45,25 +50,34 @@ struct LiveStream {
         guard (0...3).contains(gap) else { return .interrupted }
         let elapsed = now - start
         guard elapsed >= 0, elapsed <= 620, ready || elapsed <= 3 else { return .timeout }
-        if let ended {
-            // The pipe may close just before Foundation publishes the exit code.
-            guard ready, ended - start >= 614 else { return .disconnected }
-            guard let status = exitStatus else { return now - ended < 0.5 ? .finishing : .disconnected }
-            return status == 0 ? .rotate : .disconnected
-        }
-        // A late read from a dead helper must never confirm a gesture.
+        // Exit and EOF can arrive in either order. Stop routing immediately on
+        // the first signal and allow at most half a second for its counterpart.
         if let status = exitStatus {
-            return status == 0 && ready && elapsed >= 614 ? .finishing : .disconnected
+            guard status == 0 else { return .disconnected }
+            if exited == nil { exited = now }
         }
-        return .reading
+        guard ended != nil || exited != nil else { return .reading }
+        let first = min(ended ?? now,exited ?? now)
+        guard ready, first - start >= 614, (0..<0.5).contains(now - first) else { return .disconnected }
+        return ended != nil && exited != nil ? .rotate : .finishing
     }
 
     mutating func parse(_ line: String) -> Frame? {
-        guard ready, ended == nil,
-              let serial = line.split(separator:" ",maxSplits:2).dropFirst().first,
-              let next = UInt32(serial), next == sequence &+ 1,
-              let frame = Frame(line:line), frame.count <= 32,
+        guard ready, ended == nil, exited == nil else { return nil }
+        let prefix = line.split(separator:" ",maxSplits:6)
+        guard prefix.count == 7, let next = UInt32(prefix[1]), next == sequence &+ 1,
+              let contacts = Int(prefix[3]), let frame = Frame(line:line), frame.count <= 32,
               frame.time >= (lastSample ?? start - 0.002) else { return nil }
+        // Match ContactSource --speed before treating a packet as a lift.
+        // Frame normalizes single-finger approach and release to count zero.
+        if contacts != 1 {
+            guard frame.id == 0, prefix[5] == "0", frame.x == 0, frame.y == 0, frame.area == 0 else { return nil }
+        } else if frame.count == 1 {
+            guard (-0.05...1.05).contains(frame.x), (-0.05...1.05).contains(frame.y),
+                  (0...100_000_000).contains(frame.area) else { return nil }
+        } else {
+            guard (0...1).contains(frame.x), (0...1).contains(frame.y), frame.area == 0 else { return nil }
+        }
         lastSample = frame.time
         sequence = next
         return frame
@@ -72,9 +86,11 @@ struct LiveStream {
     /// Discard a queued contact that began before focus, pin or rule changes.
     /// A release following any rejected segment cannot commit its old preview.
     mutating func accepts(_ frame: Frame, now: Double) -> Bool {
-        guard !frame.approaching else { return false }
+        guard let readyAt, ended == nil, exited == nil, !frame.approaching else { return false }
         defer { if frame.count == 0 { waitForLift = false } }
-        guard !waitForLift, now - start > 0.45, frame.time > cutoff,
+        // A queued touch sampled during warmup cannot become a new stroke
+        // merely because the reader delivered it after the guard expired.
+        guard !waitForLift, frame.time > readyAt + 0.45, now > readyAt + 0.45, frame.time > cutoff,
               (-0.002...0.10).contains(now - frame.time) else {
             if frame.count > 0 { waitForLift = true }
             return false
