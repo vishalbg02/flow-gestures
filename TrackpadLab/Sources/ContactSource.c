@@ -83,6 +83,9 @@ int main(int argc,char **argv) {
     else if (!strcmp(argv[1],"--guided")) seconds=315;
     else if (!strcmp(argv[1],"--everyday")) seconds=615;
     else if (!strcmp(argv[1],"--speed")) {seconds=615;speedTrial=true;}
+    // The passive check stops at 1800 s. Allow five seconds for startup
+    // and scheduling, with the control pipe still closing on Stop or quit.
+    else if (!strcmp(argv[1],"--observe")) {seconds=1805;speedTrial=true;}
     else return 2;
     streaming=seconds>1;
     struct stat st;

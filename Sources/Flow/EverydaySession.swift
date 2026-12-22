@@ -56,7 +56,7 @@ import FlowCore
     private func connect() {
         let child = Process(), output = Pipe(), input = Pipe()
         child.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ContactSource")
-        child.arguments = ["--speed"]
+        child.arguments = ["--observe"]
         child.standardInput = input
         child.standardOutput = output
         child.standardError = FileHandle.nullDevice
@@ -102,11 +102,6 @@ import FlowCore
         case .reading:
             if run.elapsed(time) >= EverydayRun.duration { finish(nil); return false }
             return true
-        case .finishing: break
-        case .rotate:
-            disconnect()
-            self.run?.rotate(now:time,wall:wall)
-            connect()
         case .interrupted: stop(.sleep)
         default: stop(.stream)
         }

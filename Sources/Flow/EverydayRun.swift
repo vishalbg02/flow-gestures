@@ -60,13 +60,12 @@ struct EverydayRun {
     private var down = false
     private var lastTouch:Double?
     private var source:String?
-    private(set) var rotations = 0
     private(set) var interrupted = 0
     var counts:EverydayCounts { monitor.counts }
 
     init(config:Config,now:Double,wall:Date) {
         self.config = config
-        stream = LiveStream(start:now,wall:wall)
+        stream = LiveStream(start:now,wall:wall,purpose:.everyday)
         monitor = EverydayMonitor(config:config)
     }
 
@@ -88,12 +87,6 @@ struct EverydayRun {
         source = nil
         down = false
         lastTouch = nil
-    }
-
-    mutating func rotate(now:Double,wall:Date) {
-        interrupt(at:now)
-        stream = LiveStream(start:now,wall:wall,waitForLift:stream.waitForLift)
-        rotations += 1
     }
 
     mutating func eof(at now:Double) {
@@ -142,6 +135,6 @@ struct EverydayRun {
         for edge in Studio.edges { methods[edge.rawValue] = config.tuning(for:edge,app:"*").caption }
         return EverydayReport(version:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "local",
                               finished:finished,complete:complete && seconds == Self.duration,seconds:seconds,
-                              rotations:rotations,interrupted:interrupted,counts:counts,methods:methods)
+                              rotations:0,interrupted:interrupted,counts:counts,methods:methods)
     }
 }

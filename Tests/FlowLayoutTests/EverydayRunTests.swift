@@ -13,7 +13,7 @@ final class EverydayRunTests:XCTestCase {
         return try XCTUnwrap(GestureAudit.compareDefaults(c,reports:c.profiles.map { GestureAudit($0,config:c) })).draft
     }
 
-    func testThirtyMinutesAcrossRestartsAndAggregateOnlySave() throws {
+    func testThirtyMinutesWithoutRestartAndAggregateOnlySave() throws {
         var run = EverydayRun(config:try turns(),now:0,wall:wall)
         var serial = 0
         var complete = 0
@@ -23,14 +23,6 @@ final class EverydayRunTests:XCTestCase {
         for second in 1...1800 {
             let t = Double(second)
             let date = wall.addingTimeInterval(t)
-            if second.isMultiple(of:615) {
-                run.eof(at:t)
-                XCTAssertEqual(run.health(now:t,wall:date,status:0),.rotate)
-                run.rotate(now:t,wall:date)
-                XCTAssertTrue(run.ready(at:t+0.05))
-                serial = 0
-                continue
-            }
             XCTAssertEqual(run.health(now:t,wall:date,status:nil),.reading)
             if second.isMultiple(of:5) {
                 let hasMatch = second.isMultiple(of:60)
@@ -47,9 +39,9 @@ final class EverydayRunTests:XCTestCase {
             }
         }
         let result = run.report(now:1800.1,finished:wall,complete:true)
-        XCTAssertEqual(result.rotations,2)
+        XCTAssertEqual(result.rotations,0)
         XCTAssertEqual(result.seconds,1800)
-        XCTAssertEqual(result.counts.episodes,358)
+        XCTAssertEqual(result.counts.episodes,360)
         XCTAssertEqual(result.counts.matches,complete)
         XCTAssertEqual(result.counts.activeMinutes,30)
         XCTAssertEqual(result.counts.previews,complete)
@@ -68,6 +60,26 @@ final class EverydayRunTests:XCTestCase {
         try partial.save(to:folder)
         XCTAssertEqual(try Data(contentsOf:file),raw)
         XCTAssertTrue(FileManager.default.fileExists(atPath:folder.appendingPathComponent("everyday-partial.json").path))
+    }
+
+    func testPassiveDisconnectCannotRotateOrCountAsCompletion() throws {
+        for time in [369,615,1230,1799] {
+            var run = EverydayRun(config:Config(),now:0,wall:wall)
+            XCTAssertTrue(run.ready(at:0))
+            for second in 1...time {
+                let t = Double(second)
+                XCTAssertEqual(run.health(now:t,wall:wall.addingTimeInterval(t),status:nil),.reading)
+            }
+            let t = Double(time)
+            let end = wall.addingTimeInterval(t)
+            var eof = run
+            eof.eof(at:t)
+            XCTAssertEqual(eof.health(now:t,wall:end,status:nil),.disconnected)
+            XCTAssertEqual(run.health(now:t,wall:end,status:0),.disconnected)
+            XCTAssertEqual(run.health(now:t,wall:end,status:7),.disconnected)
+            XCTAssertFalse(run.report(now:t,finished:end,complete:true).complete)
+            XCTAssertEqual(run.health(now:t+4,wall:end.addingTimeInterval(4),status:nil),.interrupted)
+        }
     }
 
     func testForegroundStaleAndInterruptedPathsCannotCountAsMatches() throws {

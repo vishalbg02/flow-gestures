@@ -1,5 +1,5 @@
 """Independent synthetic validation using quarter ellipses with timing and position jitter.
-Usage: python3 Scripts/CheckTurnVariants.py replay-binary [previous-replay-binary] [--extended]
+Usage: python3 Scripts/CheckTurnVariants.py replay-binary [previous-replay-binary] [--extended] [--additional]
 """
 import csv,io,math,random,subprocess,sys
 
@@ -57,9 +57,13 @@ if __name__=='__main__':
     args=sys.argv[1:]
     extended='--extended' in args
     if extended: args.remove('--extended')
+    additional_sample='--additional' in args
+    if additional_sample: args.remove('--additional')
     if len(args) not in (1,2): raise SystemExit(__doc__)
     primary=[812503,320889,744031]
     additional=[104729,130363,155921,181081,206369,231779,257053,282571] if extended else []
+    # Extra paths reserved during the initial comparison of sparse leads.
+    if additional_sample: additional.extend(range(451000,451010))
     total=0
     for seed in primary+additional:
         stream=inputs(seed)

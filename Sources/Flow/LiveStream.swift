@@ -8,6 +8,8 @@ struct LiveStream {
         case reading, finishing, rotate, disconnected, interrupted, timeout
     }
 
+    enum Purpose { case live, everyday }
+    private let purpose:Purpose
     let start: Double
     private var lastCheck: Date
     private var lastSample: Double?
@@ -19,7 +21,8 @@ struct LiveStream {
     var ready: Bool { readyAt != nil }
     private(set) var waitForLift: Bool
 
-    init(start: Double, wall: Date, waitForLift: Bool = false) {
+    init(start: Double, wall: Date, waitForLift: Bool = false, purpose:Purpose = .live) {
+        self.purpose = purpose
         self.start = start
         self.lastCheck = wall
         self.waitForLift = waitForLift
@@ -49,7 +52,13 @@ struct LiveStream {
         lastCheck = wall
         guard (0...3).contains(gap) else { return .interrupted }
         let elapsed = now - start
-        guard elapsed >= 0, elapsed <= 620, ready || elapsed <= 3 else { return .timeout }
+        let maximum:Double = purpose == .everyday ? 1810 : 620
+        guard elapsed >= 0, elapsed <= maximum, ready || elapsed <= 3 else { return .timeout }
+        // Passive observation has its own bounded helper. An exit before
+        // the UI deadline is always partial, even if the process exited cleanly.
+        if purpose == .everyday {
+            return ended == nil && exitStatus == nil ? .reading : .disconnected
+        }
         // Exit and EOF can arrive in either order. Stop routing immediately on
         // the first signal and allow at most half a second for its counterpart.
         if let status = exitStatus {
