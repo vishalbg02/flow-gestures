@@ -11,6 +11,8 @@ struct Editor: View {
     @State private var shortcut = ""
     @State private var toolMessage = ""
     @State private var reviewedShortcuts = false
+    @State private var reviewedExclusions = false
+    private var lostExclusions:Int { value.removedExclusions(from:m.config).count }
     private var needsReview: Bool { !value.addedShortcuts(comparedTo:m.config).isEmpty }
     var index: Int { value.profiles.firstIndex { $0.id == selected } ?? 0 }
     var profile: Profile { value.profiles[index] }
@@ -37,6 +39,10 @@ struct Editor: View {
                 }.frame(maxWidth:.infinity,alignment:.leading).padding(6)
             }
             Divider()
+            if tab == 3 && lostExclusions > 0 {
+                Toggle(lostExclusions == 1 ? "Allow FLOW in the previously excluded app" :
+                    "Allow FLOW in all \(lostExclusions) previously excluded apps",isOn:$reviewedExclusions)
+            }
             if tab == 3 && needsReview {
                 Toggle("I reviewed the new Apple Shortcuts on this Mac",isOn:$reviewedShortcuts)
             }
@@ -48,13 +54,14 @@ struct Editor: View {
                 Spacer()
                 if let error = value.error { Text(error).foregroundStyle(.red).lineLimit(3) }
                 if tab == 3 {
-                    Button("Save settings") { m.commit(value) }.buttonStyle(.borderedProminent).disabled(value.error != nil || value == m.config || (needsReview && !reviewedShortcuts))
+                    Button("Save settings") { m.commit(value) }.buttonStyle(.borderedProminent).disabled(value.error != nil || value == m.config || (needsReview && !reviewedShortcuts) || (lostExclusions > 0 && !reviewedExclusions))
                 } else { Button("Review changes") { tab = 3 }.buttonStyle(.borderedProminent) }
             }
         }.padding(22).frame(width:630,height:545)
         .background(Color(rgb:m.dark ? 0x121620 : 0xf8faff))
         .interactiveDismissDisabled()
-        .onChange(of:value.profiles) { _,_ in reviewedShortcuts = false }
+        .onChange(of:value) { _,_ in reviewedShortcuts = false; reviewedExclusions = false }
+        .onChange(of:m.config) { _,_ in reviewedShortcuts = false; reviewedExclusions = false }
         .onChange(of:selected) { _,_ in
             link = ""; title = ""; shortcut = ""; toolMessage = ""
         }

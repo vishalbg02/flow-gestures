@@ -98,6 +98,40 @@ struct Profiles: View {
     }
 }
 
+struct ExclusionReview:View {
+    let baseline:Config
+    @Binding var value:Config
+
+    var body:some View {
+        let affected = value.removedExclusions(from:baseline)
+        if !affected.isEmpty {
+            let restored = value.preservingExclusions(from:baseline)
+            VStack(alignment:.leading,spacing:8) {
+                Label(affected.count == 1 ? "One app would lose its exclusion" :
+                    "\(affected.count) apps would lose their exclusions",systemImage:"exclamationmark.triangle.fill")
+                    .font(.headline).foregroundStyle(.orange)
+                Text("Gestures and the Quick Tools shortcut could work in these apps again. Removing a profile makes the app follow Default.")
+                    .fixedSize(horizontal:false,vertical:true)
+                ForEach(affected) { app in
+                    VStack(alignment:.leading,spacing:2) {
+                        Text(app.name).bold().fixedSize(horizontal:false,vertical:true)
+                        Text(app.id).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal:false,vertical:true).textSelection(.enabled)
+                    }
+                }
+                Button(affected.count == 1 ? "Keep excluded" : "Keep all exclusions") {
+                    if let restored { value = restored }
+                }.disabled(restored == nil)
+                if restored == nil {
+                    Text("Check the draft and the 100-profile limit. You can restore individual exclusions below.")
+                        .font(.callout).fixedSize(horizontal:false,vertical:true)
+                }
+            }.padding(12).frame(maxWidth:.infinity,alignment:.leading)
+                .background(.orange.opacity(0.08),in:RoundedRectangle(cornerRadius:12))
+        }
+    }
+}
+
 struct ProfileReviewView: View {
     @EnvironmentObject private var m: Workspace
     @Binding var value: Config
@@ -167,6 +201,7 @@ struct ProfileReviewView: View {
                 }.frame(maxWidth:245)
             }
             Text("Automatic app selection · No actions run here. Saving replaces all profiles and keeps one backup.").foregroundStyle(.secondary)
+            ExclusionReview(baseline:m.config,value:$value)
             if let previous = fullDraft, previous.selection == value {
                 HStack {
                     Label(previous.limit ?? "Reviewing selected apps only",systemImage:"checkmark.circle")

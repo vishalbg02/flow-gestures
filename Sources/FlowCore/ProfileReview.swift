@@ -292,6 +292,22 @@ extension Config {
             ProfileImpact($0,old:baseline,new:self)
         }
     }
+    /// A missing app falls back to Default and therefore loses its exclusion.
+    /// Use the old names and identifiers so a renamed import stays recognizable.
+    package func removedExclusions(from baseline:Config) -> [Profile] {
+        let protected = Set(profiles.filter(\.excluded).map(\.id))
+        return baseline.profiles.filter { $0.id != "*" && $0.excluded && !protected.contains($0.id) }
+    }
+
+    /// Keep a batch atomic when an import is near the 100-profile limit.
+    package func preservingExclusions(from baseline:Config) -> Config? {
+        var copy = self
+        for profile in removedExclusions(from:baseline) {
+            guard copy.keepExclusion(for:profile.id,baseline:baseline) else { return nil }
+        }
+        return copy.error == nil ? copy : nil
+    }
+
     /// Reinstate a removed exclusion without reverting any other app or field.
     @discardableResult package mutating func keepExclusion(for app: String, baseline: Config) -> Bool {
         guard app != "*", let old = baseline.profiles.first(where:{ $0.id == app && $0.excluded }) else { return false }
