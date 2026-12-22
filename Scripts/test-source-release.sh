@@ -65,7 +65,8 @@ test "${#source_dir[@]}" = 1
 )
 if [[ -x /opt/homebrew/bin/brew ]]; then
     (cd "$first" && HOMEBREW_DEVELOPER=1 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 \
-        /opt/homebrew/bin/brew ruby "$root/Packaging/Homebrew/check-source.rb" "${source_dir[0]}")
+        /opt/homebrew/bin/brew ruby "$root/Packaging/Homebrew/check-source.rb")
+    ./Scripts/test-source-tap.sh
 else
     echo "SKIP Homebrew unavailable"
 fi
