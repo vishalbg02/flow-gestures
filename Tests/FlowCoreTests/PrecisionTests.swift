@@ -2,6 +2,56 @@ import XCTest
 @testable import FlowCore
 
 final class PrecisionTests: XCTestCase {
+    func testGuidanceResolvesInheritanceAndExclusions() {
+        var c = Config()
+        let safari = "com.apple.Safari"
+        XCTAssertEqual(c.precisionEdges(in:safari),[.left])
+        c.update(.left,app:"*",tuning:Tuning(key:nil,fresh:false,gain:1,inward:true))
+        XCTAssertEqual(c.precisionEdges(in:safari),[])
+        c.update(.left,app:safari,tuning:Tuning(key:.shift,fresh:true,gain:1))
+        XCTAssertEqual(c.precisionEdges(in:safari),[.left])
+        c.profiles[1].excluded = true
+        XCTAssertEqual(c.precisionEdges(in:safari),[])
+        c.update(.right,app:"*",tuning:Tuning(key:.command,fresh:false,gain:1))
+        XCTAssertTrue(c.precisionGuidance.contains("assign Option or Shift"))
+        XCTAssertTrue(c.precisionGuidance.contains("1/16"))
+        c.precise = true
+        XCTAssertFalse(c.precisionGuidance.contains("1/16"))
+        XCTAssertTrue(c.precisionGuidance.contains("1/64"))
+        for key in Key.allCases {
+            c.update(.right,app:"*",tuning:Tuning(key:key,fresh:true,gain:1))
+            c.precisionChord = true
+            let tip = LiveRoute(.right,config:c,app:"*",pinned:nil,soundEnabled:true).activationGuidance(config:c)
+            XCTAssertTrue(tip.contains(key.rawValue))
+            XCTAssertTrue(tip.contains("half a second"))
+            XCTAssertEqual(tip.contains("Shift + Option"),[Key.option,.shift].contains(key))
+        }
+    }
+
+    func testStudioLevelsAndRealRouteStayInSync() throws {
+        for action in [Action.volume,.brightness] {
+            for gain in [0.5,1,2] {
+                var c = Config()
+                c.update(.right,app:"*",action:action,tuning:Tuning(key:.option,fresh:true,gain:gain))
+                let route = LiveRoute(.right,config:c,app:"*",pinned:nil,soundEnabled:true)
+                for delta in [-0.8,-0.22,0.135,0.63] {
+                    let effect = try XCTUnwrap(route.effect(delta:delta,config:c))
+                    let change: Double
+                    switch effect {
+                    case .volume(let value),.brightness(let value): change = value
+                    default: XCTFail("Expected a level change"); return
+                    }
+                    for precise in [false,true] {
+                        for base in [0.11,0.551,0.96] {
+                            let live = LiveRoute.level(base:base,change:change,precise:precise,minimum:action == .volume ? 0 : 0.05)
+                            XCTAssertEqual(Studio.preview(base,delta:delta,gain:gain,action:action,precise:precise),live)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     func testFineSlidesByEdgeModifierAndAssignment() {
         for edge in Studio.edges {
             let start: Frame, slide: Frame

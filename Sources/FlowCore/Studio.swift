@@ -75,6 +75,12 @@ package enum Studio {
         guard let hit = areas.min(by: { $0.1 < $1.1 }), hit.1 <= 0.1 else { return current }
         return hit.0
     }
+    /// The on-screen pad previews level changes without requiring a physical activation.
+    package static func preview(_ base: Double, delta: Double, gain: Double, action: Action, precise: Bool) -> Double {
+        guard action == .volume || action == .brightness else { return projected(base,delta:delta,gain:gain) }
+        return LiveRoute.level(base:base,change:LiveRoute.scaledChange(delta,gain:gain),
+                               precise:precise,minimum:action == .volume ? 0 : 0.05)
+    }
     package static func projected(_ base: Double, delta: Double, gain: Double) -> Double {
         min(1,max(0,base+delta*gain/0.84))
     }

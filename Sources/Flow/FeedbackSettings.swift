@@ -25,10 +25,10 @@ struct FeedbackSettings: View {
             }.pickerStyle(.segmented).disabled(!m.config.haptics)
             Divider()
             Toggle("Always use fine steps (1/64)",isOn:toggle(\.precise))
-            Toggle("Shift + Option for temporary fine steps",isOn:Binding(get:{m.config.precisionChord == true},set:{ flag in
+            Toggle(m.config.precise ? "Also accept Shift + Option on eligible slides" : "Shift + Option for temporary fine steps",isOn:Binding(get:{m.config.precisionChord == true},set:{ flag in
                 var next = m.config; next.precisionChord = flag; m.commit(next)
-            })).disabled(m.config.precise)
-            Text("On Option or Shift level gestures, hold both keys before contact until you lift. Other slides use 1/16 steps. Changing settings stops live gestures.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }))
+            Text(m.config.precisionGuidance + " Changing settings stops live gestures.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Divider()
             Toggle("Stabilize pointer during a recognized level slide",isOn:Binding(get:{m.stabilize},set:{ value in
                 if value && !AXIsProcessTrusted() {

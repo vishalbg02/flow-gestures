@@ -50,12 +50,13 @@ package struct LiveRoute {
         case .zoom,.off: false
         }
     }
+    static func scaledChange(_ delta: Double, gain: Double) -> Double { delta * gain / 0.75 }
     func effect(delta: Double, config: Config) -> LiveEffect? {
         guard trigger.doubleTap || tuning.reachedSlide(delta) else { return nil }
         switch match.action {
-        case .volume where soundEnabled: return .volume(delta * tuning.gain / 0.75)
+        case .volume where soundEnabled: return .volume(Self.scaledChange(delta,gain:tuning.gain))
         case .mute where soundEnabled: return .mute
-        case .brightness: return .brightness(delta * tuning.gain / 0.75)
+        case .brightness: return .brightness(Self.scaledChange(delta,gain:tuning.gain))
         case .tracks: return .media((delta > 0) != config.reverse ? .next : .previous)
         case .play: return .media(.toggle)
         case .tools: return .tools(match)

@@ -207,10 +207,7 @@ struct StabilizationWatch {
             if percent != lastHUD {
                 let changed = lastHUD != nil || abs(level-base) > 0.0001
                 lastHUD = percent
-                if changed && owner.config.haptics {
-                    let style = owner.config.hapticStyle
-                    NSHapticFeedbackManager.defaultPerformer.perform(style == "light" ? .alignment : style == "strong" ? .generic : .levelChange,performanceTime:.now)
-                }
+                if changed { Feedback.tick(owner.config) }
                 if owner.config.hud {
                     let label = volume ? "Volume" : "Brightness"
                     owner.feedback.show("\(label) \(percent)% on lift",icon:volume ? "speaker.wave.2.fill":"sun.max.fill",still:owner.reduce,style:owner.config.hudStyle)
@@ -227,6 +224,11 @@ struct StabilizationWatch {
 }
 
 @MainActor final class Feedback {
+    static func tick(_ config: Config) {
+        guard config.haptics else { return }
+        let style = config.hapticStyle
+        NSHapticFeedbackManager.defaultPerformer.perform(style == "light" ? .alignment : style == "strong" ? .generic : .levelChange,performanceTime:.now)
+    }
     private var panel: NSPanel?
     private var hide: Task<Void,Never>?
     func close() { hide?.cancel(); panel?.orderOut(nil) }

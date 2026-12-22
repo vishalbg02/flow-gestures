@@ -10,6 +10,7 @@ struct GestureStudio: View {
     @State private var impulse = 0.0
     @State private var testing = false
     @State private var expanded = false
+    @State private var showActivationHelp = false
     @State private var replay: Task<Void,Never>?
     @State private var demo: Double?
     @State private var slider: Double?
@@ -22,6 +23,8 @@ struct GestureStudio: View {
     var tuning: Tuning { m.config.tuning(for:edge,app:m.selected) }
     var value: Double { demo ?? levels[action] ?? 0.5 }
     var label: String { Studio.readout(match,level:value,reverse:m.config.reverse) }
+    var levelSlide: Bool { action == .volume || action == .brightness }
+    var steps: Double { m.config.precise ? 64 : 16 }
     var still: Bool { reduce || m.reduce }
     var animation: Animation? { still ? nil:.smooth(duration:0.26) }
     var gain: Double { slider ?? tuning.gain }
@@ -67,7 +70,8 @@ struct GestureStudio: View {
             .frame(width:width,height:width/1.69)
             .focusable().focused($focused)
             .onKeyPress(keys:[.upArrow,.downArrow,.leftArrow,.rightArrow]) { key in
-                adjust(key.key == .upArrow || key.key == .rightArrow ? 0.02:-0.02)
+                let step = levelSlide ? 1 / steps : 0.02
+                adjust(key.key == .upArrow || key.key == .rightArrow ? step : -step)
                 return .handled
             }
             .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local)
@@ -83,7 +87,7 @@ struct GestureStudio: View {
                     guard action != .off, let start else { return }
                     var delta = edge.vertical ? -drag.translation.height*1.69/width:drag.translation.width/width
                     if edge.vertical && m.config.flip { delta = -delta }
-                    let next = Studio.projected(start,delta:delta,gain:gain)
+                    let next = Studio.preview(start,delta:delta,gain:gain,action:action,precise:m.config.precise)
                     impulse = max(-0.28,min(0.28,(value-next)*2))
                     setLevel(next)
                 }
@@ -96,10 +100,9 @@ struct GestureStudio: View {
             }
     }
     private func setLevel(_ n: Double) {
-        let v = max(0,min(1,n))
-        if m.config.haptics && Int(value*16) != Int(v*16) {
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment,performanceTime:.now)
-        }
+        let v = max(action == .brightness ? 0.05 : 0,min(1,n))
+        let changed = levelSlide ? abs(value-v) > 0.0001 : Int(value*16) != Int(v*16)
+        if changed { Feedback.tick(m.config) }
         levels[action] = v
     }
     private func adjust(_ n: Double) {
@@ -173,6 +176,18 @@ struct GestureStudio: View {
             }
             Divider()
             row("key","Activation",height) {
+                Button { showActivationHelp = true } label: {
+                    Image(systemName:"questionmark.circle")
+                }.buttonStyle(.plain).foregroundStyle(.secondary)
+                    .accessibilityLabel("Activation tips and possible shortcut conflicts")
+                    .help("Activation tips and possible shortcut conflicts")
+                    .popover(isPresented:$showActivationHelp) {
+                        VStack(alignment:.leading,spacing:10) {
+                            Text(tuning.caption).font(.headline)
+                            Text(LiveRoute(edge,config:m.config,app:m.selected,pinned:nil,soundEnabled:true)
+                                .activationGuidance(config:m.config)).fixedSize(horizontal:false,vertical:true)
+                        }.frame(width:260,alignment:.leading).padding(18)
+                    }
                 Menu {
                     ForEach(Key.allCases,id:\.self) { key in
                         Button(key.rawValue+" + Slide") { save(nil,Tuning(key:key,fresh:false,gain:gain)) }
