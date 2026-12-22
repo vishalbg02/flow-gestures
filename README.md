@@ -24,6 +24,10 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current preview
 
+[FLOW 0.8.0](Documentation/Native-Preview/Controls-0.8.0/README.md) adds **Learn FLOW**, interactive slide and double-tap guides in the menu bar, a full-screen button beside Search and a larger trackpad preview. Both previous synthetic turn misses are covered by regression tests.
+
+<img src="Documentation/Native-Preview/Controls-0.8.0/ControlsFull.png" alt="FLOW Controls in the wide layout" width="820">
+
 [FLOW 0.7.0](Documentation/Native-Preview/Precision-0.7.0/README.md) aligns the on-screen preview with live level steps, separates precision slides from bottom taps and preserves inherited bindings on swap undo. Optional GitHub release checks start off. See the test report for simulated timing, real process handoffs and Homebrew upgrade results.
 
 [FLOW 0.6.1](Documentation/Native-Preview/Setup-0.6.1/README.md) previews recommended turns during setup, flags apps that would lose exclusions and cancels pending level changes if pointer stabilization loses access. [Everyday use](Documentation/Native-Preview/Everyday-0.5.9/README.md) describes the separate passive check and its limits.
