@@ -82,6 +82,7 @@ struct MenuSession: Equatable {
 }
 
 struct MenuSessionReview: View {
+    @Environment(\.colorScheme) private var scheme
     let plan: MenuSession
     let inventory: HardwareInventory?
     let current: Bool
@@ -104,29 +105,39 @@ struct MenuSessionReview: View {
         let ready = current && plan.hasAction && report?.canStart(plan.scope,inventory:inventory) == true
         let risks = current ? report?.flagged[plan.effectiveProfile] ?? [] : []
         let warning = current && report?.scope == plan.scope && report?.flagged.isEmpty == false
-        VStack(alignment:.leading,spacing:11) {
-            VStack(alignment:.leading,spacing:9) {
-                Text("Gestures for this session").font(.headline)
+        let caution = Color(rgb:scheme == .dark ? 0xffc36c:0x964900)
+        VStack(alignment:.leading,spacing:10) {
+            VStack(alignment:.leading,spacing:8) {
+                HStack {
+                    Text("Gestures for this session").font(.headline)
+                    Spacer(minLength:4)
+                    Ribbon(edge:.right,action:.volume,value:0.92,impulse:0,active:false,still:true)
+                        .frame(width:78,height:23).opacity(0.73).accessibilityHidden(true)
+                }
                 ForEach(plan.routes,id:\.trigger) { route in
                     let issue = plan.issue(route)
                     HStack(spacing:8) {
-                        Image(systemName:route.match.action.icon).frame(width:17)
-                            .foregroundStyle(issue == nil ? route.match.action.tint:Color.gray)
+                        Image(systemName:route.match.action.icon).frame(width:18)
+                            .foregroundStyle(issue == nil ? Color(rgb:0x78d9ff):Color(rgb:0x9baec6))
                         Text(route.trigger.rawValue)
                         if risks.contains(route.trigger) {
-                            Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(Color(rgb:0xffc36c))
                                 .accessibilityLabel("Review this gesture’s simulation result")
                         }
                         Spacer(minLength:0)
-                        Text(issue ?? route.match.action.rawValue).foregroundStyle(.white.opacity(issue == nil ? 1:0.66))
+                        Text(issue ?? route.match.action.rawValue)
+                            .fontWeight(issue == nil ? .semibold:.regular)
+                            .foregroundStyle(issue == nil ? .white:Color(rgb:0xb1c3dc))
                     }.font(.callout)
                 }
                 Divider().overlay(.white.opacity(0.2))
                 Label(message,systemImage:warning ? "exclamationmark.triangle.fill" : ready ? "checkmark.circle":"info.circle")
                     .font(.callout.weight(.medium)).fixedSize(horizontal:false,vertical:true)
+                    .foregroundStyle(warning ? Color(rgb:0xffce83):Color(rgb:0xa4eaff))
             }.padding(14).foregroundStyle(.white)
-                .background(LinearGradient(colors:[Color(rgb:0x0d1b39),Color(rgb:0x0e3764),Color(rgb:0x102238)],
-                                           startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:19))
+                .background(LinearGradient(colors:[Color(rgb:0x101e3c),Color(rgb:0x103561),Color(rgb:0x102342)],
+                                           startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:18))
+                .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(.white.opacity(0.14),lineWidth:0.75))
             VStack(alignment:.leading,spacing:5) {
                 Text("FLOW’s private trackpad helper runs in other apps until you stop, pause or quit.")
                 Text(plan.pin == nil ? "Rules switch with apps. Exclusions still apply." : "Your pin applies across apps except exclusions.")
@@ -134,23 +145,23 @@ struct MenuSessionReview: View {
                     .fontWeight(.semibold)
                 if plan.allowsKeyless {
                     Label("Some gestures can trigger without a key.",systemImage:"exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(caution)
                 }
             }.font(.callout).fixedSize(horizontal:false,vertical:true)
             HStack {
                 if !warning {
                     Button("Review controls",action:controls)
                 } else {
-                    Button("Check flagged rules",action:inspect).foregroundStyle(.orange)
+                    Button("Check flagged rules",action:inspect).foregroundStyle(caution)
                         .help("Review simulation results for this session in Gesture check.")
                 }
                 Spacer()
                 Button(action:confirm) {
-                    Text(warning ? "Enable anyway":"Enable gestures").font(.headline).foregroundStyle(.white)
-                        .padding(.vertical,9).padding(.horizontal,15)
-                        .background(Color.flow.gradient,in:RoundedRectangle(cornerRadius:11))
-                }.disabled(!ready).opacity(ready ? 1:0.45)
-            }
+                    Text(warning ? "Enable anyway":"Enable gestures").font(.callout.weight(.semibold)).foregroundStyle(.white)
+                        .frame(height:34).padding(.horizontal,16)
+                        .background(MenuActionFill())
+                }.disabled(!ready)
+            }.font(.callout.weight(.medium))
         }
     }
 }

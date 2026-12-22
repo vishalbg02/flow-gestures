@@ -301,8 +301,7 @@ struct GestureStudio: View {
             }.foregroundStyle(.secondary).frame(height:short ? 58:70)
         }
         .padding(.horizontal,20)
-        .background(.primary.opacity(0.032),in:RoundedRectangle(cornerRadius:18))
-        .overlay(RoundedRectangle(cornerRadius:18).stroke(.primary.opacity(0.10)))
+        .background { FlowSurface(radius:18) }
     }
     private func row<V:View>(_ symbol:String,_ name:String,_ height: CGFloat,@ViewBuilder control:()->V) -> some View {
         HStack(spacing:12) {

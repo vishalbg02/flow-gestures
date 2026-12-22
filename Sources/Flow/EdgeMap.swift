@@ -113,7 +113,7 @@ struct EdgeMap: View {
                 .font(.system(size:compact ? 12:13,weight:.semibold))
                 .padding(.vertical,compact ? 7:10).padding(.horizontal,10)
                 .background(tint.opacity(active ? 0.38 : hover == item ? 0.2:0.07),in:Capsule())
-                .overlay(Capsule().stroke(.white.opacity(active ? 0.6:0),lineWidth:1))
+                .overlay(Capsule().strokeBorder(.white.opacity(active ? 0.6:0),lineWidth:1))
                 .padding(7)
                 .overlay(alignment:item == .left ? .leading:item == .right ? .trailing:item == .top ? .top:item == .corner ? .topTrailing:.bottom) {
                     Capsule().fill(tint).frame(width:item.vertical ? 4:item == .corner ? 18:60,height:item.vertical ? 34:4)

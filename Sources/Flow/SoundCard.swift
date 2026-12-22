@@ -16,16 +16,18 @@ struct SoundCard: View {
             return warning + "Stop live gestures before enabling sound."
         }
         if sound.status != "Sound controls off" { return sound.status }
-        return "Enable volume and mute for this session"
+        return "Enable volume and mute for this session."
     }
 
     var body: some View {
         Card {
             HStack(spacing:14) {
-                Label("Sound",systemImage:"speaker.wave.2.fill").font(.title3.bold())
+                ControlHeading(title:"Sound",symbol:sound.current?.muted == true ? "speaker.slash.fill":"speaker.wave.2.fill",
+                               detail:sound.enabled ? "" : inactiveNote,wrap:true)
                 if let output = sound.current, sound.enabled {
                     Text(draft.map { "\(Int(($0*100).rounded()))%" } ?? output.levelText)
-                        .monospacedDigit().foregroundStyle(.secondary)
+                        .font(.headline.monospacedDigit()).contentTransition(.numericText())
+                        .animation(reduced || m.reduce || start != nil ? nil:.easeOut(duration:0.16),value:output.value)
                     Slider(value:level(output),in:0...1) { editing in
                         if editing {
                             start = output
@@ -44,8 +46,6 @@ struct SoundCard: View {
                     }
                     .disabled(disabled || !output.canMute || sound.pending)
                 } else {
-                    Text(inactiveNote)
-                        .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                     Spacer()
                 }
                 Toggle("Enable sound controls",isOn:$sound.enabled)

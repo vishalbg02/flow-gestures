@@ -1,6 +1,43 @@
 import SwiftUI
 import FlowCore
 
+/// The menu uses the same mark and ribbon as the main window. Keep the
+/// ribbon still here so an open menu never runs a repeating animation.
+struct MenuActionFill: View {
+    var stopping = false
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius:11)
+        let colors = stopping ? [Color(rgb:0xa33628),Color(rgb:0xb83d18)]
+                              : [Color(rgb:0x1640ce),Color(rgb:0x0069b4)]
+        shape.fill(LinearGradient(colors:colors,startPoint:.leading,endPoint:.trailing))
+            .overlay(alignment:.trailing) {
+                if !stopping {
+                    Ribbon(edge:.right,action:.volume,value:0.89,impulse:0,active:false,still:true)
+                        .frame(width:76).offset(x:18,y:9).opacity(0.36)
+                        .accessibilityHidden(true).allowsHitTesting(false)
+                }
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(.white.opacity(0.18),lineWidth:0.75))
+    }
+}
+
+private struct MenuPress: ButtonStyle {
+    let still: Bool
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .brightness(hovering && enabled ? 0.06:0)
+            .opacity(enabled ? (configuration.isPressed ? 0.78:1):0.58)
+            .scaleEffect(!still && configuration.isPressed ? 0.975:1)
+            .animation(still ? nil:.easeOut(duration:0.12),value:configuration.isPressed)
+            .onHover { hovering = $0 }
+    }
+}
+
 /// Selecting an edge inspects its current assignment. Only the labelled controls
 /// below the pad can change playback or levels.
 struct MenuContent: View {
@@ -10,7 +47,17 @@ struct MenuContent: View {
     @Environment(\.openWindow) private var open
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.colorScheme) private var scheme
     @State private var edge:Trigger = .right
+
+    private var dark: Bool { scheme == .dark }
+    private var accent: Color { Color(rgb:dark ? 0x71cdff:0x0759bc) }
+    private var secondary: Color { Color(rgb:dark ? 0xb1c4db:0x465a73) }
+    private var hairline: Color { Color(rgb:dark ? 0x405675:0xc5d8ec).opacity(0.62) }
+    private var backdrop: LinearGradient {
+        LinearGradient(colors:dark ? [Color(rgb:0x121f36),Color(rgb:0x0a101e)] :
+            [Color(rgb:0xf8fcff),Color(rgb:0xeaf2fc)],startPoint:.topLeading,endPoint:.bottomTrailing)
+    }
 
     init(session: Session, initialEdge: Trigger = .right) {
         self.session = session
@@ -86,25 +133,26 @@ struct MenuContent: View {
     }
 
     var body:some View {
-        VStack(spacing:10) {
-            HStack(spacing:9) {
-                Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:30,height:30)
-                Text("FLOW").font(.system(size:18,weight:.bold,design:.rounded)).tracking(1.3)
-                Spacer()
+        VStack(spacing:9) {
+            HStack(spacing:8) {
+                Wordmark().scaleEffect(0.74,anchor:.leading)
+                    .frame(width:110,height:32,alignment:.leading)
+                Spacer(minLength:2)
                 Button(action:sessionButton) {
                     HStack(spacing:5) {
                         Image(systemName:m.live ? "stop.fill":review != nil ? "xmark":locked || profile.excluded ? "info.circle":"play.fill")
-                            .font(.caption).foregroundStyle(m.live ? Color.orange:Color.flow)
-                        Text(status).font(.callout.weight(.semibold))
-                    }.padding(.horizontal,10).padding(.vertical,6).background((m.live ? Color.orange:Color.flow).opacity(0.13),in:Capsule())
+                            .font(.caption.weight(.semibold))
+                        Text(status).font(.callout.weight(.semibold)).lineLimit(1)
+                    }.padding(.horizontal,12).frame(height:32).foregroundStyle(.white)
+                        .background(MenuActionFill(stopping:m.live))
                 }.disabled((busy && !m.live && review == nil) || (m.paused && !m.needsRecovery))
-                Button { show(.settings) } label: { Image(systemName:"gearshape").font(.title3) }
+                Button { show(.settings) } label: { Image(systemName:"gearshape").font(.title3).frame(width:24,height:28) }
                     .disabled(busy).help("Settings").accessibilityLabel("Settings").keyboardShortcut(",")
                 options
             }
             HStack {
-                Image(systemName:m.pinned == nil ? "app.dashed":"pin.fill").foregroundStyle(.secondary)
-                Text(m.frontName).lineLimit(1).truncationMode(.middle)
+                Image(systemName:m.pinned == nil ? "macwindow":"pin.fill").foregroundStyle(accent)
+                Text(m.frontName).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Menu {
                     Button("Automatic") { if interactive { m.pinned = nil } }
@@ -114,11 +162,12 @@ struct MenuContent: View {
                     }
                 } label: {
                     Text((m.pinned == nil ? "Auto · ":"Pinned · ") + profile.name).lineLimit(1)
-                }.menuStyle(.borderlessButton).frame(maxWidth:177,alignment:.trailing).disabled(locked || profile.excluded || review != nil)
+                }.menuStyle(.borderlessButton).frame(maxWidth:177,alignment:.trailing)
+                .foregroundStyle(secondary).disabled(locked || profile.excluded || review != nil)
                 .accessibilityLabel("Select live profile")
                 .accessibilityValue(profile.excluded ? "Excluded, " + profile.name :
                     (m.pinned == nil ? "Automatic, " : "Pinned, ") + profile.name)
-            }.font(.callout).padding(.horizontal,3)
+            }.font(.callout).padding(.horizontal,3).frame(height:20)
             if m.showingEveryday {
                 EverydayMenu(session:m.everyday)
             } else if let plan = review {
@@ -140,7 +189,7 @@ struct MenuContent: View {
             } else {
                 panel
             }
-            Divider()
+            Rectangle().fill(hairline).frame(height:0.75).accessibilityHidden(true)
             HStack {
                 Button { show() } label: { Label("Open FLOW",systemImage:"arrow.up.forward.app") }
                 Spacer()
@@ -155,10 +204,12 @@ struct MenuContent: View {
                     Label(m.needsRecovery ? "Recovery":m.paused ? "Resume":"Pause",
                           systemImage:m.paused ? "play.circle":"pause.circle")
                 }
-            }.font(.body.weight(.medium)).padding(.horizontal,3)
+            }.font(.callout.weight(.medium)).padding(.horizontal,3).frame(height:23)
+                .foregroundStyle(secondary)
         }
-        .buttonStyle(.plain).padding(16).frame(width:366)
-        .background(.regularMaterial)
+        .buttonStyle(MenuPress(still:reduced || m.reduce)).padding(.horizontal,16).padding(.vertical,14).frame(width:366)
+        .foregroundStyle(Color(rgb:dark ? 0xeff6ff:0x112344))
+        .background(backdrop)
         .animation(reduced || m.reduce ? nil:.easeInOut(duration:0.18),value:edge)
         .onAppear { m.menuPresented = true; if !locked && m.canRefreshDevices { m.refreshDevices() } }
         .onDisappear { m.menuPresented = false; cancelReview() }
@@ -179,27 +230,27 @@ struct MenuContent: View {
             } else { show(.gestures) }
         }
         if m.paused {
-            Label("Paused. Resume to use the controls.",systemImage:"pause.circle").font(.callout).foregroundStyle(.secondary)
+            Label("Paused. Resume to use the controls.",systemImage:"pause.circle").font(.callout).foregroundStyle(secondary)
         } else if m.page.isPracticePage {
-            Label("Live controls are off during practice.",systemImage:"hand.raised").font(.callout).foregroundStyle(.secondary)
+            Label("Live controls are off during practice.",systemImage:"hand.raised").font(.callout).foregroundStyle(secondary)
         } else if m.live || (!locked && m.liveNote != "Off") {
             Label(sessionNote,
                   systemImage:m.live && !profile.excluded ? "waveform":"info.circle")
-                .font(.callout).lineLimit(2).foregroundStyle(.secondary)
+                .font(.callout).lineLimit(2).foregroundStyle(secondary)
                 .help(m.live && !m.lastAction.isEmpty ? m.lastAction:sessionNote)
         }
-        VStack(spacing:8) {
+        VStack(spacing:7) {
             brightnessRow
-            Divider()
+            Rectangle().fill(hairline).frame(height:0.75).accessibilityHidden(true)
             soundRow
-        }.padding(.horizontal,12).padding(.vertical,10).background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:16))
-        HStack(spacing:12) {
-            HStack(spacing:16) {
+        }.padding(.horizontal,12).padding(.vertical,10).background(FlowSurface(radius:14))
+        HStack(spacing:9) {
+            HStack(spacing:10) {
                 playback("Previous track","backward.fill",.previous)
                 playback("Play or pause",m.isPlaying == true ? "pause.fill":m.isPlaying == false ? "play.fill":"playpause.fill",.toggle)
                 playback("Next track","forward.fill",.next)
-            }.frame(maxWidth:.infinity).padding(.vertical,7)
-                .background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:13))
+            }.frame(maxWidth:.infinity,minHeight:40)
+                .background(FlowSurface(radius:14))
                 .disabled(locked || !Playback.available)
             Button {
                 guard interactive else { return }
@@ -208,7 +259,7 @@ struct MenuContent: View {
             } label: {
                 Label("Quick Tools",systemImage:"square.grid.2x2.fill")
                     .font(.headline).frame(maxWidth:.infinity,minHeight:40)
-                    .foregroundStyle(.white).background(Color(rgb:0x0660cc).gradient,in:RoundedRectangle(cornerRadius:13))
+                    .foregroundStyle(accent).background(FlowSurface(radius:14))
             }.disabled(locked || m.config.resolve(.shortcut,app:m.front,pinned:m.pinned).action != .tools)
         }
     }
@@ -240,7 +291,7 @@ struct MenuContent: View {
             Text("Setup works without Input Monitoring")
             Divider()
             Button("Quit FLOW") { NSApp.terminate(nil) }.keyboardShortcut("q")
-        } label: { Image(systemName:"ellipsis.circle").font(.title3) }
+        } label: { Image(systemName:"ellipsis.circle").font(.title3).frame(width:22,height:28) }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More options")
     }
 
@@ -249,13 +300,15 @@ struct MenuContent: View {
         volume.cancel()
     }
     private func playback(_ title:String,_ icon:String,_ command:MediaCommand) -> some View {
-        Button { if interactive && Playback.available { _ = m.media(command) } } label: { Image(systemName:icon).frame(width:26,height:26) }
-            .accessibilityLabel(title).help(title)
+        Button { if interactive && Playback.available { _ = m.media(command) } } label: {
+            Image(systemName:icon).font(.body.weight(.semibold)).frame(width:33,height:30)
+                .background(Circle().fill(accent.opacity(command == .toggle ? 0.14:0)))
+        }.accessibilityLabel(title).help(title)
     }
 
     private var brightnessRow:some View {
         HStack(spacing:11) {
-            Image(systemName:"sun.max.fill").foregroundStyle(.orange).frame(width:19)
+            Image(systemName:"sun.max.fill").foregroundStyle(Color(rgb:dark ? 0xffc46e:0xb96000)).frame(width:21)
             if let screen = m.light {
                 Slider(value:Binding(get:{ max(0.05,brightness.draft ?? screen.value) },set:{ value in
                     guard interactive, screen == m.light else { return }
@@ -265,14 +318,15 @@ struct MenuContent: View {
                     else if let level = brightness.end(m.light), interactive, screen == m.light {
                         m.brightness(level,from:screen)
                     }
-                }).tint(.orange).accessibilityLabel("Built-in display brightness").disabled(locked)
+                }).tint(accent).accessibilityLabel("Built-in display brightness").disabled(locked)
                     .accessibilityValue(LevelReadout.percent(brightness.draft ?? screen.value))
                     .onDisappear { brightness.cancel() }
-                Text(LevelReadout.percent(brightness.draft ?? screen.value)).accessibilityHidden(true).monospacedDigit().frame(width:42,alignment:.trailing)
+                Text(LevelReadout.percent(brightness.draft ?? screen.value)).accessibilityHidden(true)
+                    .font(.callout.weight(.semibold)).monospacedDigit().frame(width:42,alignment:.trailing)
             } else {
-                Text("Built-in brightness unavailable").foregroundStyle(.secondary)
+                Text("Built-in brightness unavailable").font(.callout).foregroundStyle(secondary)
                 Spacer()
-                Button("Retry") { if interactive { m.refreshDevices() } }.foregroundStyle(Color.flow)
+                Button("Retry") { if interactive { m.refreshDevices() } }.foregroundStyle(accent)
                     .disabled(locked).accessibilityLabel("Refresh device status")
             }
         }.frame(height:23)
@@ -283,7 +337,7 @@ struct MenuContent: View {
             if m.sound.enabled, let current = m.sound.current {
                 Button { if interactive && !m.sound.pending && current.canMute { m.sound.toggleMute(from:current) } } label: {
                     Image(systemName:current.muted ? "speaker.slash.fill":"speaker.wave.2.fill")
-                        .foregroundStyle(Color.flow).frame(width:19)
+                        .foregroundStyle(accent).frame(width:21,height:23)
                 }.accessibilityLabel(current.muted ? "Unmute":"Mute").disabled(locked || m.sound.pending || !current.canMute)
                 Slider(value:Binding(get:{volume.draft ?? current.value},set:{ value in
                     guard interactive, m.sound.enabled, !m.sound.pending, !current.muted,
@@ -295,20 +349,25 @@ struct MenuContent: View {
                             !m.sound.pending, !current.muted, current == m.sound.current {
                         m.sound.apply(level,from:current)
                     }
-                }).tint(.flow).disabled(locked || m.sound.pending || current.muted).accessibilityLabel("Volume")
+                }).tint(accent).disabled(locked || m.sound.pending || current.muted).accessibilityLabel("Volume")
                     .accessibilityValue(LevelReadout.volume(volume.draft ?? current.value,muted:current.muted))
                     .onDisappear { volume.cancel() }
-                Text(LevelReadout.percent(volume.draft ?? current.value)).accessibilityHidden(true).monospacedDigit().frame(width:42,alignment:.trailing)
+                Text(LevelReadout.percent(volume.draft ?? current.value)).accessibilityHidden(true)
+                    .font(.callout.weight(.semibold)).monospacedDigit().frame(width:42,alignment:.trailing)
             } else {
-                Image(systemName:"speaker.wave.2.fill").foregroundStyle(Color.flow).frame(width:19)
+                Image(systemName:"speaker.wave.2.fill").foregroundStyle(accent).frame(width:21)
                 Text(m.live ? "Stop gestures to enable sound" : m.sound.status == "Sound controls off" ? "Volume and mute are off" : "Sound unavailable")
-                    .font(.callout).foregroundStyle(.secondary).help(m.sound.status)
+                    .font(.callout).foregroundStyle(secondary).help(m.sound.status)
                 Spacer()
                 if !m.live {
-                    Button(m.sound.status == "Sound controls off" ? "Enable" : "Retry") {
+                    Button {
                         guard canSetSound else { return }
                         m.enableMenuSound()
-                    }.foregroundStyle(m.dark ? Color.cyan : Color(rgb:0x0854bb)).disabled(locked || m.sound.pending)
+                    } label: {
+                        Text(m.sound.status == "Sound controls off" ? "Enable" : "Retry")
+                            .font(.callout.weight(.semibold)).foregroundStyle(accent)
+                            .padding(.horizontal,10).frame(height:23).background(accent.opacity(0.12),in:Capsule())
+                    }.disabled(locked || m.sound.pending)
                         .accessibilityLabel("Enable volume and mute for this session")
                         .help("Show volume controls for this session. Your volume stays the same.")
                 }
