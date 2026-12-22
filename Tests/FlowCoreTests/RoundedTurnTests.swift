@@ -86,6 +86,33 @@ final class RoundedTurnTests:XCTestCase {
         }
     }
 
+    func testSparseLeadRequiresMeasuredApproachAndSeparateLeg() {
+        let sparse:[Point] = [(0,0),(0.018,0.002),(0.023,0.005),(0.038,0.019),
+                              (0.050,0.033),(0.057,0.049),(0.063,0.07),(0.064,0.23)]
+        let blocked:[[Point]] = [
+            // A single diagonal, a missed start, a reversal or a large gap is insufficient.
+            [(0,0),(0.023,0.014),(0.038,0.022),(0.057,0.049),(0.063,0.23)],
+            [(0,0),(0.038,0.019),(0.057,0.049),(0.063,0.23)],
+            [(0,0),(0.023,-0.005),(0.038,0.019),(0.057,0.049),(0.063,0.23)],
+            [(0,0),(0.014,0.003),(0.045,0.023),(0.057,0.049),(0.063,0.23)],
+            [(0,0),(0.023,0.005),(0.038,0.032),(0.057,0.049),(0.063,0.23)],
+            // Missing required depth or a separate final slide.
+            Array(sparse.prefix(5)) + [(0.054,0.06),(0.054,0.23)],
+            Array(sparse.prefix(7)) + [(0.064,0.11)]
+        ]
+        for edge in [Trigger.left,.right] {
+            for sign in [1.0,-1.0] {
+                let result = run(sparse,side:edge,sign:sign)
+                XCTAssertEqual(result.matched,edge)
+                XCTAssertEqual(result.travel > 0,sign > 0)
+                for i in sparse.indices {
+                    XCTAssertNil(run(sparse,side:edge,sign:sign,fault:i).matched)
+                }
+                for path in blocked { XCTAssertNil(run(path,side:edge,sign:sign).matched) }
+            }
+        }
+    }
+
     func testStraightPointingAndDiagonalsAcrossSpeeds() {
         var total = 0
         for side in [Trigger.left,.right] {

@@ -156,6 +156,22 @@ package struct Recognizer {
                 // allowance covers position noise at the beginning of the bend.
                 if (0.025..<0.055).contains(inward), abs(dy) <= inward * 0.4 + 0.002 {
                     lead = f
+                } else if edge.vertical, lead == nil, (0.025..<0.055).contains(inward),
+                          let previous, previous.count == 1, previous.id == f.id {
+                    // A short sampling gap can skip the 2.5% lead mark.
+                    // Interpolate only between two measured inward samples.
+                    // Keep the original depth, heading and bend tests below.
+                    let prior = reverse ? start.x-previous.x : previous.x-start.x
+                    let along = previous.y-start.y
+                    if (0.0125..<0.025).contains(prior), inward-prior <= 0.025,
+                       abs(along) <= prior * 0.4 + 0.002, along*dy >= 0,
+                       abs(f.y-previous.y) <= 0.025 {
+                        let fraction = (0.025-prior)/(inward-prior)
+                        let y = previous.y + (f.y-previous.y)*fraction
+                        if abs(y-start.y) <= 0.012 {
+                            lead = Frame(f.time,start.x + (reverse ? -0.025:0.025),y,id:f.id)
+                        }
+                    }
                 }
                 // Two successive samples can straddle both limits. Require a
                 // measured approach and interpolate the depth at the boundary.
