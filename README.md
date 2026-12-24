@@ -28,7 +28,7 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current interface
 
-FLOW 0.13.1 adds an optional walkthrough of the actual app pages. Use **Back**, **Next** or **Skip tour** after the welcome lesson. Reopen **App tour** from Controls at any time. When practicing with a held key, the on-screen key shows a checkmark while FLOW detects it. Haptics mark turns, level changes, the first tap in a pair and a successful finish.
+[FLOW 0.13.1](Documentation/Native-Preview/Hold-0.13.1/README.md) adds an optional walkthrough of the actual app pages. Use **Back**, **Next** or **Skip tour** after the welcome lesson. Reopen **App tour** from Controls at any time. When practicing with a held key, the on-screen key shows a checkmark while FLOW detects it. Haptics mark turns, level changes, the first tap in a pair and a successful finish.
 
 [FLOW 0.13.0](Documentation/Native-Preview/Learn-0.13.0/README.md) adds six guided lessons, a compact menu and direct access to practice from Controls and Gestures. Click **Learn FLOW** to return to the lessons. Practice uses the active profile and keeps system actions off. On supported trackpads, haptics mark the turn and confirm successful practice. Use **Settings → Feedback** to choose a feedback pattern.
 
