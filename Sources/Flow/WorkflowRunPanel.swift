@@ -99,7 +99,7 @@ struct WorkflowRunPanel: View {
         HStack {
             Button("Pause") { run.pause() }
             Spacer()
-            Button("Skip step") { run.skip() }
+            Button("Skip step") { run.skip() }.help("Continue without opening a tool for this step.")
         }
     }
 
@@ -114,7 +114,7 @@ struct WorkflowRunPanel: View {
         Text(review.isShortcut ? "This can run actions on your Mac. Check the shortcut in Shortcuts before approving." :
                 "Check the full destination before opening.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         HStack {
-            Button("Back") { run.back() }
+            Button("Back") { run.back() }.help("Return to the step without opening this destination.")
             Spacer()
             Button(app ? "Open app":review.action) {
                 run.confirm(review,context:context,resolve:m.target,open:m.openDestination)

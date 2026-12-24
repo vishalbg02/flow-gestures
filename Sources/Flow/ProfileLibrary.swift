@@ -17,6 +17,7 @@ struct Profiles: View {
                 }
             }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
                 .accessibilityLabel("Profile library")
+                .help("Browse profiles by app, try suggested gestures in Presets or save a copy in Snapshots.")
             Spacer(minLength:0)
             Menu {
                 Button("Review backup",systemImage:"clock.arrow.circlepath") { reviewBackup() }
@@ -27,8 +28,10 @@ struct Profiles: View {
             } label: {
                 Image(systemName:"ellipsis.circle").font(.title2)
             }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("Backup, import and export").help("Backup, import and export")
+                .accessibilityLabel("Backup, import and export")
+                .help("Review your previous settings, import a file or export your profiles. Exports include links and shortcuts.")
             Button("Add app…",systemImage:"plus") { m.addProfile() }.buttonStyle(PrimaryButton())
+                .help("Choose a Mac app to give it custom gestures or turn FLOW off there. You can review changes before saving.")
         }
         switch section {
         case .apps:
@@ -36,20 +39,23 @@ struct Profiles: View {
                 VStack(alignment:.leading,spacing:6) {
                     Text("One profile for all your apps")
                         .font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                    Text("Choose Add app to change a gesture for just one app or turn FLOW off there.")
+                    Text("A profile saves your gestures and Quick Tools. Choose Add app to customize one app or turn FLOW off there.")
                         .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 }.padding(.horizontal,3).padding(.top,4)
+            } else if m.pinned == nil {
+                Text("Each profile saves gestures and Quick Tools. FLOW switches profiles when you switch apps.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
             ProfileResultsView()
         case .presets:
             Card {
                 Text("Start with a preset").font(.headline).accessibilityAddTraits(.isHeader)
-                Text("Pick an app to review its suggested gestures before saving.")
+                Text("A preset suggests gestures for an app. Pick one to review and adjust it before saving.")
                     .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 presets
             }
         case .copies:
-            Text("Save a copy of your profiles here before making changes.")
+            Text("A snapshot saves a copy of your profiles on this Mac. Make one before editing so you can go back later.")
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             ProfileSnapshotView(review:{ value in review(value,selected:"*") },expanded:true)
         }
@@ -143,6 +149,7 @@ struct ExclusionReview:View {
                 Button(affected.count == 1 ? "Keep excluded" : "Keep all exclusions") {
                     if let restored { value = restored }
                 }.disabled(restored == nil)
+                    .help("Keep gestures and the Quick Tools shortcut off in these apps when you save.")
                 if restored == nil {
                     Text("Check the draft and the 100-profile limit. You can restore individual exclusions below.")
                         .font(.callout).fixedSize(horizontal:false,vertical:true)
@@ -272,6 +279,7 @@ struct ProfileReviewView: View {
             } else if !choices.entries.isEmpty {
                 HStack {
                     Button("Choose apps…") { choosingApps = true }
+                        .help("Apply only the app changes you select. Your current Default profile and other apps stay as they are.")
                     Text("Keep your local defaults and other apps.").foregroundStyle(.secondary)
                 }
             }
@@ -347,6 +355,7 @@ struct ProfileReviewView: View {
                         }
                     }
                 }.fixedSize()
+                    .help("Change how this gesture starts and how sensitive it is for one app. Keep the previous Default settings for this edge.")
             }
             Text("Choose one app for this activation and sensitivity. Other edits stay in the draft.")
                 .font(.callout).fixedSize(horizontal:false,vertical:true)
@@ -373,9 +382,11 @@ struct ProfileReviewView: View {
                     Button("Keep excluded") {
                         value.keepExclusion(for:profile.id,baseline:m.config)
                     }.disabled(impact.new == nil && value.profiles.count == 100)
+                        .help("Keep gestures and the Quick Tools shortcut off in this app.")
                 }
                 if impact.new != nil {
                     Button("Edit gestures") { selected = profile.id; tab = 0 }.buttonStyle(.link)
+                        .help("Change the gestures in this profile before saving the draft.")
                 }
             }
             if profile.id != "*" {
@@ -407,6 +418,7 @@ struct ProfileReviewView: View {
                     }.font(.callout)
                 }
                 Button("Edit tools") { selected = profile.id; tab = 1 }.buttonStyle(.link)
+                    .help("Choose what appears in Quick Tools for this profile.")
             } else if let new = impact.new {
                 ForEach(new.tools.indices,id:\.self) { i in
                     if m.target(new.tools[i]) == nil {

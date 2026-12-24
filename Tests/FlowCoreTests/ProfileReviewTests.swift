@@ -2,7 +2,7 @@ import XCTest
 @testable import FlowCore
 
 final class ProfileReviewTests: XCTestCase {
-    func testTurnDraftShowsOnlyTheThreeChangedEdgesAcrossProfiles() throws {
+    func testTurnDraftShowsThreeEdgesAndSharedTapTimingAcrossProfiles() throws {
         var current = Config()
         current.update(.right,app:"*",tuning:Tuning(key:nil,fresh:false,gain:1,inward:true))
         let reports = current.profiles.map { GestureAudit($0,config:current) }
@@ -10,10 +10,12 @@ final class ProfileReviewTests: XCTestCase {
         let impacts = draft.impacts(comparedTo:current)
         XCTAssertEqual(impacts.count,5)
         for profile in impacts {
-            XCTAssertEqual(profile.rows.filter(\.changed).map(\.trigger),[.left,.top,.bottom])
+            XCTAssertEqual(profile.rows.filter(\.changed).map(\.trigger),[.left,.top,.bottom,.media])
             let tap = try XCTUnwrap(profile.rows.first { $0.trigger == .media })
-            XCTAssertFalse(tap.tuningChanged)
-            XCTAssertEqual(tap.oldTuning,tap.newTuning)
+            XCTAssertTrue(tap.tuningChanged)
+            XCTAssertTrue(tap.oldTuning.fresh)
+            XCTAssertFalse(tap.newTuning.fresh)
+            XCTAssertEqual(tap.oldTuning.key,tap.newTuning.key)
         }
     }
 
@@ -97,7 +99,9 @@ final class ProfileReviewTests: XCTestCase {
                 XCTAssertEqual(draft.resolve(key,app:preset.template.id).action,action)
                 if Studio.edges.contains(key), action != .off {
                     XCTAssertEqual(draft.tuning(for:key,app:preset.template.id).key,.option)
-                    XCTAssertTrue(draft.tuning(for:key,app:preset.template.id).fresh)
+                    let mode = draft.tuning(for:key,app:preset.template.id)
+                    XCTAssertEqual(mode.fresh,key.vertical)
+                    XCTAssertEqual(mode.usesTurn,!key.vertical)
                 }
             }
         }

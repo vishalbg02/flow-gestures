@@ -186,7 +186,7 @@ struct SessionStart: View {
                             m.sound.enabled = on
                             optedIn = on && m.sound.enabled
                         }
-                    ))
+                    )).help("Allow FLOW to adjust volume and mute for this session. Checking this box leaves the current level alone.")
                     if !m.sound.enabled && m.sound.status != "Sound controls off" {
                         Text(m.sound.status).foregroundStyle(.secondary)
                     }
@@ -218,6 +218,7 @@ struct SessionStart: View {
                 Spacer()
                 if risk || !ready {
                     Button("Edit gestures") { dismiss(); m.page = .gestures }.buttonStyle(.link)
+                        .help("Review edge actions and activation before turning gestures on.")
                 }
                 Button("Turn on") {
                     guard checked?.canActivate(current:SessionScope.dashboard(m,playback:Playback.available),inventory:inventory) == true,
@@ -227,6 +228,7 @@ struct SessionStart: View {
                     m.enableLive()
                 }.buttonStyle(PrimaryButton())
                     .disabled(!ready)
+                    .help("Start using trackpad gestures in Controls and other apps.")
             }
         }.padding(24).frame(width:460)
         .onDisappear {

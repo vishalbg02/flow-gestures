@@ -15,11 +15,13 @@ struct DraftTrialView:View {
     private var positive:Bool { !session.running || session.checks.isEmpty }
     private var direction:String { edge.vertical ? (positive ? "up":"down") : (positive ? "right":"left") }
     private var inward:String { edge.vertical ? (edge == .right ? "left":"right") : (edge == .top ? "down":"up") }
-    private var key:String? { proposal.draft.tuning(for:edge,app:"*").key?.rawValue }
+    private var mode:Tuning { proposal.draft.tuning(for:edge,app:"*") }
+    private var key:String? { mode.key?.rawValue }
     private var done:Bool { started == edge && !session.running && session.checks.count == 2 && session.trigger == edge }
     private var origin:String {
         if edge == .bottom && key == nil { return "No key. Touch the very bottom center with one finger." }
         let target = edge.rawValue.lowercased()
+        if let key, !mode.fresh { return "Hold \(key). Touch the middle of the \(target) when ready." }
         if let key { return "Hover over the middle of the \(target). Press \(key) and touch right away." }
         return "Place one finger at the dot on the \(target)."
     }
@@ -34,12 +36,14 @@ struct DraftTrialView:View {
         }
         if session.pausedForReading { return "Take your time. Resume when you’re ready." }
         if let key, session.turnCue == .touch, session.held {
+            if !mode.fresh { return "Keep \(key) held. Touch the dot when ready." }
             return session.fresh ? "Touch the dot now. Keep \(key) held." : "Release \(key) before your next turn."
         }
         if !session.turnTip.isEmpty { return session.turnTip }
         switch session.turnCue {
         case .waiting: return "Lift your finger and release any keys."
         case .touch:
+            if let key, !mode.fresh { return "Hold \(key) before touching. Take your time." }
             if let key { return "Ready? Press \(key) and touch within half a second." }
             return positive ? "Your turn. Start at the marked edge." : "First turn worked. Try the other direction."
         case .inward: return "Slide \(inward) a little farther."
@@ -51,6 +55,7 @@ struct DraftTrialView:View {
     private var keyCue:String? {
         guard let key, session.running, !session.pausedForReading else { return nil }
         switch session.turnCue {
+        case .touch where session.held && !mode.fresh: return "Hold \(key)"
         case .touch where session.held && session.fresh: return "Touch now"
         case .touch where !session.held: return "Press \(key)"
         case .inward, .vertical, .lift: return "Hold \(key)"

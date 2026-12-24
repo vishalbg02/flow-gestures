@@ -147,7 +147,10 @@ final class CenterConfigTests:XCTestCase {
         source.update(.bottom,app:app,tuning:Tuning(key:.shift,fresh:true,gain:1))
         var draft = source
         draft.update(.bottom,app:"*",tuning:.bottomCenter(from:source.tuning(for:.bottom,app:"*")))
-        XCTAssertFalse(BindingChange(trigger:.media,app:finder,old:source,new:draft).changed)
+        let inherited = BindingChange(trigger:.media,app:finder,old:source,new:draft)
+        XCTAssertTrue(inherited.tuningChanged)
+        XCTAssertTrue(inherited.oldTuning.fresh)
+        XCTAssertFalse(inherited.newTuning.fresh)
         XCTAssertTrue(BindingChange(trigger:.bottom,app:finder,old:source,new:draft).changed)
         XCTAssertFalse(BindingChange(trigger:.bottom,app:app,old:source,new:draft).changed)
         XCTAssertFalse(BindingChange(trigger:.media,app:app,old:source,new:draft).changed)

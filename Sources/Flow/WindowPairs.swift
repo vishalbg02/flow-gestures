@@ -171,6 +171,7 @@ private struct WindowPairCard: View {
             Toggle(isOn:$pair.enabled) {
                 Label("Window Pairs",systemImage:"rectangle.split.2x1").font(.headline)
             }.toggleStyle(.switch).disabled(pair.canRestore)
+                .help(pair.canRestore ? "Restore or forget the saved positions first." : "Windows stay put until you click Arrange.")
             Text("Arrange two apps’ main windows side by side on the same display. FLOW keeps their original positions only until you quit.")
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             if pair.enabled {
@@ -188,19 +189,24 @@ private struct WindowPairCard: View {
                 HStack {
                     if pair.canRestore {
                         Button("Restore") { pair.restore() }.buttonStyle(PrimaryButton()).disabled(!pair.trusted || blocked)
+                            .help("Return both windows to their saved sizes and positions.")
                         Button("Forget positions…") { confirming = true }
+                            .help("Leave both windows where they are and discard the saved layout.")
                             .confirmationDialog("Forget saved positions without moving either window?",isPresented:$confirming) {
                                 Button("Forget positions",role:.destructive) { pair.forget() }
                             }
                     } else {
                         Button("Arrange") { pair.arrange() }.buttonStyle(PrimaryButton())
+                            .help("Save the current layout and place the selected windows side by side.")
                             .disabled(blocked || !pair.trusted || pair.left == nil || pair.right == nil || pair.left == pair.right)
                     }
                     Button("Refresh") { pair.refresh() }
+                        .help("Check Accessibility permission and update the list of visible apps.")
                 }
                 if !pair.status.isEmpty { Text(pair.status).fixedSize(horizontal:false,vertical:true) }
                 if let review = pair.review {
                     Button("Restore changed windows…") { replacing = review }
+                        .help("Review before replacing any window positions you changed since arranging.")
                         .disabled(!pair.trusted || blocked)
                         .confirmationDialog("Replace the current positions of \(review.apps) with their original positions?",
                             isPresented:Binding(get:{ replacing != nil },set:{ if !$0 { replacing = nil } }),
@@ -226,5 +232,6 @@ private struct WindowPairCard: View {
                 Text(app.title).tag(Optional(app.id))
             }
         }.frame(maxWidth:.infinity)
+            .help("Choose an open app for the " + side.lowercased() + " half of the display.")
     }
 }

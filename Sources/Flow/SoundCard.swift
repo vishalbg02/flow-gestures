@@ -68,6 +68,7 @@ struct SoundCard: View {
                         }
                     }
                     .tint(.flow).accessibilityLabel("Output volume")
+                    .help(volumeHelp(output))
                     .accessibilityValue(LevelReadout.volume(draft ?? output.value,muted:output.muted))
                     .disabled(disabled || output.muted || sound.pending)
                     .onDisappear { volume.cancel() }
@@ -76,7 +77,8 @@ struct SoundCard: View {
                     } label: {
                         Image(systemName:output.muted ? "speaker.wave.2":"speaker.slash").font(.title3)
                     }.buttonStyle(FlowIconButton()).accessibilityLabel(output.muted ? "Unmute":"Mute")
-                    .help(output.muted ? "Unmute":"Mute").frame(width:50,alignment:.trailing)
+                    .help(output.canMute ? (output.muted ? "Unmute this output." : "Mute this output.") : "This output doesn’t support mute.")
+                    .frame(width:50,alignment:.trailing)
                     .disabled(disabled || !output.canMute || sound.pending)
                 } else {
                     Spacer()
@@ -84,7 +86,7 @@ struct SoundCard: View {
                 Toggle("Enable sound controls",isOn:soundToggle)
                     .toggleStyle(.switch).labelsHidden()
                     .disabled(!sound.enabled && (disabled || sound.pending))
-                    .help("Enable volume and quick mute for this session")
+                    .help(sound.enabled ? "Stop FLOW’s sound controls. Volume stays the same." : "Allow volume and mute controls for this session.")
             }.frame(minHeight:62)
             if sound.enabled {
                 HStack {
@@ -122,6 +124,11 @@ struct SoundCard: View {
                 if NSApp.isActive && !volume.editing { sound.refresh() }
             }
         }
+    }
+
+    private func volumeHelp(_ output: SoundSnapshot) -> String {
+        if output.muted { return "Unmute before adjusting volume." }
+        return m.config.applyOnLift == true ? "Release the slider to set your Mac’s volume." : "Dragging changes your Mac’s volume immediately."
     }
 
     private func level(_ output: SoundSnapshot) -> Binding<Double> {

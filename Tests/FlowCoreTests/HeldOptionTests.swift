@@ -42,6 +42,64 @@ final class HeldOptionTests: XCTestCase {
         XCTAssertEqual(run(sequence(61),pressedAt:1),expected)
     }
 
+    func testSavedTimedOptionRulesAllowRepeatedTurnsAfterLongHolds() throws {
+        // Bypass update to reproduce a profile written by a previous version.
+        var legacy = Config.factory
+        for edge in [Trigger.top,.bottom] {
+            legacy.profiles[0].tuning?[edge] = Tuning(key:.option,fresh:true,gain:1,inward:true)
+        }
+        let saved = try JSONDecoder().decode(Config.self,from:JSONEncoder().encode(legacy))
+        let sequence = turn(11,top:true) + turn(12) + turn(61,top:true) + turn(62) + pair(63)
+        let tools = LiveEffect.tools(saved.resolve(.top,app:"*"))
+        let expected: [LiveEffect] = [tools,.media(.next),tools,.media(.next),.media(.toggle)]
+        XCTAssertEqual(run(sequence,config:saved,pressedAt:1),expected)
+        XCTAssertEqual(run(sequence,config:saved),expected)
+        for top in [true,false] {
+            let path = turn(11,top:top)
+            for wrong in [Press.clear,.one(.shift),.mixed] {
+                XCTAssertTrue(run(path,config:saved,key:wrong,pressedAt:1).isEmpty)
+                XCTAssertEqual(run(path + turn(22,top:top),config:saved,pressedAt:1,change:(1,wrong)),
+                               [top ? tools : .media(.next)])
+            }
+        }
+    }
+
+    func testSelectingAnOldTurnAgainDoesNotCreateAPhantomEdit() {
+        var saved = Config.factory
+        let app = saved.profiles[1].id
+        let old = Tuning(key:.option,fresh:true,gain:1,inward:true)
+        saved.profiles[0].tuning?[.top] = old
+        saved.profiles[1].tuning = [.bottom:old]
+        let copy = saved
+        let held = Tuning(key:.option,fresh:false,gain:1,inward:true)
+        XCTAssertEqual(saved.tuning(for:.top,app:app),held)
+        XCTAssertEqual(saved.tuning(for:.bottom,app:app),held)
+        saved.update(.top,app:"*",tuning:held)
+        saved.update(.bottom,app:app,tuning:held)
+        XCTAssertEqual(saved,copy)
+        saved.update(.top,app:app,tuning:held)
+        XCTAssertEqual(saved.profiles[1].tuning?[.top],held)
+        saved.update(.bottom,app:app,action:.off,tuning:held)
+        XCTAssertEqual(saved.resolve(.bottom,app:app).action,.off)
+    }
+
+    func testSavedCenterTurnAndTimedRulesForOtherKeys() throws {
+        var legacy = Config.factory
+        let timed = Tuning(key:.option,fresh:true,gain:1,inward:true)
+        legacy.profiles[0].tuning?[.bottom] = .bottomCenter(from:timed)
+        legacy.profiles[0].tuning?[.top] = Tuning(key:.control,fresh:true,gain:1,inward:true)
+        legacy.profiles[0].tuning?[.left] = Tuning(key:.option,fresh:true,gain:1)
+        let saved = try JSONDecoder().decode(Config.self,from:JSONEncoder().encode(legacy))
+        XCTAssertFalse(saved.tuning(for:.bottom,app:"*").tapMode.fresh)
+        XCTAssertEqual(run(pair(11),config:saved,pressedAt:1),[.media(.toggle)])
+        XCTAssertTrue(run(pair(11,x:0.19),config:saved,pressedAt:1).isEmpty)
+        XCTAssertTrue(saved.tuning(for:.left,app:"*").fresh)
+        XCTAssertTrue(saved.tuning(for:.top,app:"*").fresh)
+        XCTAssertTrue(run(turn(11,top:true),config:saved,key:.one(.control),pressedAt:1).isEmpty)
+        XCTAssertEqual(run(turn(11,top:true),config:saved,key:.one(.control),pressedAt:10.95),
+                       [.tools(saved.resolve(.top,app:"*"))])
+    }
+
     func testHeldOptionStillRequiresAStableKeyAndDeliberateMovement() {
         for path in [turn(1),turn(1,top:true),pair(1),pair(1,x:0.97,y:0.96)] {
             for key in [Press.clear,.one(.control),.mixed,.precision] {

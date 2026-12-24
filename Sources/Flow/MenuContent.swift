@@ -167,6 +167,7 @@ struct MenuContent: View {
                 }.menuStyle(.borderlessButton).frame(maxWidth:177,alignment:.trailing)
                 .foregroundStyle(secondary).disabled(locked || profile.excluded || review != nil)
                 .accessibilityLabel("Select live profile")
+                .help("Automatic follows the app you’re using. Choose a profile to pin its controls across apps, except excluded ones.")
                 .accessibilityValue(profile.excluded ? "Excluded, " + profile.name :
                     (m.pinned == nil ? "Automatic, " : "Pinned, ") + profile.name)
             }.font(.callout).padding(.horizontal,3).frame(height:20)
@@ -249,7 +250,7 @@ struct MenuContent: View {
                     Label("Quick Tools",systemImage:"square.grid.2x2.fill")
                         .font(.headline).frame(maxWidth:.infinity,minHeight:40)
                         .foregroundStyle(accent).background(FlowSurface(radius:14))
-                }.disabled(locked || m.config.resolve(.shortcut,app:m.front,pinned:m.pinned).action != .tools)
+                }.help("Choose a tool from the active profile.").disabled(locked || m.config.resolve(.shortcut,app:m.front,pinned:m.pinned).action != .tools)
             }
         }
         Button {
@@ -265,6 +266,7 @@ struct MenuContent: View {
                 if !guideExpanded { Image(systemName:"chevron.right").font(.caption) }
             }.padding(.horizontal,5).frame(height:28).contentShape(Rectangle())
         }.accessibilityValue(guideExpanded ? "Expanded":"Collapsed")
+            .help(guideExpanded ? "Show the controls again." : "See the movement for each gesture in the active profile.")
         if guideExpanded {
             EdgeMap(config:m.config,app:m.front,pin:m.pinned,edge:$edge,still:reduced || m.reduce,
                     compact:true,canEdit:!locked && !profile.excluded) {

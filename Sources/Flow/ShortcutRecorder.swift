@@ -61,6 +61,7 @@ struct ChordCaps:View {
                     .overlay(RoundedRectangle(cornerRadius:8).strokeBorder(.primary.opacity(0.13)))
             }
         }.accessibilityElement(children:.ignore).accessibilityLabel(chord.spoken)
+            .help(chord.spoken)
     }
 }
 
@@ -79,6 +80,7 @@ struct ShortcutSettings:View {
                 Spacer()
                 Button("Change…") { note = nil; m.editingShortcut = true }
                     .accessibilityLabel("Change Quick Tools shortcut")
+                    .help("Record a new key combination or restore the default. Changes take effect when you save.")
                     .disabled(!m.canUseTools || m.voiceOverEnabled || m.picker != nil)
             }
             if let note {
@@ -142,9 +144,12 @@ struct ShortcutRecorder:View {
                     if listening != nil { listening = nil }
                     else { note = nil; listening = UUID() }
                 }.controlSize(.large)
+                    .help(listening == nil ? "Click, then press the keys you want to use together." : "Stop listening without changing the shortcut.")
                 Spacer()
                 Button("Use default") { select(.standard) }
+                    .help("Select " + QuickToolsChord.standard.spoken + " for Quick Tools.")
                 Button("Clear") { select(nil) }
+                    .help("Save after clearing to turn off the shortcut and forget your custom keys.")
             }
             Group {
                 if let note {
@@ -160,12 +165,14 @@ struct ShortcutRecorder:View {
             Divider()
             HStack {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    .help("Keep the shortcut you had before opening this window.")
                 Spacer()
                 Button(candidate == nil ? "Save and turn off" : m.config.shortcut ? "Save shortcut":"Save and enable") {
                     guard listening == nil, !invalid, m.editingShortcut else { return }
                     note = m.changeShortcut(to:candidate,reset:candidate == nil)
                     if note == nil { dismiss() }
                 }.buttonStyle(PrimaryButton()).disabled(listening != nil || invalid || m.voiceOverEnabled || !m.canConfigureShortcut)
+                    .help(candidate == nil ? "Disable the shortcut and forget your custom keys on this Mac." : "Use these keys to open Quick Tools on this Mac.")
             }
         }.padding(24).frame(width:475)
             .onChange(of:active) { _,on in if !on { listening = nil } }

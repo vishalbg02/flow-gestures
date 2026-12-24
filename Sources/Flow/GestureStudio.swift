@@ -88,7 +88,7 @@ struct GestureStudio: View {
                                         .contentShape(Rectangle())
                                 }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected:[])
                                     .accessibilityLabel(item.rawValue + ", " + choice.rawValue)
-                                    .accessibilityHint("Show how to use this edge and edit its action.")
+                                    .help("See the movement and choose what this edge controls.")
                             }
                         }.frame(width:min(240,area.size.width*0.34))
                         VStack(spacing:short ? 8:12) {
@@ -106,7 +106,7 @@ struct GestureStudio: View {
                                         Label("Try this edge",systemImage:"hand.point.up.left")
                                     }.buttonStyle(PrimaryButton())
                                         .disabled(!m.canUseTools || m.picker != nil || m.sound.pending)
-                                        .accessibilityHint(m.live ? "Stop gestures to practice on your trackpad." : "Practice on your trackpad without changing anything.")
+                                        .help(m.live ? "Stop gestures to practice on your trackpad." : "Practice on your trackpad without changing anything.")
                                 } else {
                                     Text(m.pinned == nil ? "Practice is available for the active profile." : "Choose the pinned profile to practice.")
                                         .font(.callout).foregroundStyle(.secondary)
@@ -118,7 +118,9 @@ struct GestureStudio: View {
                     inspector(short)
                     HStack(spacing:20) {
                         Button("Double taps…",systemImage:"hand.tap") { m.edit() }
+                            .help("Choose actions for two taps in the top-right corner or at the bottom center.")
                         Button("Trackpad area…",systemImage:"rectangle.dashed") { m.edit(); m.editorTab = 2 }
+                            .help("Change where gestures can begin on the physical trackpad.")
                         Spacer()
                         if m.profile.excluded { Text("This app is excluded.").foregroundStyle(.secondary) }
                     }.buttonStyle(.link).padding(.horizontal,4)
@@ -156,17 +158,19 @@ struct GestureStudio: View {
             HStack(spacing:14) {
                 Text(edge.rawValue).font(.system(size:17,weight:.semibold))
                 Spacer()
-                if overridden { Button("Use default") { save(inherit:true) }.buttonStyle(.link) }
+                if overridden { Button("Use default") { save(inherit:true) }.buttonStyle(.link).help("Use the Default action and movement for this edge again.") }
                 Toggle("Enabled",isOn:Binding(get:{action != .off},set:{ on in
                     if !on { enabledActions[edgeKey] = action }
                     save(on ? (enabledActions[edgeKey] ?? Config.personal.resolve(edge,app:"*").action):.off)
                 })).toggleStyle(.switch).tint(.blue).accessibilityLabel("Enable " + edge.rawValue.lowercased())
+                    .help("Turn this edge on or off for the selected profile.")
             }.frame(height:short ? 43:54).disabled(m.profile.excluded)
             Divider()
             row(action.icon,"What it does",height) {
                 Picker("Action",selection:Binding(get:{action},set:{save($0)})) {
                     ForEach(edge.choices.filter { $0 != .zoom || action == .zoom },id:\.self) { item in Text(item.rawValue).tag(item) }
                 }.labelsHidden().pickerStyle(.menu).buttonStyle(.borderless).fixedSize()
+                    .help("Choose what happens when FLOW recognizes this gesture.")
             }
             Divider()
             row("hand.draw","How to start",height) {
@@ -211,11 +215,14 @@ struct GestureStudio: View {
                         Button("Hold " + key.rawValue + " and turn inward") {
                             save(nil,Tuning(key:key,fresh:false,gain:gain,inward:true))
                         }
-                        Button("Timed " + key.rawValue + " turn (0.5 s)") {
-                            save(nil,Tuning(key:key,fresh:true,gain:gain,inward:true))
+                        if key != .option {
+                            Button("Timed " + key.rawValue + " turn (0.5 s)") {
+                                save(nil,Tuning(key:key,fresh:true,gain:gain,inward:true))
+                            }
                         }
                     }
                 } label: { Text(tuning.caption.replacingOccurrences(of:"Fresh ",with:"Press ")) }.menuStyle(.borderlessButton).fixedSize()
+                    .help("Choose the movement and any key you need to hold. Inward turns help prevent accidental actions while pointing.")
             }
             if action == .volume || action == .brightness {
                 Divider()
@@ -227,6 +234,7 @@ struct GestureStudio: View {
                         Spacer()
                         Text("\(Int((gain*100).rounded()))%").monospacedDigit().foregroundStyle(.secondary)
                     }.frame(minHeight:height)
+                        .help("Adjust how far you slide to change the level.")
                 }.disabled(m.profile.excluded)
             }
         }

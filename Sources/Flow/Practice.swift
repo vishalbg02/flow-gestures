@@ -11,7 +11,7 @@ struct Practice: View {
     var turnInstruction:String {
         if tuning.centerTurn { return "Start at the very bottom center without a key. Move up a little, then left or right by a fifth of the pad and lift." }
         if selected.vertical { return "Move about 8% toward the center, then slide up or down without lifting. No key needed." }
-        return "Hold \(tuning.key?.rawValue ?? "Option") just before touching the middle of the edge. Slide \(selected == .top ? "down" : "up") a little, then turn left or right. Lift before releasing the key."
+        return "Hold \(tuning.key?.rawValue ?? "Option") before touching the middle of the edge. Slide \(selected == .top ? "down" : "up") a little, then turn left or right. Lift before releasing the key."
     }
     var tapInstruction: String {
         let spot = selected == .media ? "middle of the bottom edge" : "top-right corner"
@@ -166,6 +166,7 @@ struct Preferences: View {
                 }
             }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
                 .accessibilityLabel("Settings section")
+                .help(PageHelp.guide(for:.settings,pane:m.preferencesPane)?.summary ?? "Settings")
                 .frame(maxWidth:.infinity,alignment:.leading)
             PreferenceContent(selection:m.preferencesPane.destination)
                 .id(m.preferencesPane.destination)
@@ -205,6 +206,7 @@ struct PreferenceContent:View {
                 : "A backup will appear here after your next change.") {
                 Button("Review…") { m.reviewPreviousSettings() }
                     .accessibilityLabel("Review previous settings")
+                    .help("Compare your last backup with your current setup before restoring it.")
                     .disabled(!m.canUndo || m.paused || m.needsRecovery)
             }
             Divider()
@@ -213,7 +215,8 @@ struct PreferenceContent:View {
                     m.selected = "*"
                     m.editorTab = 3
                     m.draft = m.initialConfig
-                }.accessibilityLabel("Review original settings").disabled(m.needsRecovery)
+                }.accessibilityLabel("Review original settings")
+                    .help("Review the original FLOW setup. Your settings stay unchanged until you save.").disabled(m.needsRecovery)
             }
         }
     }

@@ -42,7 +42,9 @@ final class ActivationReviewTests: XCTestCase {
         config.update(.left,app:"*",action:.zoom)
         XCTAssertTrue(ActivationReview.compare(config,edge:.left,app:"*").isEmpty)
         let top = ActivationReview.compare(config,edge:.top,app:"*")
-        XCTAssertFalse(top.contains { $0.tuning.holdMS != nil || ($0.tuning.usesTurn && (!$0.tuning.fresh || $0.tuning.key == nil)) })
+        XCTAssertFalse(top.contains { $0.tuning.holdMS != nil || ($0.tuning.usesTurn && $0.tuning.key != .option) })
+        XCTAssertFalse(top.contains { $0.tuning.usesTurn && $0.tuning.fresh })
+        XCTAssertEqual(top.filter { $0.tuning.key == .option && !$0.tuning.usesTurn && $0.tuning.fresh }.count,1)
         XCTAssertTrue(top.contains { $0.tuning.usesTurn && $0.intended == 2 && $0.conflicts.isEmpty })
     }
     func testAppSpecificRuleUsesItsOwnAction() throws {

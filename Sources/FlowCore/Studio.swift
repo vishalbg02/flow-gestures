@@ -23,6 +23,16 @@ package struct Tuning: Codable, Equatable {
         }
         return mode
     }
+    /// Older profiles could require a new Option press for each horizontal
+    /// gesture. Resolve inherited and app-specific rules without rewriting the file.
+    package func resolved(for edge:Trigger) -> Self {
+        // Keep explicitly timed straight slides protected against ordinary pointing.
+        guard usesTurn, edge == .top || edge == .bottom else { return self }
+        var mode = self
+        if key == .option { mode.fresh = false }
+        if edge == .bottom && bottomTapKey == .option { mode.bottomTapFresh = false }
+        return mode
+    }
     package var tapMode:Self {
         if let bottomTapKey { return Tuning(key:bottomTapKey,fresh:bottomTapFresh ?? true,gain:1) }
         return self
@@ -53,7 +63,7 @@ extension Config {
         var config = Config()
         for edge in Studio.edges {
             let turn = Tuning(key:edge.vertical ? nil:config.key,
-                              fresh:!edge.vertical,gain:config.sensitivity,inward:true)
+                              fresh:false,gain:config.sensitivity,inward:true)
             config.update(edge,app:"*",tuning:turn)
         }
         return config
@@ -63,22 +73,16 @@ extension Config {
     package static let personal: Config = {
         var config = Config.factory
         config.profiles = Array(config.profiles.prefix(1))
-        // Start with the key down for as long as needed. Custom timed
-        // profiles keep their explicit settings on load.
         config.fresh = false
-        for edge in [Trigger.top, .bottom] {
-            var mode = config.tuning(for:edge,app:"*")
-            mode.fresh = false
-            config.update(edge,app:"*",tuning:mode)
-        }
         config.haptics = true
         config.hapticStyle = Config.defaultHapticStyle
         return config
     }()
 
     package func tuning(for edge: Trigger, app: String) -> Tuning {
-        profiles.first { $0.id == app }?.tuning?[edge] ?? profiles[0].tuning?[edge]
+        let mode = profiles.first { $0.id == app }?.tuning?[edge] ?? profiles[0].tuning?[edge]
             ?? Tuning(key:key, fresh:fresh, gain:sensitivity)
+        return mode.resolved(for:edge)
     }
 
     package mutating func update(_ edge: Trigger, app: String, action: Action? = nil,
@@ -91,8 +95,12 @@ extension Config {
         }
         if let action, edge.choices.contains(action) { profiles[index].bindings[edge] = action }
         if let tuning {
+            let mode = tuning.resolved(for:edge)
+            // Re-selecting an existing rule must not open an empty review
+            // just because its stored timing flag predates held Option.
+            guard profiles[index].tuning?[edge]?.resolved(for:edge) != mode else { return }
             if profiles[index].tuning == nil { profiles[index].tuning = [:] }
-            profiles[index].tuning?[edge] = tuning
+            profiles[index].tuning?[edge] = mode
         }
     }
 }

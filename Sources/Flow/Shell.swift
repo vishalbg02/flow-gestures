@@ -198,6 +198,7 @@ struct Dashboard: View {
                         .contentShape(Rectangle())
                 }.buttonStyle(NavStyle(selected:current,dark:m.dark,navigation:navigation,still:still))
                     .accessibilityAddTraits(current ? .isSelected : [])
+                    .help(PageHelp.guide(for:item)?.summary ?? item.rawValue)
             }
             Spacer(minLength:10)
             Button {
@@ -248,6 +249,9 @@ struct Dashboard: View {
                     .accessibilityLabel(m.paused ? "Resume FLOW":"Pause FLOW")
             }
             Text(m.page.rawValue).accessibilityAddTraits(.isHeader).font(.system(size:24,weight:.semibold)).tracking(-0.5).lineLimit(1).minimumScaleFactor(0.78)
+            if (!m.paused || m.page == .settings), let guide = PageHelp.guide(for:m.page,pane:m.preferencesPane) {
+                PageHelpButton(guide:guide).id(guide.title)
+            }
             Spacer()
             if m.page == .controls && m.tour == nil && !m.paused {
                 Button { m.tour = AppTour() } label: {
@@ -293,7 +297,7 @@ struct Dashboard: View {
                 .disabled(m.page == .test && m.runtime.running)
                 .accessibilityLabel("Preview profile")
                 .accessibilityValue(m.selected == "*" ? "Default profile" : m.profile.name)
-                .help("Choose which app to edit")
+                .help("Choose the profile to view or edit. This leaves your active profile and pin unchanged.")
             }
         }.padding(.leading,visible ? 20 : 86).padding(.trailing,24)
     }
@@ -439,6 +443,7 @@ struct ToolShelf: View {
                 Button(m.profile.tools.isEmpty ? "Add tools…" : "Edit tools…",systemImage:"pencil") {
                     m.edit(tools:true)
                 }.controlSize(.large)
+                    .help("Choose the apps, websites and Apple Shortcuts in this profile’s picker.")
             }
             if !m.profile.tools.isEmpty {
                 LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:min(3,m.profile.tools.count)),spacing:12) {
@@ -454,12 +459,15 @@ struct ToolShelf: View {
                 } label: {
                     Label(m.config.shortcut ? "Shortcut  " + m.shortcutChord.label : "Set keyboard shortcut",systemImage:"keyboard")
                 }.buttonStyle(.link)
+                    .help("Open Settings to choose the keys that bring up Quick Tools.")
                 Spacer()
                 if current {
                     Button("Open picker") { m.openTools() }.buttonStyle(PrimaryButton())
                         .disabled(!available || m.profile.tools.isEmpty)
+                        .help("Show this profile’s tools so you can choose one to open.")
                 } else {
                     Button("Show active profile") { m.selected = active.id }.controlSize(.large)
+                        .help("View the tools FLOW currently uses without changing your pin.")
                 }
             }
             Divider()
@@ -468,11 +476,13 @@ struct ToolShelf: View {
                     WindowPairsView().padding(.top,10)
                 } label: {
                     Label("Arrange two windows",systemImage:"rectangle.split.2x1").font(.headline)
+                        .help("Select a pair of windows and choose how they share the screen.")
                 }
                 DisclosureGroup {
                     WorkflowRehearsalView().padding(.top,10)
                 } label: {
                     Label("Workflows",systemImage:"square.stack.3d.up").font(.headline)
+                        .help("Build a sequence of tools and approve each step separately.")
                 }
             }.padding(.horizontal,4)
         }

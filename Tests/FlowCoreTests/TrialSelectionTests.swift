@@ -28,9 +28,12 @@ final class TrialSelectionTests:XCTestCase {
 
     func testKeyFailuresHaveDistinctCausesAndStayBlockedUntilLift() throws {
         for edge in [Trigger.top,.bottom] {
-            let config = try XCTUnwrap(GestureAudit.turnDraft(Config(),app:"*",edge:edge))
+            // Exercise all failure reasons, including the timed mode available for Control.
+            var saved = Config()
+            saved.key = .control
+            let config = try XCTUnwrap(GestureAudit.turnDraft(saved,app:"*",edge:edge))
             let track = Movement.turn.frames(edge:edge,up:true,config:config)
-            let key = Press.one(.option)
+            let key = Press.one(.control)
             let failures:[(Press,Double,Press,TurnMiss)] = [
                 (.clear,-0.1,key,.keyMissing), (.one(.shift),-0.1,key,.key),
                 (key,-0.501,key,.keyEarly), (key,-0.1,.clear,.keyChanged)

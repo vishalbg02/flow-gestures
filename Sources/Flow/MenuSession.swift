@@ -110,8 +110,10 @@ struct MenuSessionReview: View {
             } else { ProgressView("Connecting to your trackpad…").controlSize(.small) }
             HStack {
                 Button("Controls",action:controls).foregroundStyle(Color.accentColor)
+                    .help("Open FLOW to review your controls before starting.")
                 Spacer()
                 Button("Turn on",action:confirm).buttonStyle(PrimaryButton()).disabled(!ready)
+                    .help("Start trackpad gestures with the controls shown here.")
             }
         }.font(.body).fixedSize(horizontal:false,vertical:true)
             .padding(16).background(FlowSurface())

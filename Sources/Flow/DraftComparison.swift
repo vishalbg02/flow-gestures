@@ -185,6 +185,7 @@ struct DraftComparisonView:View {
                         Text(edge == .shortcut ? "Keyboard shortcut" : edge.rawValue).tag(edge)
                     }
                 }.frame(maxWidth:228)
+                    .help("Compare one gesture or shortcut across apps. Saving still applies the whole draft.")
             }
             if comparison.trigger == .shortcut && !draft.shortcut {
                 Text("The global shortcut is off in this draft. These assignments apply when it’s enabled.")
@@ -194,6 +195,7 @@ struct DraftComparisonView:View {
                 HStack {
                     TextField("Filter by app name or identifier",text:$search).textFieldStyle(.roundedBorder)
                         .onChange(of:search) { _,_ in page = 0 }
+                        .help("Filter this comparison by app. Hidden changes will still be saved.")
                     Text("\(rows.count) of \(impacts.count)").font(.callout).monospacedDigit()
                     if !search.isEmpty { Button("Clear") { search = "" } }
                 }
@@ -201,9 +203,12 @@ struct DraftComparisonView:View {
             HStack(spacing:8) {
                 Text("App").frame(width:128,alignment:.leading)
                 Text("Saved").frame(maxWidth:.infinity,alignment:.leading)
+                    .help("The action saved for this app before your edits.")
                 Image(systemName:"arrow.right").frame(width:14).hidden()
                 Text("Draft").frame(maxWidth:.infinity,alignment:.leading)
+                    .help("The action this app will use after you save.")
                 Text("Rule").frame(width:35)
+                    .help("Use the menu in a row to edit that profile before saving.")
             }.font(.callout.weight(.medium)).foregroundStyle(.secondary)
             if rows.isEmpty { Text("No matching apps. Clear the filter to compare all profiles.") }
             ForEach(shown) { row in
@@ -223,6 +228,7 @@ struct DraftComparisonView:View {
                     Text(adjustment.name + " updated in draft").lineLimit(2)
                     Spacer()
                     Button("Undo") { adjustment.undo(in:&draft,saved:baseline) }
+                        .help("Revert the last rule change in this draft.")
                 }
             }
             if pinned {

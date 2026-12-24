@@ -1,0 +1,109 @@
+import SwiftUI
+
+/// The same short summary is available by hovering in the sidebar or opening
+/// the question mark. Reading help never changes a profile or starts a session.
+struct PageHelp {
+    let title: String
+    let summary: String
+    let tips: [(String,String)]
+
+    static func guide(for page: Page, pane: PreferencePane = .general) -> Self? {
+        switch page {
+        case .controls:
+            return Self(title:"Controls",summary:"See what each edge does, practice a gesture or turn gestures on.",tips:[
+                ("Try it","Select an edge on the trackpad picture. Practice leaves your Mac’s sound, brightness and playback alone."),
+                ("Turn on gestures","Review what FLOW can control. Include sound if you want volume or mute."),
+                ("Direct controls","The sliders and playback buttons here control your Mac even when trackpad gestures are off.")
+            ])
+        case .gestures:
+            return Self(title:"Gestures",summary:"Choose an edge, its action and the movement that starts it.",tips:[
+                ("Inward turn","Start at the edge. Move toward the center, then turn along the edge without lifting."),
+                ("Hold Option","For top and bottom Option turns, hold the key before touching. Take your time and keep it down to repeat."),
+                ("Sensitivity","A higher value changes volume or brightness with less finger travel.")
+            ])
+        case .profiles:
+            return Self(title:"Profiles and apps",summary:"A profile is a set of gestures and Quick Tools. An app is where you use them.",tips:[
+                ("Default","Apps without a profile use Default. An app can also keep some default gestures and change others."),
+                ("Add app","For example, add Music and change its right edge to switch tracks. Other apps keep their own actions."),
+                ("Pin or exclude","Pin one profile to use it across apps. Excluded apps still ignore gestures and the Quick Tools shortcut.")
+            ])
+        case .tools:
+            return Self(title:"Quick Tools",summary:"Keep apps, websites and Apple Shortcuts together for the task at hand.",tips:[
+                ("Picker","Open the picker to choose a tool from the active profile. Set a keyboard shortcut in Settings."),
+                ("Arrange two windows","Choose two windows to put side by side. This moves and resizes the windows on your Mac."),
+                ("Workflows","Put tools in a sequence. Review each step before it opens.")
+            ])
+        case .setup:
+            return Self(title:"Learn FLOW",summary:"Try each gesture on your built-in trackpad without changing any levels or starting playback.",tips:[
+                ("Watch first","Choose a gesture and follow the path on the picture. Choose Try when you’re ready."),
+                ("Use one finger","Touch lightly without clicking. Keep any requested key down until you lift."),
+                ("Finish anytime","Open Controls leaves gestures off. Come back to Learn FLOW whenever you want to practice.")
+            ])
+        case .settings:
+            switch pane.destination {
+            case .general, .updates:
+                return Self(title:"General settings",summary:"Choose how FLOW looks, starts and responds to gestures.",tips:[
+                    ("Appearance","Follow your Mac’s appearance or choose a light or dark window. Reduce motion simplifies animations."),
+                    ("Menu bar only","This hides FLOW in the Dock. Open FLOW again from its icon at the top of your screen."),
+                    ("Open at login","Start FLOW when you sign in. You can still choose when to turn gestures on.")
+                ])
+            case .feedback:
+                return Self(title:"Feedback",summary:"Choose when levels change and what you see and feel as you slide.",tips:[
+                    ("Live or On lift","Live adjusts as you move. On lift waits for you to finish, so an interrupted slide leaves the level alone."),
+                    ("Haptics","Feel a tap on supported trackpads during gestures and practice. Try pattern leaves your levels alone."),
+                    ("Fine adjustments","Use smaller steps for more precise volume and brightness changes.")
+                ])
+            case .tools:
+                return Self(title:"Opening Quick Tools",summary:"Set up ways to open the picker while working in another app.",tips:[
+                    ("Keyboard shortcut","Choose a key combination you don’t already use in other apps."),
+                    ("Screen edge","Hold the shown keys and pause the pointer at the side of your display. This works separately from touching a trackpad edge."),
+                    ("Timing","Wait controls how long to pause. Cooldown prevents a second opening too soon.")
+                ])
+            case .recovery:
+                return Self(title:"Recovery",summary:"Compare a previous copy or the original settings with your current setup.",tips:[
+                    ("Previous settings","Review the backup from before your last saved change."),
+                    ("Factory defaults","See what would change if you reset your gestures, app profiles and tools."),
+                    ("Review first","Check the changes before saving. Cancel to keep your current setup.")
+                ])
+            }
+        case .overview, .test, .compare, .audit, .diagnostics:
+            return nil
+        }
+    }
+}
+
+struct PageHelpButton: View {
+    let guide: PageHelp
+    @State private var showing = false
+    var body: some View {
+        Button { showing.toggle() } label: {
+            Image(systemName:"questionmark.circle").font(.system(size:17))
+        }.buttonStyle(FlowIconButton())
+            .accessibilityLabel("Help with " + guide.title)
+            .help(guide.summary)
+            .popover(isPresented:$showing) { PageHelpContent(guide:guide) }
+    }
+}
+
+struct PageHelpContent: View {
+    let guide: PageHelp
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(alignment:.leading,spacing:13) {
+            HStack {
+                Text(guide.title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Done") { dismiss() }.buttonStyle(.link).keyboardShortcut(.cancelAction)
+            }
+            Text(guide.summary).fixedSize(horizontal:false,vertical:true)
+            Divider()
+            ForEach(guide.tips.indices,id:\.self) { index in
+                let tip = guide.tips[index]
+                VStack(alignment:.leading,spacing:3) {
+                    Text(tip.0).font(.headline)
+                    Text(tip.1).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                }.accessibilityElement(children:.combine)
+            }
+        }.frame(width:306,alignment:.leading).padding(20)
+    }
+}

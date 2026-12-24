@@ -108,7 +108,7 @@ import FlowCore
         case 0,1:
             let direction = checks.isEmpty ? first:second
             if tune.centerTurn { return "No key. Start at the very bottom center. Move up slightly, then slide \(direction) by a fifth of the pad. Lift." }
-            let activation = tune.usesTurn ? (selectedEdge.vertical ? "Move 8% toward the center. Keep your finger down." : "Press and hold \(key) just before touching the middle of the edge. Move a little toward the center.") :
+            let activation = tune.usesTurn ? (selectedEdge.vertical ? "Move 8% toward the center. Keep your finger down." : "Press and hold \(key) before touching the middle of the edge. Move a little toward the center.") :
                 tune.holdMS.map { "Hold still for \($0) ms." } ??
                 (tune.key == nil ? "No key." : "Press \(key) just before contact. Keep it held.")
             return "Start on the \(start). \(activation) Slide \(direction) by a fifth of the pad. Lift."
@@ -529,7 +529,7 @@ import FlowCore
             switch (reason,key) {
             case (.offEdge,_) where config.tuning(for:selectedEdge,app:app).centerTurn:
                 turnTip = "Start right at the bottom rim, in the middle third."
-            case (.keyMissing,let key?): turnTip = "Press \(key) first, then immediately touch the edge."
+            case (.keyMissing,let key?): turnTip = "Hold \(key) before touching the edge."
             case (.keyEarly,let key?): turnTip = "Release \(key). Press again just before you touch."
             case (.keyChanged,let key?): turnTip = "Keep \(key) held until your finger is off the pad."
             case (.key,let key?): turnTip = "Release all keys. Use only \(key) this time."

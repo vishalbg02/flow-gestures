@@ -36,6 +36,25 @@ final class GuidedLessonTests: XCTestCase {
         }
     }
 
+    func testOldOptionLessonsGiveUntimedGuidanceAndAcceptALongHold() throws {
+        for (edge,path) in strokes where edge == .top || edge == .bottom {
+            var config = Config.personal
+            config.profiles[0].tuning?[edge] = Tuning(key:.option,fresh:true,gain:1,inward:true)
+            var lesson = GuidedLesson(edge:edge,config:config,app:"*",pin:nil)
+            XCTAssertTrue(lesson.start.contains("Hold Option"))
+            XCTAssertTrue(lesson.start.contains("when ready"))
+            lesson.sample(.clear,time:0,button:false)
+            lesson.sample(.one(.option),time:1,button:false)
+            for (i,point) in path.enumerated() {
+                let frame = Frame(11+Double(i)*0.02,point.0,point.1)
+                let feedback = try XCTUnwrap(lesson.receive(frame,keys:.one(.option),button:false))
+                XCTAssertNotEqual(feedback.phase,.success)
+            }
+            let end = lesson.receive(Frame(11.08,0,0,count:0),keys:.one(.option),button:false)
+            XCTAssertEqual(end?.phase,.success)
+        }
+    }
+
     func testExpiredFirstTapCannotCompleteLesson() throws {
         var run = GuidedLesson(edge:.corner,config:.personal,app:"*",pin:nil)
         run.sample(.clear,time:0.95,button:false)

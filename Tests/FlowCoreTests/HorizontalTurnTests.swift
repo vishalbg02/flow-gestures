@@ -5,8 +5,8 @@ final class HorizontalTurnTests:XCTestCase {
     private func run(_ frames:[Frame],config:Config,key:Press = .one(.option),fresh:Bool = true,
                      fault:Int? = nil, button:Bool = false) -> [LiveEffect] {
         var router = LiveRouter()
-        router.sample(.clear,at:-1,button:false)
-        router.sample(key,at:fresh ? -0.05 : -0.9,button:false)
+        router.sample(.clear,at:-61,button:false)
+        router.sample(key,at:fresh ? -0.05 : -60,button:false)
         var effects = [LiveEffect]()
         for (i,sample) in frames.enumerated() {
             let press:Press = i == fault ? .clear : key
@@ -31,7 +31,7 @@ final class HorizontalTurnTests:XCTestCase {
                         let expected:LiveEffect = edge == .top ? .tools(c.resolve(.top,app:"*")) : .media(right != reverse ? .next:.previous)
                         XCTAssertEqual(run(stroke,config:c),[expected])
                         XCTAssertTrue(run(stroke,config:c,key:.clear).isEmpty)
-                        XCTAssertTrue(run(stroke,config:c,fresh:false).isEmpty)
+                        XCTAssertEqual(run(stroke,config:c,fresh:false),[expected])
                         XCTAssertTrue(run(stroke,config:c,button:true).isEmpty)
                         for i in stroke.indices {
                             XCTAssertTrue(run(stroke,config:c,fault:i).isEmpty)
@@ -48,7 +48,7 @@ final class HorizontalTurnTests:XCTestCase {
         for x in [0.19,0.5,0.83] {
             let tap = [Frame(0,x,0.03),Frame(0.04,0,0,count:0)]
             let pair = tap + [Frame(0.16,x,0.03),Frame(0.2,0,0,count:0)]
-            XCTAssertEqual(run(pair,config:c),[.media(.toggle)])
+            XCTAssertEqual(run(pair,config:c),x == 0.5 ? [.media(.toggle)] : [])
             XCTAssertEqual(run(tap,config:c),[])
             XCTAssertEqual(run(tap + [Frame(0.16,x,0.03),Frame(0.20,x,0.11),Frame(0.25,x+0.15,0.11),Frame(0.29,0,0,count:0)],config:c),x == 0.5 ? [.media(.next)] : [])
         }

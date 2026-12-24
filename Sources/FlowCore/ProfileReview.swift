@@ -84,7 +84,7 @@ package enum ProfilePreset: String, Identifiable, CaseIterable {
             result.profiles[index].bindings.merge(sample.bindings) { _,new in new }
         } else { result.profiles.append(sample) }
         for (trigger, action) in sample.bindings where Studio.edges.contains(trigger) && action != .off {
-            result.update(trigger,app:sample.id,tuning:Tuning(key:.option,fresh:true,gain:1))
+            result.update(trigger,app:sample.id,tuning:Tuning(key:.option,fresh:trigger.vertical,gain:1,inward:!trigger.vertical))
         }
         return result
     }

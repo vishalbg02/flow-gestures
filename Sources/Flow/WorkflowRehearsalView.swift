@@ -48,8 +48,10 @@ struct WorkflowRehearsalView: View {
                     steps.append(WorkflowStep(app:prior?.app ?? m.profile.id,trigger:prior?.trigger ?? .shortcut))
                 }
                 .disabled(steps.count >= WorkflowRecipe.maxSteps)
+                .help("Add another step using the previous profile. You can change it below.")
                 Spacer()
                 Button("Start over") { example() }
+                    .help("Replace this sequence with one step for the selected profile.")
 
             }
             if report.results.contains(where:{ $0.match.action == .tools }) {
@@ -66,7 +68,7 @@ struct WorkflowRehearsalView: View {
                             guard !m.live, m.acceptsBackgroundGestures, !m.needsRecovery else { return }
                             manual = WorkflowRun(steps:steps,config:m.config,pinned:m.pinned,
                                                  imported:imported || beforeImport != nil,ignoringPin:ignorePin)
-                        }.disabled(ignorePin || m.live || !m.acceptsBackgroundGestures || m.needsRecovery)
+                        }.help("Review each destination and choose whether to open it.").disabled(ignorePin || m.live || !m.acceptsBackgroundGestures || m.needsRecovery)
                     }
                 }
             }
@@ -93,11 +95,14 @@ struct WorkflowRehearsalView: View {
         } else {
             HStack {
                 Button("Import recipe…",systemImage:"square.and.arrow.down") { importRecipe() }
+                    .help("Review steps from a file. Imported steps cannot run tools.")
                 Button("Export recipe…",systemImage:"square.and.arrow.up") { exportRecipe(report) }.disabled(steps.isEmpty)
+                    .help("Save the sequence to a file without including tool destinations.")
                 Spacer()
                 Text("\(steps.count)/\(WorkflowRecipe.maxSteps)").monospacedDigit().foregroundStyle(.secondary)
             }
             Toggle("Include action names when sharing",isOn:$shareActions)
+                .help("Let others compare the actions in this sequence with their own settings.")
             Text(shareActions ? "Shares app IDs, gestures, delays and the action name shown for each step. Requires FLOW 0.9 or later. Tool destinations stay private." : "Shares app IDs, gestures and delays only. Each Mac uses its own bindings and tools.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
@@ -155,11 +160,11 @@ struct WorkflowRehearsalView: View {
                 Text("Step \(index+1)").font(.headline)
                 Spacer()
                 Button { steps.swapAt(index,index-1) } label: { Image(systemName:"arrow.up") }
-                    .accessibilityLabel("Move step earlier").disabled(index == 0)
+                    .accessibilityLabel("Move step earlier").help("Move step earlier").disabled(index == 0)
                 Button { steps.swapAt(index,index+1) } label: { Image(systemName:"arrow.down") }
-                    .accessibilityLabel("Move step later").disabled(index+1 == steps.count)
+                    .accessibilityLabel("Move step later").help("Move step later").disabled(index+1 == steps.count)
                 Button { steps.removeAll { $0.id == step.id } } label: { Image(systemName:"minus.circle") }
-                    .accessibilityLabel("Remove step").disabled(steps.count <= 1)
+                    .accessibilityLabel("Remove step").help("Remove step").disabled(steps.count <= 1)
             }
             HStack {
                 Picker("App",selection:edit(step,\.app)) {
@@ -170,6 +175,7 @@ struct WorkflowRehearsalView: View {
                         Text(profile.name + (profile.excluded ? " · Excluded" : "")).tag(profile.id)
                     }
                 }
+                .help("Choose which profile provides the tools for this step.")
                 if step.imported { Text(step.trigger.rawValue).foregroundStyle(.secondary) }
             }
             Label(result.match.action.rawValue + "  ·  " + result.match.reason,systemImage:result.match.action.icon)

@@ -43,6 +43,7 @@ struct ProfileSelectionView: View {
                     onReview(proposal,first.id)
                     dismiss()
                 }.buttonStyle(PrimaryButton()).disabled(proposal == nil)
+                    .help("Check changes for the selected apps before saving.")
             }
         }.padding(22).frame(width:542)
     }
@@ -59,6 +60,7 @@ struct ProfileSelectionView: View {
                     Text(entry.isNew ? "Add":"Replace").foregroundStyle(.secondary)
                 }
             }.disabled(entry.conflictsWithLocalID)
+                .help("Include this app’s rules and Quick Tools in the draft. Existing exclusions stay in place.")
             Text(entry.id).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             if entry.conflictsWithLocalID {
                 Label("Already on this Mac with different capitalization. Check the app identifier.",systemImage:"exclamationmark.triangle")

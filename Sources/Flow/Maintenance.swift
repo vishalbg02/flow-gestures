@@ -57,6 +57,7 @@ struct PreferenceSwitch:View {
         PreferenceRow(title:title,detail:detail) {
             Toggle(title,isOn:$value).labelsHidden().toggleStyle(.switch)
                 .accessibilityLabel(title).accessibilityHint(detail)
+                .help(detail.isEmpty ? title : detail)
                 .disabled(disabled)
         }
     }
@@ -80,11 +81,12 @@ struct MaintenanceView: View {
                         AppearanceChoice(choice:choice,selected:current)
                     }.buttonStyle(.plain)
                         .accessibilityLabel(choice.rawValue + " appearance")
+                        .help(choice == .system ? "Follow your Mac’s appearance." : "Keep FLOW in " + choice.rawValue.lowercased() + " mode.")
                         .accessibilityAddTraits(current ? .isSelected:[])
                 }
             }
             Divider()
-            PreferenceSwitch(title:"Reduce motion",detail:"FLOW also follows this setting in macOS.",value:$m.reduce)
+            PreferenceSwitch(title:"Reduce motion",detail:"Use fewer animations. FLOW also follows Reduce Motion in macOS.",value:$m.reduce)
         }
         Card {
             Text("Startup").font(.system(size:16,weight:.semibold)).accessibilityAddTraits(.isHeader)
@@ -95,14 +97,16 @@ struct MaintenanceView: View {
             if login == .notFound {
                 PreferenceRow(title:"Open at login",detail:"Add FLOW to Login Items in System Settings.") {
                     Button("Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                        .help("Open System Settings to add FLOW to your Login Items.")
                 }
             } else {
-                PreferenceSwitch(title:"Open at login",value:Binding(
+                PreferenceSwitch(title:"Open at login",detail:"Start FLOW automatically when you sign in to your Mac.",value:Binding(
                     get:{ login == .enabled || login == .requiresApproval },set:setLogin
                 ))
                 if login == .requiresApproval {
                     PreferenceRow(title:"Allow FLOW in Login Items to finish setup.") {
                         Button("Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                            .help("Open System Settings to allow FLOW to start when you sign in.")
                     }
                 }
             }

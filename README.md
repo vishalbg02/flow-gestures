@@ -22,13 +22,15 @@ With the default profile, touch the middle of the **right edge** lightly with on
 
 In **Settings → Feedback → Volume and brightness**, choose **Live** (default) or **On lift**. Live keeps the last applied level if the slide is interrupted. On lift lets you preview a change and applies it only when you finish. The timing also applies to slider drags and the floating volume strip. Practice never changes device levels.
 
-From 0.13.1, **hold Option** before touching the top or bottom edge. Take your time. Move about 1 cm inward, turn left or right, then lift. Keep Option down to repeat. For mute or playback, hold Option through two quick taps in the top-right corner or at the bottom center. Saved timed rules stay timed. To switch an existing turn, select its edge in **Gestures → How to start → Hold Option and turn inward**.
+**Hold Option** before touching the top or bottom edge. Take your time. Move about 1 cm inward, turn left or right, then lift. Keep Option down to repeat. For mute or playback, hold Option through two quick taps in the top-right corner or at the bottom center. From 0.14.1, even older top and bottom turns accept Option for as long as it stays down. You still need two quick taps for playback. Timed rules for straight slides and other keys are unchanged.
 
 Starting in [0.12.1](Documentation/Native-Preview/Controls-0.12.1/README.md), Controls uses the profile shown and gives live guidance. Switching apps during a gesture cancels it. Other FLOW pages and open menus or sheets do not accept gestures while they have focus.
 
 Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native renders, packaging and a read-only device inventory. The first replay downloads pinned public recordings. The session checks run against factory defaults. Pass a local settings file as a single argument to also test saved rules without changing them. Misses, unintended matches, failed recoveries and a configuration with no testable actions fail the session check. Temporary data and test outputs stay under `.build/`. The [source inventory](Documentation/Native-Preview/Turn-0.4/Corpus/README.md) explains the limits of the recordings.
 
 ## Current interface
+
+FLOW 0.14.1 adds **?** beside the page title and in Learn FLOW. Open it for a quick explanation of the current page or Settings section. Hover over a control for a tip. In **Profiles**, add an app to change its gestures and Quick Tools while keeping the rest of your setup. The Media preset now uses held Option turns on the top and bottom edges.
 
 FLOW 0.14.0 makes level adjustments live by default. **Settings → Feedback** also lets you try **Light**, **Standard** or **Strong** haptics. Strong uses a more frequent tick during level changes and two pulses when a practice gesture succeeds. Existing explicit choices are preserved.
 

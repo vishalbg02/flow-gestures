@@ -110,6 +110,29 @@ private final class LoopSound: SoundDriver {
         }
     }
 
+    func testPracticePipeAcceptsOptionHeldOverTenSecondsOnBothHorizontalEdges() async throws {
+        for edge in [Trigger.top,.bottom] {
+            let audio = LoopSound()
+            let h = Harness(sound:OutputSound(driver:audio),lesson:true,edge:edge)
+            defer { h.owner.endLive() }
+            h.owner.input.testModifiers = .one(.option)
+            try await h.wait { h.owner.input.lessonConnected && h.owner.lessonKeyHeld }
+            h.now = 111
+            try await h.wait { h.owner.lesson.phase == .ready }
+            let start = edge == .top ? 0.96 : 0.04
+            let inside = edge == .top ? 0.87 : 0.13
+            try h.send("F 1 110.93 1 9 3 0.50 \(start) 0")
+            try h.send("F 2 110.95 1 9 4 0.50 \(inside) 0")
+            try h.send("F 3 110.97 1 9 4 0.72 \(inside) 0")
+            try await h.wait { h.owner.lesson.text.contains("Lift now") }
+            try h.send("F 4 110.99 0 0 0 0 0 0")
+            try await h.wait { h.owner.lesson.phase == .success }
+            XCTAssertFalse(h.owner.lessonKeyHeld || h.owner.live || h.owner.sound.enabled)
+            XCTAssertTrue(h.owner.lastAction.isEmpty && audio.writes.isEmpty)
+            XCTAssertNil(h.owner.picker)
+        }
+    }
+
     func testPracticeWithOptionAlreadyDownConfirmsEachTapWithoutActions() async throws {
         for enabled in [true,false] {
             let audio = LoopSound()

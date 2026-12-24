@@ -114,6 +114,9 @@ struct SetupView: View {
                         .font(.system(size:15)).foregroundStyle(.secondary)
                 }
                 Spacer()
+                if let guide = PageHelp.guide(for:.setup) {
+                    PageHelpButton(guide:guide)
+                }
                 Button("Open Controls") { finish(review:false) }.controlSize(.large)
                     .help("Leave practice with gestures off")
             }
@@ -131,9 +134,11 @@ struct SetupView: View {
                         Spacer()
                         if practising {
                             Button("Stop practice") { m.stopLesson() }
+                                .help("Stop reading the trackpad and stay on this lesson.")
                         } else {
                             Button { select(selected) } label: { Label("Replay",systemImage:"arrow.clockwise") }
                                 .buttonStyle(.link).disabled(still)
+                                .help("Watch the movement again before you try it.")
                         }
                     }
                     WelcomeTrackpad(config:m.config,edge:selected,action:item.match.action,forward:true,
@@ -172,6 +177,7 @@ struct SetupView: View {
                 })).toggleStyle(.switch).disabled(practising)
                     .help("Feel each turn, level change, first tap and successful finish on a supported trackpad.")
                 Button("Turn on gestures…") { finish(review:true) }.controlSize(.large)
+                    .help("Leave practice and review the controls before starting gestures.")
                     .disabled(practising)
             }
         }
@@ -222,6 +228,7 @@ struct SetupView: View {
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
             .onHover { over in hovered = over ? edge : nil }
+            .help(binding.movementHint)
             .accessibilityLabel(title + ", " + edge.rawValue + (completed.contains(edge) ? ", completed":""))
             .accessibilityAddTraits(active ? .isSelected:[])
     }

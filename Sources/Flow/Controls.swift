@@ -199,12 +199,13 @@ struct Controls: View {
                 }.frame(maxWidth:.infinity,alignment:.leading)
                 if m.live {
                     Button("Stop gestures") { m.endLive() }
-                        .controlSize(.large)
+                        .controlSize(.large).help("Stop listening for trackpad gestures. Your saved rules stay in place.")
                 } else {
                     Button(excluded ? "Manage apps" : "Turn on gestures") {
                         if excluded { m.page = .profiles }
                         else { confirming = true }
                     }.buttonStyle(PrimaryButton()).disabled(blocked)
+                        .help(excluded ? "See which apps ignore gestures." : "Review sound and other controls before starting background gestures.")
                 }
             }
             Divider()
@@ -244,6 +245,7 @@ struct Controls: View {
                                 else { m.edge = inspected; m.page = .gestures }
                             }.buttonStyle(.link).disabled(blocked)
                                 .accessibilityLabel("Edit " + inspected.rawValue)
+                                .help("Change this gesture for the active profile.")
                         }
                     }.padding(.top,3)
                 }
@@ -298,6 +300,7 @@ struct Controls: View {
                         m.brightness(target,from:light)
                     }
                 }.accessibilityLabel("Display brightness").accessibilityValue(LevelReadout.percent(value)).tint(.flow)
+                    .help("Adjust your built-in display. Choose Live or On lift in Settings → Feedback.")
                     .onDisappear { brightness.cancel() }
                 HStack(spacing:8) {
                     brightnessButton("sun.min","Decrease brightness",light,-0.0625)
@@ -362,7 +365,7 @@ struct Controls: View {
                 Button("Edit") {
                     m.selected = m.pinned ?? m.config.profiles.first { $0.id == m.front }?.id ?? "*"
                     m.edit(tools:true)
-                }.buttonStyle(.link).accessibilityLabel("Edit Quick Tools")
+                }.buttonStyle(.link).accessibilityLabel("Edit Quick Tools").help("Choose the tools for the active profile.")
             }
             HStack(spacing:5) {
                 ForEach(Array(rule.tools.prefix(rule.action == .off ? 0:3))) { item in
@@ -376,7 +379,7 @@ struct Controls: View {
                 }
                 Spacer(minLength:0)
                 Button("Open") { m.openTools() }.controlSize(.large).disabled(rule.action == .off)
-                    .accessibilityLabel("Open Quick Tools")
+                    .accessibilityLabel("Open Quick Tools").help("Pick an app, website or Shortcut to open.")
             }.frame(height:50)
         }
     }

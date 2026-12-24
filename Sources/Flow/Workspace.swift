@@ -561,7 +561,7 @@ enum Page: String, CaseIterable, Identifiable {
         if !new.profiles.contains(where:{ $0.id == app.target }) {
             new.profiles.append(Profile(app.target,app.title,new.profiles[0].tools))
         }
-        selected = app.target; draft = new
+        selected = app.target; editorTab = 0; draft = new
     }
     func exportFile() {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "FLOW Profiles.json"; panel.allowedContentTypes = [.json]

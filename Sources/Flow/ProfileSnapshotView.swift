@@ -22,10 +22,11 @@ struct ProfileSnapshotView:View {
                         .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                     HStack {
                         Button("Create snapshot",systemImage:"plus") { create() }
+                            .help("Save a copy of your profiles and gesture settings on this Mac.")
                             .disabled(busy || unavailable || rows.count >= ProfileSnapshots.capacity)
                         Text("\(rows.count) of \(ProfileSnapshots.capacity)").foregroundStyle(.secondary)
                         Spacer()
-                        Button("Refresh") { refresh() }
+                        Button("Refresh") { refresh() }.help("Check this Mac for saved copies.")
                     }
                     if busy { Text("Resume FLOW and stop live gestures and practice before managing snapshots.") }
                     if let note { Text(note).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true) }
@@ -37,7 +38,9 @@ struct ProfileSnapshotView:View {
                             Text(row.saved.formatted(date:.abbreviated,time:.standard)).foregroundStyle(.secondary)
                             Spacer()
                             Button("Review") { open(row) }
+                                .help("Compare this copy with your current settings before saving any changes.")
                             Button("Delete…",role:.destructive) { pending = row }
+                                .help("Remove this saved copy only. Your current settings stay in place.")
                         }.disabled(busy)
                     }
                     if !rows.isEmpty {

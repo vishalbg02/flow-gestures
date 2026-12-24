@@ -12,7 +12,7 @@ package enum TurnMiss: String, CaseIterable {
         case .offEdge: return "Start closer to the \(edge.rawValue.lowercased()), on the blue strip."
         case .extraTouch, .click: return "Use one finger. Touch lightly without clicking."
         case .key: return "Release all keys, then start again."
-        case .keyMissing: return "Press the key just before touching the edge."
+        case .keyMissing: return "Hold the key before touching the edge."
         case .keyEarly: return "Release the key. Press again when your finger is ready."
         case .keyChanged: return "Keep the same key down until after you lift."
         case .interrupted: return "Contact was interrupted. Lift and start again."

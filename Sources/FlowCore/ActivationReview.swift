@@ -33,7 +33,8 @@ package struct ActivationReview: Identifiable {
         let base = config.tuning(for:edge,app:app)
         var variants = [base]
         func add(_ candidate:Tuning) {
-            if !variants.contains(candidate) { variants.append(candidate) }
+            let mode = candidate.resolved(for:edge)
+            if !variants.contains(mode) { variants.append(mode) }
         }
         add(Tuning(key:nil,fresh:false,gain:base.gain))
         add(Tuning(key:.option,fresh:true,gain:base.gain))

@@ -33,6 +33,7 @@ struct FeedbackSettings: View {
                 }.labelsHidden().pickerStyle(.segmented)
                     .accessibilityLabel("Apply volume and brightness changes")
                     .accessibilityHint(timing)
+                    .help("Live changes the level as you move. On lift waits until you let go.")
             }
             Divider()
             PreferenceSwitch(title:"Show levels on screen",detail:"See the percentage as you slide.",value:toggle(\.hud))
@@ -44,11 +45,13 @@ struct FeedbackSettings: View {
                         Text("Light").tag("light")
                         Text("Dark").tag("dark")
                     }.labelsHidden().pickerStyle(.segmented)
+                        .help("Choose a light or dark level display, or let it follow the system.")
                 }
                 PreferenceRow(title:"Position") {
                     Picker("Level display position",selection:$levelPosition) {
                         ForEach(LevelPosition.allCases,id:\.self) { place in Text(place.rawValue).tag(place.rawValue) }
                     }.labelsHidden().pickerStyle(.segmented)
+                        .help("Show the percentage near the top or bottom of the screen.")
                 }
                 Button("Preview display") {
                     m.feedback.show(m.config.applyOnLift == true ? "Brightness 68% on lift" : "Brightness 68%",
@@ -70,6 +73,7 @@ struct FeedbackSettings: View {
                         Text("Strong").tag("strong")
                     }.labelsHidden().pickerStyle(.segmented)
                         .accessibilityLabel("Haptic pattern")
+                        .help("Choose how taps feel. Strong adds a second pulse when FLOW confirms a gesture.")
                 }
             }
         }

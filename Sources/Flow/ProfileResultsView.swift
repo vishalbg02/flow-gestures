@@ -14,6 +14,7 @@ struct ProfileResultsView: View {
                 Image(systemName:"magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                 TextField("Find an app, tool, gesture or action",text:$search.query)
                     .textFieldStyle(.plain).font(.system(size:14))
+                    .help("Search by app name or combine a gesture and action, like “right volume”.")
                 Text("\(results.count) of \(m.config.profiles.count)").monospacedDigit()
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("\(results.count) of \(m.config.profiles.count) profiles")
@@ -25,15 +26,19 @@ struct ProfileResultsView: View {
                         Text(ProfileSearch.Rule.title(trigger)).tag(Optional(trigger))
                     }
                 }.labelsHidden().disabled(search.scope == .excluded)
+                    .help("Choose a gesture to see what it does in each profile.")
                 Picker("Filter profiles",selection:$search.scope) {
                     ForEach(ProfileSearch.Scope.allCases,id:\.self) { scope in
                         Text(scope.rawValue).tag(scope)
                     }
-                }.labelsHidden().onChange(of:search.scope) { _,scope in
-                    if scope == .excluded { search.trigger = nil }
-                }
+                }.labelsHidden()
+                    .help("Custom actions are set for one app. Inherited actions follow Default. Excluded apps have gestures and the Quick Tools shortcut turned off.")
+                    .onChange(of:search.scope) { _,scope in
+                        if scope == .excluded { search.trigger = nil }
+                    }
                 Button("Clear filters") { search = ProfileSearch() }
                     .disabled(search == ProfileSearch())
+                    .help("Show every profile again. Your saved settings stay the same.")
             }
             }
             if let pin = m.config.profiles.first(where:{ $0.id == m.pinned }) {
@@ -82,6 +87,7 @@ struct ProfileResultsView: View {
                 }
                 if profile.id != "*" && app == nil {
                     Text("Missing app").foregroundStyle(.orange)
+                        .help("FLOW can’t find this app on your Mac, so it can’t switch to this profile automatically.")
                 }
                 Spacer()
                 if m.config.profiles.count > 1 || pinned {
@@ -93,6 +99,8 @@ struct ProfileResultsView: View {
                 }
                 Button("Edit") { m.selected = profile.id; m.edit() }.controlSize(.large)
                     .accessibilityLabel("Edit " + profile.name)
+                    .help(profile.id == "*" ? "Set gestures and Quick Tools for apps without profiles. Apps that inherit an action follow your changes too." :
+                        "Adjust this app’s gestures and Quick Tools or turn FLOW off for this app.")
             }
             Divider()
             if profile.excluded {
@@ -112,6 +120,7 @@ struct ProfileResultsView: View {
                         binding(preview)
                     } else {
                         Text("Gestures and shortcuts").font(.body.weight(.medium))
+                            .help(expanded == profile.id ? "Hide this profile’s actions." : "See what each gesture and the keyboard shortcut do in this profile.")
                     }
                 }
                 if !profile.tools.isEmpty {
@@ -125,11 +134,11 @@ struct ProfileResultsView: View {
                         Button("Change gestures",systemImage:"hand.draw") {
                             m.selected = profile.id
                             m.page = .gestures
-                        }
+                        }.help("Choose what each trackpad gesture does across your apps.")
                         Button("Manage tools",systemImage:"square.grid.2x2") {
                             m.selected = profile.id
                             m.page = .tools
-                        }
+                        }.help("Choose the apps, links and shortcuts that appear in Quick Tools.")
                     }.buttonStyle(.link).padding(.top,6)
                 }
             }
@@ -149,6 +158,8 @@ struct ProfileResultsView: View {
             Spacer()
             if rule.origin != "Default" {
                 Text(rule.origin).font(.callout).foregroundStyle(.secondary)
+                    .help(rule.origin == "Inherited" ? "This action follows Default. Changing the Default action changes it here too." :
+                        "This action is set for this app. Changes to the Default action won’t affect it.")
             }
         }.accessibilityElement(children:.combine)
     }
