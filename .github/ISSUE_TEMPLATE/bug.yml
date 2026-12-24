@@ -1,0 +1,32 @@
+name: Report a bug
+description: Tell us what went wrong in FLOW and how to reproduce it.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report may become public. Keep out personal details, settings files, touch recordings and private screenshots. For security concerns, follow [private reporting](https://github.com/vishalbg02/flow-macos/security/policy).
+  - type: input
+    id: version
+    attributes:
+      label: FLOW version
+      description: Look at the bottom of Settings → General.
+  - type: input
+    id: environment
+    attributes:
+      label: Mac model and macOS version
+      description: Leave out serial numbers and account names.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: For a gesture, describe the edge, direction, keys and whether gestures were on or you were practicing.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the message shown by FLOW, if any. Mention if this followed a lock, sleep or app switch.
+    validations:
+      required: true

@@ -298,8 +298,15 @@ struct MenuContent: View {
             }
             Button("Refresh devices") { if interactive { clearLevels(); m.refreshDevices() } }.disabled(locked || review != nil)
             Button("Controls") { show(.controls) }.disabled(busy)
+            Button("Help & Feedback") {
+                guard m.canOpenSupport, review == nil else { return }
+                dismiss()
+                m.openSupport(using:open)
+            }.disabled(!m.canOpenSupport || review != nil)
             Divider()
-            Button("Quit FLOW") { NSApp.terminate(nil) }.keyboardShortcut("q")
+            Button(m.live ? "Quit FLOW and stop gestures" : "Quit FLOW") {
+                NSApp.terminate(nil)
+            }.keyboardShortcut("q")
         } label: { Image(systemName:"ellipsis.circle").font(.title3).frame(width:22,height:28) }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More options")
     }

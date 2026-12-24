@@ -66,6 +66,7 @@ struct PreferenceSwitch:View {
 struct MaintenanceView: View {
     @EnvironmentObject var m: Workspace
     @Environment(\.scenePhase) private var phase
+    @Environment(\.openWindow) private var openWindow
     @AppStorage("theme.mode") private var theme = FlowTheme.system.rawValue
     @AppStorage("menuOnly") private var menuOnly = false
     @State private var login = SMAppService.mainApp.status
@@ -90,7 +91,7 @@ struct MaintenanceView: View {
         }
         Card {
             Text("Startup").font(.system(size:16,weight:.semibold)).accessibilityAddTraits(.isHeader)
-            PreferenceSwitch(title:"Menu bar only",detail:"Hide the Dock icon and open FLOW from the menu bar.",value:Binding(
+            PreferenceSwitch(title:"Menu bar only",detail:"Hide the Dock icon and open FLOW from the menu bar. Quit stops gestures even in this mode.",value:Binding(
                 get:{ menuOnly },set:setMenuOnly
             ))
             Divider()
@@ -114,6 +115,13 @@ struct MaintenanceView: View {
                 Text(loginError).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
             }
         }.onChange(of:phase) { _,_ in login = SMAppService.mainApp.status }
+        Card {
+            PreferenceRow(title:"Help & Feedback",detail:"Read quick answers, report a problem or suggest a feature.") {
+                Button("Open help",systemImage:"questionmark.circle") { m.openSupport(using:openWindow) }
+                    .disabled(!m.canOpenSupport)
+                    .help("Open FLOW’s offline guide and GitHub feedback links.")
+            }
+        }
         if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
             HStack(spacing:7) {
                 Image(nsImage:Brand.icon).resizable().scaledToFit().frame(width:22,height:22).accessibilityHidden(true)

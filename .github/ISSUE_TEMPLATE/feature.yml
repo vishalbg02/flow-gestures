@@ -1,0 +1,18 @@
+name: Suggest a feature
+description: Describe something you’d like to do with FLOW.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: This request may become public. Use fictional examples and leave out private information.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What would you like to do?
+      description: Describe a task where FLOW could save you time or make a gesture easier.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: How would you like it to work?

@@ -110,6 +110,7 @@ struct Controls: View {
     var wide = false
     @State private var inspected: Trigger = .right
     @EnvironmentObject private var m: Workspace
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var brightness = LevelEdit<ScreenLevel>()
     @State private var confirming = false
@@ -196,6 +197,15 @@ struct Controls: View {
                     Text(gestureCaption(session))
                         .font(.system(size:13)).foregroundStyle(.secondary)
                         .lineLimit(3).fixedSize(horizontal:false,vertical:true)
+                    if m.live {
+                        Button("Keep running in menu bar",systemImage:"menubar.rectangle") {
+                            guard m.live, m.draft == nil, m.picker == nil else { return }
+                            m.input.invalidate()
+                            dismissWindow(id:"main")
+                        }.buttonStyle(.link)
+                            .disabled(m.draft != nil || m.picker != nil)
+                            .help("Close this window and keep gestures on. Reopen FLOW from the menu bar. Quit (⌘Q) stops gestures.")
+                    }
                 }.frame(maxWidth:.infinity,alignment:.leading)
                 if m.live {
                     Button("Stop gestures") { m.endLive() }

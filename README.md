@@ -6,6 +6,12 @@ FLOW is a native macOS menu-bar app. Use the edges of your trackpad to adjust vo
 
 **Development build.** The experimental input helper uses a private macOS framework. The current target is Apple silicon with a built-in trackpad. The build floor is macOS 15. Supported hardware and OS versions still require qualification.
 
+## Help and feedback
+
+Choose **Help → FLOW Help & Feedback** for offline answers, or visit [FLOW on GitHub](https://github.com/vishalbg02/flow-macos) and choose Star. While the repository is private, the links require access.
+
+Use GitHub Issues to [report a bug](https://github.com/vishalbg02/flow-macos/issues/new?template=bug.yml), [request a feature](https://github.com/vishalbg02/flow-macos/issues/new?template=feature.yml) or [ask for help](https://github.com/vishalbg02/flow-macos/issues/new?template=feedback.yml). Issues may become public. Keep private details out and follow [the security policy](SECURITY.md) for sensitive reports.
+
 ## Build and check
 
 Use a Mac with Xcode, Swift 6 and Python 3. From the project root run
@@ -18,11 +24,13 @@ open .build/FLOW.app
 
 On first launch, select **Try right edge** to practice on your own trackpad without changing your Mac. Choose **Turn on gestures…** when ready. You can also select **Open Controls → Turn on gestures**. Include volume and mute for sound control. Close the menu and use your built-in trackpad in Controls or in another app. You can pause from the menu bar. Pointer stabilization is optional and off by default.
 
-With the default profile, touch the middle of the **right edge** lightly with one finger. Move left about 1 cm, then turn up or down about 2 cm. Volume changes as you slide. Reverse direction to fine-tune the level and lift to finish. Use the **left edge** and move right first for brightness. A straight slide is ignored.
+To keep gestures active, choose **Keep running in menu bar** in Controls, click the red close button or press **⌘W**. Click the FLOW icon at the top of your screen and choose **Open FLOW** to reopen the window. **Quit FLOW** (**⌘Q**) exits the app and stops gestures. **Settings → General → Menu bar only** hides the Dock icon and is optional.
+
+With the default profile, touch the middle of the **right edge** lightly with one finger. Move left about 1–2 cm, then turn up or down about 2 cm. Volume changes as you slide. Reverse direction to fine-tune the level and lift to finish. Use the **left edge** and move right first for brightness. A straight slide is ignored.
 
 In **Settings → Feedback → Volume and brightness**, choose **Live** (default) or **On lift**. Live keeps the last applied level if the slide is interrupted. On lift lets you preview a change and applies it only when you finish. The timing also applies to slider drags and the floating volume strip. Practice never changes device levels.
 
-**Hold Option** before touching the top or bottom edge. Take your time. Move about 1 cm inward, turn left or right, then lift. Keep Option down to repeat. For mute or playback, hold Option through two quick taps in the top-right corner or at the bottom center. From 0.14.1, even older top and bottom turns accept Option for as long as it stays down. You still need two quick taps for playback. Timed rules for straight slides and other keys are unchanged.
+**Hold Option** before touching the top or bottom edge. Take your time. Move about 1–2 cm toward the center, then slide left or right about 2 cm and lift. Keep Option down to repeat. For mute or playback, hold Option through two quick taps in the top-right corner or at the bottom center. From 0.14.1, even older top and bottom turns accept Option for as long as it stays down. You still need two quick taps for playback. Timed rules for straight slides and other keys are unchanged.
 
 Starting in [0.12.1](Documentation/Native-Preview/Controls-0.12.1/README.md), Controls uses the profile shown and gives live guidance. Switching apps during a gesture cancels it. Other FLOW pages and open menus or sheets do not accept gestures while they have focus.
 

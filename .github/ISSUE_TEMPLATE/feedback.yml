@@ -1,0 +1,26 @@
+name: Share feedback or ask for help
+description: Tell us what felt confusing, what worked well or where you need help.
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Your post may become public. Leave out names, settings files, screen contents and raw trackpad data. For security issues use [private reporting](https://github.com/vishalbg02/flow-macos/security/policy).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of FLOW?
+      options:
+        - Getting started
+        - Trackpad gestures
+        - Profiles and apps
+        - Quick Tools
+        - Controls and settings
+        - Accessibility
+        - Something else
+  - type: textarea
+    id: message
+    attributes:
+      label: What would you like us to know?
+    validations:
+      required: true

@@ -16,7 +16,21 @@ struct FlowApp: App {
         .defaultLaunchBehavior(SetupCoordinator.menuOnly && !Workspace.opensAudit ? .suppressed : .presented)
         .restorationBehavior(.disabled)
         .defaultSize(width: 1112,height: 758)
-        .commands { DashboardCommands() }
+        .commands {
+            DashboardCommands()
+            CommandGroup(replacing:.help) {
+                Button("FLOW Help & Feedback") { model.openSupport(using:openWindow) }
+                    .keyboardShortcut("?",modifiers:.command)
+                    .disabled(!model.canOpenSupport)
+            }
+        }
+        Window("FLOW Help & Feedback",id:"support") {
+            HelpSupportView().preferredColorScheme(model.dark ? .dark : .light)
+        }
+        .commandsRemoved()
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .defaultSize(width:560,height:672)
         Window("Quick Tools",id:"picker") {
             PickerPanel().environmentObject(model).preferredColorScheme(model.dark ? .dark : .light)
         }

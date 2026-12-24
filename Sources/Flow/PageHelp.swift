@@ -11,13 +11,14 @@ struct PageHelp {
         switch page {
         case .controls:
             return Self(title:"Controls",summary:"See what each edge does, practice a gesture or turn gestures on.",tips:[
-                ("Try it","Select an edge on the trackpad picture. Practice leaves your Mac’s sound, brightness and playback alone."),
-                ("Turn on gestures","Review what FLOW can control. Include sound if you want volume or mute."),
-                ("Direct controls","The sliders and playback buttons here control your Mac even when trackpad gestures are off.")
+                ("Try it","Select an edge to practice without changing sound, brightness or playback."),
+                ("Turn on gestures","Review the controls. Include sound for volume and mute."),
+                ("Keep gestures on","Use the red close button or ⌘W. Reopen FLOW from the menu bar. Quit (⌘Q) stops gestures."),
+                ("Direct controls","The sliders and playback buttons work even with gestures off.")
             ])
         case .gestures:
             return Self(title:"Gestures",summary:"Choose an edge, its action and the movement that starts it.",tips:[
-                ("Inward turn","Start at the edge. Move toward the center, then turn along the edge without lifting."),
+                ("Inward turn","Move about 1–2 cm from the edge toward the center, then turn along the edge without lifting."),
                 ("Hold Option","For top and bottom Option turns, hold the key before touching. Take your time and keep it down to repeat."),
                 ("Sensitivity","A higher value changes volume or brightness with less finger travel.")
             ])
