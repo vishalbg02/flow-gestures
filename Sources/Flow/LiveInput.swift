@@ -49,6 +49,8 @@ extension Workspace {
 /// Independent of the foreground practice session. Only one helper can be active.
 @MainActor final class LiveInput {
     nonisolated static let connectedNote = "Trackpad connected"
+    private var practice: GuidedLesson?
+    private var readyForLesson: Double?
     private var child: Process?
     private var pipe: Pipe?
     private var worker: Task<Void,Never>?
@@ -72,7 +74,18 @@ extension Workspace {
     var testTarget: (() -> LiveTarget?)?
     var testModifiers: Press?
     var testButton: Bool?
+    var testLessonFocus: Bool?
+    var testPulse: ((TouchCue) -> Void)?
+    var lessonConnected: Bool { practice != nil && stream.ready }
     #endif
+    private func pulse(_ cue: TouchCue, config: Config) {
+        guard config.haptics else { return }
+        #if DEBUG
+        if let testPulse { testPulse(cue); return }
+        #endif
+        Feedback.tick(config,cue:cue)
+    }
+
     private var keys:Press {
         #if DEBUG
         if let testModifiers { return testModifiers }
@@ -93,6 +106,7 @@ extension Workspace {
     }
 
     func invalidate() {
+        practice?.interrupt()
         guidance = nil
         stream.invalidate(at:time,touching:contacting)
         if lastHUD != nil { feedback?.closePreview() }
@@ -101,6 +115,7 @@ extension Workspace {
         baseline = nil; lastHUD = nil; source = nil
     }
     func stop() {
+        practice = nil; readyForLesson = nil
         watch = StabilizationWatch()
         motion.close()
         token = UUID()
@@ -112,10 +127,11 @@ extension Workspace {
         invalidate()
         feedback = nil
     }
-    func begin(_ owner: Workspace, waitForLift: Bool = false) {
+    func begin(_ owner: Workspace, waitForLift: Bool = false, practice: GuidedLesson? = nil) {
         stop()
+        self.practice = practice
         feedback = owner.feedback
-        if owner.stabilize {
+        if practice == nil && owner.stabilize {
             if AXIsProcessTrusted() && motion.open() { motion.focused = true }
             else {
                 motion.close()
@@ -152,6 +168,20 @@ extension Workspace {
                 guard let self, self.token == id, let owner else { return }
                 let now = self.time
                 guard self.check(owner,now:now) else { return }
+                if let lesson = self.practice {
+                    if let ready = self.readyForLesson, now > ready {
+                        self.readyForLesson = nil
+                        owner.lesson = LessonFeedback(phase:.ready,text:lesson.start)
+                    }
+                    if self.contacting && now-self.lastFrame > 0.12 && !self.stream.waitForLift {
+                        self.invalidate()
+                        owner.lesson = LessonFeedback(phase:.retry,text:"Lift your finger, then try again.")
+                    }
+                    if self.practice?.sample(self.keys,time:now,button:self.clicking) == true {
+                        owner.lesson = LessonFeedback(phase:.retry,text:"Lift and try two quicker taps. " + lesson.start)
+                    }
+                    return
+                }
                 self.checkStabilization(owner,now:now,committing:false)
                 if self.contacting && now-self.lastFrame > 0.12 { self.invalidate() }
                 self.router.sample(self.keys,at:now,button:self.clicking)
@@ -177,7 +207,7 @@ extension Workspace {
     }
 
     private func ended(_ id: UUID, owner: Workspace?, clean: Bool) {
-        guard id == token,let owner,owner.live else { return }
+        guard id == token,let owner,owner.live || practice != nil else { return }
         invalidate()
         guard clean else { owner.endLive("Gesture input interrupted. Enable it again to reconnect."); return }
         let now = time
@@ -186,7 +216,17 @@ extension Workspace {
     }
 
     private func check(_ owner: Workspace, now: Double) -> Bool {
-        guard owner.live, let child else { return false }
+        if practice != nil {
+            guard owner.lesson.running, owner.lessonFocused else {
+                owner.stopLesson("Practice paused. Return to this window to try again.")
+                return false
+            }
+            if now - stream.start > 180 {
+                owner.stopLesson("Practice paused. Try again whenever you’re ready.")
+                return false
+            }
+        }
+        guard owner.live || practice != nil, let child else { return false }
         let status = child.isRunning ? nil : child.terminationStatus
         switch stream.health(now:now,wall:Date(),exitStatus:status) {
         case .reading: return true
@@ -217,10 +257,14 @@ extension Workspace {
         }
     }
     private func consume(_ line: String,id: UUID,owner: Workspace?) {
-        guard token == id,let owner,owner.live else { return }
+        guard token == id,let owner,owner.live || practice != nil else { return }
         let now = time
         guard check(owner,now:now) else { return }
-        if line == "READY", stream.handshake(at:now) { owner.liveNote = LiveInput.connectedNote; return }
+        if line == "READY", stream.handshake(at:now) {
+            if practice != nil { readyForLesson = now + 0.45 }
+            else { owner.liveNote = Self.connectedNote }
+            return
+        }
         guard let frame = stream.parse(line) else {
             guard stream.discardInterruptedPacket(line,now:now) else {
                 owner.endLive("Incomplete trackpad data. Turn on gestures again to reconnect.")
@@ -229,7 +273,9 @@ extension Workspace {
             invalidate()
             contacting = false
             owner.gestureHint = nil
-            owner.liveNote = "Touch interrupted. Lift your finger, then start again."
+            let message = "Touch interrupted. Lift your finger, then start again."
+            if practice != nil { owner.lesson = LessonFeedback(phase:.retry,text:message) }
+            else { owner.liveNote = message }
             return
         }
         if frame.approaching {
@@ -253,7 +299,29 @@ extension Workspace {
         let recovering = stream.recovering
         let accepted = stream.accepts(frame,now:now)
         if recovering {
-            if !stream.recovering { owner.liveNote = Self.connectedNote }
+            if !stream.recovering {
+                if let practice { owner.lesson = LessonFeedback(phase:.ready,text:practice.start) }
+                else { owner.liveNote = Self.connectedNote }
+            }
+            return
+        }
+        // Practice has no live target, system readback or action dispatch.
+        if practice != nil {
+            guard accepted else {
+                invalidate()
+                if contacting && readyForLesson == nil {
+                    owner.lesson = LessonFeedback(phase:.retry,text:"Lift your finger and start again.")
+                }
+                return
+            }
+            readyForLesson = nil
+            let ready = practice?.turnReady == true
+            if let result = practice?.receive(frame,keys:keys,button:clicking) {
+                if result.phase == .success { pulse(.confirmed,config:owner.config) }
+                else if !ready && practice?.turnReady == true { pulse(.bend,config:owner.config) }
+                if owner.lesson != result { owner.lesson = result }
+                if result.phase == .success { stop() }
+            }
             return
         }
         guard accepted,
@@ -266,8 +334,12 @@ extension Workspace {
             }
         }
         if !wasDown && !contacting { return }
+        let wasReady = router.turnReady
         let effect = router.receive(frame,config:owner.config,app:app,pinned:owner.pinned,
                                     current:keys,button:clicking,soundEnabled:owner.sound.enabled)
+        if !wasReady && router.turnReady && router.activeSupported {
+            pulse(.bend,config:owner.config)
+        }
         if let guidance {
             let tip = guidance.hint(router:router,down:contacting,matched:effect != nil)
             if tip != owner.gestureHint { owner.gestureHint = tip }
@@ -285,7 +357,7 @@ extension Workspace {
             let level = LiveRoute.level(base:base,change:change,precise:router.precise,minimum:volume ? 0:0.05)
             let preview = LevelPreview(level:level)
             if preview != lastHUD {
-                if preview.shouldTick(from:lastHUD?.level ?? base) { Feedback.tick(owner.config) }
+                if preview.shouldTick(from:lastHUD?.level ?? base) { pulse(.step,config:owner.config) }
                 if owner.config.hud, preview.percent != lastHUD?.percent {
                     let label = volume ? "Volume" : "Brightness"
                     owner.feedback.show("\(label) \(preview.percent)% on lift",icon:volume ? "speaker.wave.2.fill":"sun.max.fill",still:owner.reduce,style:owner.config.hudStyle,untilLift:true)
@@ -330,11 +402,22 @@ struct FeedbackTimeline {
     }
 }
 
+enum TouchCue: Equatable {
+    case bend, confirmed, step
+
+    func pattern(style: String?) -> NSHapticFeedbackManager.FeedbackPattern {
+        switch self {
+        case .bend: .alignment
+        case .confirmed: .generic
+        case .step: style == "light" ? .alignment : style == "strong" ? .generic : .levelChange
+        }
+    }
+}
+
 @MainActor final class Feedback {
-    static func tick(_ config: Config) {
+    static func tick(_ config: Config, cue: TouchCue = .step) {
         guard config.haptics else { return }
-        let style = config.hapticStyle
-        NSHapticFeedbackManager.defaultPerformer.perform(style == "light" ? .alignment : style == "strong" ? .generic : .levelChange,performanceTime:.now)
+        NSHapticFeedbackManager.defaultPerformer.perform(cue.pattern(style:config.hapticStyle),performanceTime:.now)
     }
     private var panel: NSPanel?
     private var hide: Task<Void,Never>?

@@ -76,6 +76,7 @@ struct Controls: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var brightness = LevelEdit<ScreenLevel>()
     @State private var confirming = false
+    @State private var confirmPractice = false
     @State private var lastPress: MediaCommand?
     @State private var pressCount = 0
     private var blocked:Bool { m.paused || m.needsRecovery || m.runtime.running || m.runtime.capturing }
@@ -107,6 +108,13 @@ struct Controls: View {
             }
         }
         .background(DashboardWindow(mode:m.controlsWindow).allowsHitTesting(false))
+        .onAppear {
+            inspected = m.lessonEdge
+            if m.reviewAfterLesson {
+                m.reviewAfterLesson = false
+                confirming = !m.live && !blocked
+            }
+        }
         .onDisappear { brightness.cancel(); m.gestureHint = nil }
         .onChange(of:inspected) { m.gestureHint = nil }
         .onChange(of:m.sound.enabled) { m.gestureHint = nil }
@@ -118,77 +126,115 @@ struct Controls: View {
         .onChange(of:blocked) { _,off in if off { brightness.cancel(); confirming = false } }
         .onChange(of:m.live) { _,on in if on { confirming = false } }
         .sheet(isPresented:$confirming) { SessionStart().environmentObject(m) }
+        .alert("Stop gestures to practice?",isPresented:$confirmPractice) {
+            Button("Cancel",role:.cancel) {}
+            Button("Stop and practice") { startLesson() }
+        } message: {
+            Text("You can try this gesture without changing anything on your Mac. Turn gestures back on when you finish.")
+        }
         .animation(still ? nil:.easeInOut(duration:0.2),value:m.live)
     }
 
+    private func startLesson() {
+        guard !blocked, !m.sound.pending, m.picker == nil, m.draft == nil else { return }
+        m.lessonEdge = inspected
+        m.page = .setup
+    }
+
     private func gestures(_ session:OverviewSession) -> some View {
-        HStack(spacing:wide ? 44:22) {
-            VStack(alignment:.leading,spacing:14) {
-                Label(session.profile.excluded ? "Excluded app" : session.pinned ? "Pinned to " + session.profile.name :
-                        session.profile.id == "*" ? "Default profile" : session.profile.name,
-                      systemImage:session.profile.excluded ? "hand.raised" : session.pinned ? "pin.fill" : "macwindow")
-                    .lineLimit(1).truncationMode(.middle).help(session.profile.name)
-                    .font(.system(size:13,weight:.medium)).foregroundStyle(Color(rgb:0xa3d4ff))
-                VStack(alignment:.leading,spacing:8) {
-                    Text(m.live ? "Gestures on" : "Gestures off")
-                        .font(.system(size:wide ? 38:29,weight:.semibold)).tracking(-0.75)
-                        .lineLimit(1).minimumScaleFactor(0.82).accessibilityAddTraits(.isHeader)
+        let route = LiveRoute(inspected,config:m.config,app:m.front,pinned:m.pinned,soundEnabled:true)
+        let excluded = session.profile.excluded
+        return VStack(alignment:.leading,spacing:wide ? 22:16) {
+            HStack(spacing:14) {
+                VStack(alignment:.leading,spacing:4) {
+                    Text("Trackpad gestures")
+                        .font(.system(size:wide ? 22:19,weight:.semibold)).tracking(-0.3)
+                        .accessibilityAddTraits(.isHeader)
                     Text(gestureCaption(session))
-                        .font(.system(size:14)).lineSpacing(2).lineLimit(2...4)
-                        .foregroundStyle(Color(rgb:0xd4e4f6)).fixedSize(horizontal:false,vertical:true)
-                        .frame(maxWidth:340,alignment:.leading)
+                        .font(.system(size:13)).foregroundStyle(.secondary)
+                        .lineLimit(3).fixedSize(horizontal:false,vertical:true)
+                }.frame(maxWidth:.infinity,alignment:.leading)
+                if m.live {
+                    Button("Stop gestures") { m.endLive() }
+                        .controlSize(.large)
+                } else {
+                    Button(excluded ? "Manage apps" : "Turn on gestures") {
+                        if excluded { m.page = .profiles }
+                        else { confirming = true }
+                    }.buttonStyle(PrimaryButton()).disabled(blocked)
                 }
-                Button {
-                    if m.live { m.endLive() }
-                    else if session.profile.excluded { m.page = .profiles }
-                    else { confirming = true }
-                } label: {
-                    Label(m.live ? "Stop gestures" : session.profile.excluded ? "Manage apps" : "Turn on gestures",
-                          systemImage:m.live ? "stop.fill" : session.profile.excluded ? "macwindow" : "power")
-                    .font(.system(size:14,weight:.semibold))
-                    .padding(.horizontal,16).frame(height:38)
-                    .foregroundStyle(Color(rgb:0x0e2a4e))
-                    .background(Color(rgb:m.live ? 0xe0edff:0xacebff),in:RoundedRectangle(cornerRadius:10))
-                    .contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(!m.live && blocked).padding(.top,4)
-                if let action = session.lastAction {
-                    Label(action,systemImage:"clock")
-                        .lineLimit(2).font(.callout).foregroundStyle(.white.opacity(0.8)).help(action)
+            }
+            Divider()
+            HStack(spacing:wide ? 44:24) {
+                EdgeMap(config:m.config,app:m.front,pin:m.pinned,edge:$inspected,still:still,
+                        compact:!wide,canEdit:false,embedded:true) {}
+                    .frame(minWidth:236,maxWidth:wide ? 374:300)
+                VStack(alignment:.leading,spacing:wide ? 13:10) {
+                    VStack(alignment:.leading,spacing:4) {
+                        Text(inspected.rawValue)
+                            .font(.system(size:13,weight:.medium)).foregroundStyle(.secondary)
+                        Text(route.match.action.rawValue)
+                            .font(.system(size:wide ? 31:25,weight:.semibold)).tracking(-0.5)
+                            .lineLimit(1).minimumScaleFactor(0.78)
+                    }.accessibilityElement(children:.combine)
+                    Text(instruction(route))
+                        .font(.system(size:14)).lineSpacing(2)
+                        .fixedSize(horizontal:false,vertical:true)
+                        .frame(maxWidth:360,alignment:.leading)
+                    HStack(spacing:16) {
+                        if route.supported {
+                            Button {
+                                if m.live { confirmPractice = true } else { startLesson() }
+                            } label: {
+                                Label("Try it",systemImage:"hand.point.up.left")
+                            }
+                            .controlSize(.large)
+                            .disabled(blocked || m.sound.pending || m.picker != nil || m.draft != nil)
+                            .help("Practice without changing anything on your Mac")
+                            .accessibilityLabel("Try it")
+                            .accessibilityHint("Practice " + inspected.rawValue.lowercased() + " without changing settings.")
+                        }
+                        if !excluded {
+                            Button("Edit") {
+                                m.selected = session.profile.id
+                                if inspected.doubleTap { m.edit() }
+                                else { m.edge = inspected; m.page = .gestures }
+                            }.buttonStyle(.link).disabled(blocked)
+                                .accessibilityLabel("Edit " + inspected.rawValue)
+                        }
+                    }.padding(.top,3)
                 }
-            }.frame(maxWidth:.infinity,alignment:.leading)
-            EdgeMap(config:m.config,app:m.front,pin:m.pinned,edge:$inspected,still:still,
-                    compact:!wide,canEdit:!blocked && !session.profile.excluded,embedded:true) {
-                m.selected = session.profile.id
-                if inspected.doubleTap { m.edit() }
-                else { m.edge = inspected; m.page = .gestures }
-            }.frame(minWidth:288,maxWidth:wide ? 460:352)
+                .frame(minWidth:200,maxWidth:.infinity,alignment:.leading)
+            }
+            if !m.lastAction.isEmpty && !session.profile.excluded {
+                let action = "Last action · " + m.lastAction
+                Label(action,systemImage:"clock")
+                    .lineLimit(2).font(.callout).foregroundStyle(.secondary).help(action)
+            }
         }
-        .padding(.horizontal,wide ? 36:22).padding(.vertical,wide ? 30:20)
-        .foregroundStyle(.white)
-        .background {
-            RoundedRectangle(cornerRadius:20,style:.continuous)
-                .fill(LinearGradient(colors:[Color(rgb:0x0c1c35),Color(rgb:0x123860)],
-                                     startPoint:.topLeading,endPoint:.bottomTrailing))
-                .overlay(RoundedRectangle(cornerRadius:20).strokeBorder(.white.opacity(0.10)))
+        .padding(.horizontal,wide ? 28:20).padding(.vertical,wide ? 23:18)
+        .background(FlowSurface(radius:18))
+    }
+
+    private func instruction(_ route:LiveRoute) -> String {
+        if m.live, let hint = m.gestureHint { return hint }
+        if route.match.action == .off { return "This gesture is off for the current profile." }
+        if !m.sound.enabled && (route.match.action == .volume || route.match.action == .mute) && m.live {
+            return "Turn on Sound below, or choose Try it to practice without changing your volume."
         }
+        return route.movementHint
     }
 
     private func gestureCaption(_ session:OverviewSession) -> String {
         if session.profile.excluded { return "Gestures are disabled in " + session.app + "." }
-        if m.live {
-            if m.liveNote != LiveInput.connectedNote { return m.liveNote }
-            if let hint = m.gestureHint { return hint }
-            let action = m.config.resolve(inspected,app:m.front,pinned:m.pinned).action
-            if !m.sound.enabled && (action == .volume || action == .mute) {
-                return "Turn on Sound below to use \(inspected.rawValue.lowercased()) for \(action.rawValue.lowercased())."
-            }
-            return "Use your trackpad here or in another app. Lift your finger to apply the change."
-        }
-        if !["Off","Stopped for practice","Paused • enable gestures to resume"].contains(m.liveNote) {
+        if m.live && m.liveNote != LiveInput.connectedNote { return m.liveNote }
+        if !m.live && !["Off","Stopped for practice","Paused • enable gestures to resume"].contains(m.liveNote) {
             return m.liveNote == "Trackpad unavailable. Open the packaged app." ?
                 "Open FLOW from Applications to reconnect your trackpad." : m.liveNote
         }
-        return "Choose an edge to see the movement. Turn on gestures to use it here or in another app."
+        if session.pinned { return "Pinned to " + session.profile.name }
+        if session.profile.id != "*" { return "Using gestures for " + session.profile.name }
+        return m.live ? "Active here and in other apps." : "Select an edge to learn the move before turning it on."
     }
 
     private var display:some View {

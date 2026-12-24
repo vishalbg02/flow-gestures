@@ -72,7 +72,7 @@ struct MaintenanceView: View {
 
     var body: some View {
         Card {
-            Text("Appearance").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("Appearance").font(.system(size:16,weight:.semibold)).accessibilityAddTraits(.isHeader)
             HStack(spacing:14) {
                 ForEach(FlowTheme.allCases,id:\.self) { choice in
                     let current = (FlowTheme(rawValue:theme) ?? .system) == choice
@@ -84,16 +84,16 @@ struct MaintenanceView: View {
                 }
             }
             Divider()
-            PreferenceSwitch(title:"Reduce motion",value:$m.reduce)
-                .help("FLOW also follows the Reduce Motion setting in macOS.")
+            PreferenceSwitch(title:"Reduce motion",detail:"FLOW also follows this setting in macOS.",value:$m.reduce)
         }
         Card {
-            PreferenceSwitch(title:"Menu bar only",detail:"Hide the Dock icon and start with the window closed.",value:Binding(
+            Text("Startup").font(.system(size:16,weight:.semibold)).accessibilityAddTraits(.isHeader)
+            PreferenceSwitch(title:"Menu bar only",detail:"Hide the Dock icon and open FLOW from the menu bar.",value:Binding(
                 get:{ menuOnly },set:setMenuOnly
             ))
             Divider()
             if login == .notFound {
-                PreferenceRow(title:"Open at login",detail:"Add FLOW to Login Items to start it automatically.") {
+                PreferenceRow(title:"Open at login",detail:"Add FLOW to Login Items in System Settings.") {
                     Button("Login Items…") { SMAppService.openSystemSettingsLoginItems() }
                 }
             } else {
@@ -111,8 +111,10 @@ struct MaintenanceView: View {
             }
         }.onChange(of:phase) { _,_ in login = SMAppService.mainApp.status }
         if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
-            Text("FLOW \(version)").font(.callout).foregroundStyle(.secondary)
-                .frame(maxWidth:.infinity)
+            HStack(spacing:7) {
+                Image(nsImage:Brand.icon).resizable().scaledToFit().frame(width:22,height:22).accessibilityHidden(true)
+                Text("FLOW \(version)").font(.callout).foregroundStyle(.secondary)
+            }.frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,4)
         }
     }
 

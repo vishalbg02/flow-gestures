@@ -65,6 +65,11 @@ enum Page: String, CaseIterable, Identifiable {
     #else
     @Published var page: Page = .controls
     #endif
+    var isFirstLesson = false
+    @Published var lessonEdge = Trigger.right
+    @Published var lesson = LessonFeedback()
+    @Published var reviewAfterLesson = false
+    let lessonWindow = WindowMode()
     @Published var edge = Trigger.right
     @Published var guided = true
     private let preferences: UserDefaults?
@@ -221,6 +226,7 @@ enum Page: String, CaseIterable, Identifiable {
                     if self?.paused == false { self?.refreshDevices() }
                     return
                 }
+                self?.stopLesson("Practice paused when you switched apps. Try again when ready.")
                 self?.lastApp = app.bundleIdentifier ?? ""
                 self?.registerKey()
                 if app.bundleIdentifier == "com.apple.loginwindow" {
@@ -491,6 +497,7 @@ enum Page: String, CaseIterable, Identifiable {
         }
     }
     func stop(_ reason: String = "Preview stopped.") {
+        stopLesson()
         everyday.stop(.state)
         runtime.stop(reason)
     }

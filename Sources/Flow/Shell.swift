@@ -84,8 +84,8 @@ struct Dashboard: View {
                             PausedRecoveryView().frame(maxWidth:.infinity,maxHeight:.infinity)
                         } else if welcome {
                             ScrollView {
-                                SetupView().frame(maxWidth:740)
-                                    .padding(.horizontal,32).padding(.top,40).padding(.bottom,24)
+                                SetupView().frame(maxWidth:826)
+                                    .padding(.horizontal,32).padding(.top,38).padding(.bottom,22)
                                     .frame(maxWidth:.infinity,minHeight:geo.size.height)
                             }
                         } else if m.page == .gestures {
@@ -136,7 +136,10 @@ struct Dashboard: View {
             sidebarState.compactOpen = false
             m.stop()
             if page == .gestures && m.edge.doubleTap { m.edge = .right }
-            if page.isPracticePage { m.endLive() }
+            if page.isPracticePage {
+                m.endLive()
+                m.lesson = LessonFeedback()
+            }
         }
         .onChange(of:m.selected) { _,_ in m.stop() }
         .onAppear {
@@ -399,62 +402,91 @@ struct Home: View {
 
 struct ToolShelf: View {
     @EnvironmentObject var m: Workspace
+    @State private var showWindows = false
 
     var body: some View {
         let active = OverviewSession(m).profile
         let rule = m.config.resolve(.shortcut,app:m.front,pinned:m.pinned)
-        let available = rule.action == .tools && m.canUseTools && m.picker == nil
-        VStack(alignment:.leading,spacing:16) {
-            HStack(spacing:14) {
-                VStack(alignment:.leading,spacing:4) {
+        let current = m.selected == active.id
+        let available = current && rule.action == .tools && m.canUseTools && m.picker == nil
+        VStack(alignment:.leading,spacing:20) {
+            HStack(spacing:16) {
+                VStack(alignment:.leading,spacing:5) {
                     Text(m.profile.id == "*" ? "Your tools" : m.profile.name)
-                        .font(.title2.weight(.semibold)).lineLimit(1)
+                        .font(.title2.weight(.semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
                     Text(m.profile.excluded ? "FLOW is off for this app." :
-                        m.selected != active.id ? "These tools are available when this profile is active." :
+                        !current ? "Switch to this profile’s app to use its tools." :
                         rule.action != .tools ? "Enable Quick Tools for this profile to open its apps." :
-                        "Choose a tool to open it.").foregroundStyle(.secondary)
-                        .fixedSize(horizontal:false,vertical:true)
+                        m.profile.tools.isEmpty ? "Add an app, website or Shortcut to get started." :
+                        "Open a tool here or use the picker while working in another app.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 }
-                Spacer()
-                Button("Edit tools…") { m.edit(tools:true) }.controlSize(.large)
+                Spacer(minLength:0)
+                Button(m.profile.tools.isEmpty ? "Add tools…" : "Edit tools…",systemImage:"pencil") {
+                    m.edit(tools:true)
+                }.controlSize(.large)
             }
-            VStack(spacing:0) {
-                ForEach(m.profile.tools) { tool in
-                    let url = m.target(tool)
-                    let usable = available && m.selected == active.id && rule.tools.contains(tool) && url != nil
-                    Button { m.openShortcutItem(tool) } label: {
-                        HStack(spacing:14) {
-                            if let url, tool.url == nil, tool.shortcutName == nil {
-                                Image(nsImage:NSWorkspace.shared.icon(forFile:url.path)).resizable().frame(width:40,height:40)
-                            } else {
-                                Image(systemName:tool.shortcutName != nil ? "square.stack.3d.up.fill" : tool.url == nil ? "app.dashed":"globe")
-                                    .font(.title).foregroundStyle(Color.flow).frame(width:40,height:40)
-                            }
-                            Text(tool.title).font(.system(size:15,weight:.medium)).lineLimit(1)
-                            Spacer()
-                            Text(url == nil ? "Unavailable" : tool.shortcutName != nil ? "Apple Shortcut" : tool.url?.host ?? "Application")
-                                .foregroundStyle(.secondary).lineLimit(1)
-                            Image(systemName:"arrow.up.right").foregroundStyle(.secondary)
-                        }.padding(.vertical,9).contentShape(Rectangle())
-                    }.buttonStyle(.plain).disabled(!usable).help(tool.target)
-                    if tool != m.profile.tools.last { Divider().padding(.leading,54) }
+            if !m.profile.tools.isEmpty {
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:min(3,m.profile.tools.count)),spacing:12) {
+                    ForEach(m.profile.tools) { tool in
+                        launcher(tool,enabled:available && rule.tools.contains(tool))
+                    }
                 }
-                Divider()
-                HStack {
-                    Button {
-                        m.preferencesPane = .tools
-                        m.page = .settings
-                    } label: {
-                        Label(m.config.shortcut ? m.shortcutChord.label : "Set keyboard shortcut",systemImage:"keyboard")
-                    }.buttonStyle(.link)
-                    Spacer()
+            }
+            HStack(spacing:12) {
+                Button {
+                    m.preferencesPane = .tools
+                    m.page = .settings
+                } label: {
+                    Label(m.config.shortcut ? "Shortcut  " + m.shortcutChord.label : "Set keyboard shortcut",systemImage:"keyboard")
+                }.buttonStyle(.link)
+                Spacer()
+                if current {
                     Button("Open picker") { m.openTools() }.buttonStyle(PrimaryButton())
-                        .disabled(!available || m.selected != active.id)
-                }.padding(.vertical,12)
-            }.padding(.horizontal,18).padding(.top,4).background(FlowSurface())
-            WindowPairsView()
-            DisclosureGroup("Workflows") { WorkflowRehearsalView().padding(.top,10) }
-                .font(.headline).padding(.horizontal,7)
+                        .disabled(!available || m.profile.tools.isEmpty)
+                } else {
+                    Button("Show active profile") { m.selected = active.id }.controlSize(.large)
+                }
+            }
+            Divider()
+            VStack(alignment:.leading,spacing:16) {
+                DisclosureGroup(isExpanded:$showWindows) {
+                    WindowPairsView().padding(.top,10)
+                } label: {
+                    Label("Arrange two windows",systemImage:"rectangle.split.2x1").font(.headline)
+                }
+                DisclosureGroup {
+                    WorkflowRehearsalView().padding(.top,10)
+                } label: {
+                    Label("Workflows",systemImage:"square.stack.3d.up").font(.headline)
+                }
+            }.padding(.horizontal,4)
         }
+        .onAppear { if m.windowPairs.enabled || m.windowPairs.canRestore { showWindows = true } }
+    }
+
+    private func launcher(_ tool:Tool, enabled:Bool) -> some View {
+        let url = m.target(tool)
+        let detail = url == nil ? "Unavailable" : tool.shortcutName != nil ? "Apple Shortcut" : tool.url?.host ?? "Application"
+        return Button { m.openShortcutItem(tool) } label: {
+            VStack(alignment:.leading,spacing:12) {
+                HStack(alignment:.top) {
+                    if let url, tool.url == nil, tool.shortcutName == nil {
+                        Image(nsImage:NSWorkspace.shared.icon(forFile:url.path)).resizable().frame(width:44,height:44)
+                    } else {
+                        Image(systemName:tool.shortcutName != nil ? "square.stack.3d.up.fill" : tool.url == nil ? "app.dashed":"globe")
+                            .font(.title).foregroundStyle(Color.flow).frame(width:44,height:44)
+                    }
+                    Spacer()
+                    Image(systemName:"arrow.up.right").foregroundStyle(.secondary).font(.callout)
+                }
+                VStack(alignment:.leading,spacing:3) {
+                    Text(tool.title).font(.system(size:15,weight:.semibold)).lineLimit(1)
+                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
+                .background(FlowSurface()).contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(!enabled || url == nil).help(tool.target)
+            .accessibilityLabel("Open " + tool.title + ", " + detail)
     }
 }

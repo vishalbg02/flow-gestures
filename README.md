@@ -16,7 +16,7 @@ swift test
 open .build/FLOW.app
 ```
 
-Select **Open Controls → Turn on gestures**. Include volume and mute for sound control. Close the menu and use your built-in trackpad in Controls or in another app. You can pause from the menu bar. Pointer stabilization is optional and off by default.
+On first launch, select **Try right edge** to practice on your own trackpad without changing your Mac. Choose **Turn on gestures…** when ready. You can also select **Open Controls → Turn on gestures**. Include volume and mute for sound control. Close the menu and use your built-in trackpad in Controls or in another app. You can pause from the menu bar. Pointer stabilization is optional and off by default.
 
 With the default profile, touch the middle of the **right edge** lightly with one finger. Move left about 1 cm, turn up or down about 2 cm, then lift to change volume. Use the **left edge** and move right first for brightness. Keep your finger down through the turn. A straight slide is ignored.
 
@@ -26,11 +26,15 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current interface
 
+[FLOW 0.13.0](Documentation/Native-Preview/Learn-0.13.0/README.md) adds six guided lessons, a compact menu and direct access to practice from Controls and Gestures. Click **Learn FLOW** to return to the lessons. Practice uses the active profile and keeps system actions off. On supported trackpads, haptics mark the turn and confirm successful practice. Use **Settings → Feedback** to choose a feedback pattern.
+
+<img src="Documentation/Native-Preview/Learn-0.13.0/SetupTurnsLight.png" alt="Learn FLOW with interactive trackpad practice" width="720">
+
+## Earlier previews
+
 [FLOW 0.12.0](Documentation/Native-Preview/Personal-0.12.0/README.md) starts with a single default profile. Controls, Gestures, Profiles, Quick Tools and Settings are the five places to manage FLOW. The packaged app has no entry points for lab trials or synthetic input. The development scripts and prior research remain in the repository.
 
 <img src="Documentation/Native-Preview/Personal-0.12.0/SetupClean.png" alt="FLOW showing how to use the right edge of a trackpad" width="820">
-
-## Earlier previews
 
 [FLOW 0.11.0](Documentation/Native-Preview/Studio-0.11.0/README.md) separates the active profile from the profile you’re previewing. Resize the sidebar or press **⌃⌘S** to hide it. Open **Check changes** in the editor to compare results across apps and adjust one assignment before saving.
 

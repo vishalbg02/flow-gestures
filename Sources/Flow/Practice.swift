@@ -166,13 +166,13 @@ struct Preferences: View {
                 }
             }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
                 .accessibilityLabel("Settings section")
-                .frame(maxWidth:.infinity,alignment:.center)
+                .frame(maxWidth:.infinity,alignment:.leading)
             PreferenceContent(selection:m.preferencesPane.destination)
                 .id(m.preferencesPane.destination)
                 .transition(.opacity)
         }
         .animation(reduce || m.reduce ? nil:.easeOut(duration:0.15),value:m.preferencesPane.destination)
-        .frame(maxWidth:704).frame(maxWidth:.infinity)
+        .frame(maxWidth:780).frame(maxWidth:.infinity)
     }
 }
 
@@ -197,7 +197,7 @@ struct PreferenceContent:View {
     private var recovery:some View {
         Card {
             Text("Restore settings").font(.headline).accessibilityAddTraits(.isHeader)
-            Text("Review the changes before you save. You can cancel and keep your current settings.")
+            Text("Review what will change. Nothing is replaced until you save.")
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Divider()
             PreferenceRow(title:"Previous settings",detail:m.canUndo
@@ -208,7 +208,7 @@ struct PreferenceContent:View {
                     .disabled(!m.canUndo || m.paused || m.needsRecovery)
             }
             Divider()
-            PreferenceRow(title:"Original settings",detail:"Restore FLOW’s default gestures, app profiles and tools.") {
+            PreferenceRow(title:"Factory defaults",detail:"Reset gestures, app profiles and tools to their original settings.") {
                 Button("Review…") {
                     m.selected = "*"
                     m.editorTab = 3

@@ -52,6 +52,9 @@ extension Workspace {
         input.begin(self)
     }
     func endLive(_ reason: String = "Off") {
+        if lesson.running {
+            lesson = LessonFeedback(phase:.stopped,text:reason == "Off" ? "Practice stopped." : reason)
+        }
         input.stop(); feedback.close(); volumeStrip.close()
         sound.enabled = false; stabilize = false; screenEdge.stop()
         live = false; liveNote = reason; gestureHint = nil

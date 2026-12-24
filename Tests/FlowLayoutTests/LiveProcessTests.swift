@@ -24,7 +24,7 @@ private final class LoopSound: SoundDriver {
         var now = 100.0
         var processes: [Process] = []
         var control: FileHandle?
-        init(ready: Bool = true, sound: OutputSound? = nil) {
+        init(ready: Bool = true, sound: OutputSound? = nil, lesson: Bool = false) {
             owner = Workspace(file:FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
                               initialConfig:.personal,sound:sound)
             owner.config.hud = false
@@ -47,8 +47,14 @@ private final class LoopSound: SoundDriver {
                 processes.append(process)
                 control = pipe.fileHandleForWriting
             }
-            owner.live = true
-            owner.input.begin(owner)
+            if lesson {
+                owner.page = .setup
+                owner.input.testLessonFocus = true
+                owner.startLesson()
+            } else {
+                owner.live = true
+                owner.input.begin(owner)
+            }
         }
         func send(_ command: String) throws {
             try XCTUnwrap(control).write(contentsOf: Data((command + "\n").utf8))
@@ -71,6 +77,65 @@ private final class LoopSound: SoundDriver {
 
     private let controls = LiveTarget(foreground:"local.flow.studio",ownID:"local.flow.studio",dashboard:true,shown:"example.app")
     private let external = LiveTarget(foreground:"example.app",ownID:"local.flow.studio",dashboard:false,shown:"")
+
+    func testLessonPipeNeverDispatchesAndStopsOnSuccessOrLossOfFocus() async throws {
+        for (loseFocus,haptics) in [(false,true),(false,false),(true,true)] {
+            let audio = LoopSound()
+            let h = Harness(sound:OutputSound(driver:audio),lesson:true)
+            defer { h.owner.endLive() }
+            var pulses = [TouchCue]()
+            h.owner.input.testPulse = { pulses.append($0) }
+            h.owner.config.haptics = haptics
+            try await h.wait { h.owner.input.lessonConnected }
+            h.now = 101
+            try await h.wait { h.owner.lesson.phase == .ready }
+            try h.send("F 1 100.96 1 9 3 0.96 0.50 0")
+            try h.send("F 2 100.97 1 9 4 0.88 0.50 0")
+            try h.send("F 3 100.98 1 9 4 0.88 0.70 0")
+            try await h.wait { h.owner.lesson.text.contains("Lift now") }
+            XCTAssertEqual(pulses,haptics ? [.bend] : [])
+            if loseFocus { h.owner.input.testLessonFocus = false }
+            try h.send("F 4 100.99 0 0 0 0 0 0")
+            try await h.wait { !h.owner.lesson.running && !h.processes[0].isRunning }
+            XCTAssertEqual(h.owner.lesson.phase,loseFocus ? .stopped:.success)
+            XCTAssertFalse(h.owner.live || h.owner.sound.enabled || h.owner.stabilize)
+            XCTAssertEqual(audio.writes,[])
+            XCTAssertEqual(pulses,!haptics ? [] : loseFocus ? [.bend] : [.bend,.confirmed])
+            XCTAssertTrue(h.owner.lastAction.isEmpty)
+            XCTAssertNil(h.owner.lesson.point)
+            XCTAssertNil(h.owner.picker)
+        }
+    }
+
+    func testHapticPatternsAndLiveTurnFeedback() async throws {
+        XCTAssertNotEqual(TouchCue.bend.pattern(style:nil),TouchCue.confirmed.pattern(style:nil))
+        XCTAssertEqual(TouchCue.step.pattern(style:nil),.levelChange)
+        let output = LoopSound()
+        let h = Harness(sound:OutputSound(driver:output))
+        defer { h.owner.endLive() }
+        var cues = [TouchCue]()
+        h.owner.input.testPulse = { cues.append($0) }
+        h.owner.config.haptics = true
+        try await h.connected(1)
+        h.owner.input.testTarget = { [controls] in controls }
+        h.now = 101
+        try h.send("F 1 100.96 1 9 3 0.96 0.50 0")
+        try h.send("F 2 100.97 1 9 4 0.88 0.50 0")
+        try h.send("F 3 100.98 1 9 4 0.88 0.70 0")
+        try h.send("F 4 100.99 0 0 0 0 0 0")
+        try await h.wait { h.owner.gestureHint?.contains("Sound") == true }
+        // The next enabled gesture starts with a new touch.
+        try await Task.sleep(for:.milliseconds(40))
+        XCTAssertTrue(cues.isEmpty)
+        h.owner.sound.enabled = true
+        h.now = 102
+        try h.send("F 5 101.96 1 9 3 0.96 0.50 0")
+        try h.send("F 6 101.97 1 9 4 0.88 0.50 0")
+        try h.send("F 7 101.98 1 9 4 0.88 0.70 0")
+        try h.send("F 8 101.99 0 0 0 0 0 0")
+        try await h.wait { output.writes.count == 1 }
+        XCTAssertEqual(cues,[.bend,.step])
+    }
 
     func testRightTurnCommitsOnceOnLiftInControlsAndOutside() async throws {
         let output = LoopSound()

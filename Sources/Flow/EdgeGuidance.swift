@@ -40,7 +40,7 @@ struct EdgeGuidance {
         }
         if router.cancelled { return "Lift and start again. " + route.movementHint }
         if !down {
-            if edge.doubleTap || (tap?.supported == true && router.travel == 0) {
+            if edge.doubleTap || (tap?.supported == true && router.pendingTap == .media) {
                 return router.reason
             }
             if router.travel != 0 { return "Slide farther \(along) before lifting." }

@@ -16,7 +16,7 @@ extension LiveRoute {
     var movementHint: String {
         if match.action == .off { return match.reason }
         if match.action == .zoom { return "Zoom is unavailable. Choose another action." }
-        let hold = tuning.key.map { tuning.fresh ? "Hold \($0.rawValue) from just before contact. " : "Keep \($0.rawValue) held. " } ?? ""
+        let hold = tuning.key.map { tuning.fresh ? "Hold \($0.rawValue), then touch the edge right away. " : "Keep \($0.rawValue) held. " } ?? ""
         if trigger.doubleTap { return hold + "Tap twice in one spot." + (tuning.key == nil ? "" : " Then release.") }
         if tuning.centerTurn { return "From bottom center, move up a little, then left or right. Lift." }
         let along = trigger.vertical ? "up or down" : "left or right"
@@ -44,6 +44,88 @@ struct EdgeMap: View {
     private var route: LiveRoute { LiveRoute(edge,config:config,app:app,pinned:pin,soundEnabled:true) }
 
     var body: some View {
+        if embedded {
+            dashboardMap
+        } else {
+            menuMap
+        }
+    }
+
+    // The physical edge is also the hit target. Only the selected edge shows
+    // a motion path, leaving the other assignments available for a single click.
+    private var dashboardMap: some View {
+        VStack(spacing:13) {
+            ZStack {
+                WelcomeTrackpad(config:config,edge:edge,action:route.match.action,
+                                forward:true,turn:route.tuning.usesTurn)
+                    .id(edge)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+                if edge.doubleTap {
+                    VStack(spacing:0) {
+                        HStack { Spacer(); padButton(.corner) }
+                        Spacer(minLength:0)
+                        padButton(.media)
+                    }
+                } else {
+                    VStack(spacing:0) {
+                        padButton(.top)
+                        Spacer(minLength:0)
+                        padButton(.bottom)
+                    }
+                    HStack(spacing:0) {
+                        padButton(.left)
+                        Spacer(minLength:0)
+                        padButton(.right)
+                    }
+                }
+            }
+            .aspectRatio(1.72,contentMode:.fit)
+            .frame(maxWidth:.infinity)
+            .animation(still ? nil:.easeInOut(duration:0.18),value:edge)
+            Picker("Gesture type",selection:Binding(get:{ edge.doubleTap },set:{ taps in
+                edge = taps ? .corner : .right
+            })) {
+                Text("Slides").tag(false)
+                Text("Double taps").tag(true)
+            }.labelsHidden().pickerStyle(.segmented).frame(maxWidth:224)
+        }
+    }
+
+    private func padButton(_ item:Trigger) -> some View {
+        let active = edge == item
+        let choice = LiveRoute(item,config:config,app:app,pinned:pin,soundEnabled:true)
+        let action = choice.match.action
+        let name:String = switch action {
+        case .tracks: "Tracks"
+        case .tools: "Tools"
+        case .play: "Playback"
+        default: action.rawValue
+        }
+        return Button { edge = item } label: {
+            HStack(spacing:5) {
+                Image(systemName:action.icon).frame(width:15)
+                if !active { Text(name).lineLimit(1) }
+            }
+            .font(.system(size:compact ? 12:13,weight:.medium))
+            .foregroundStyle(active ? Color.white:Color.primary)
+            .padding(.horizontal,active ? 7:9).frame(height:29)
+            .background {
+                Capsule().fill(active ? Color(rgb:0x135fcf) : Color.primary.opacity(hover == item ? 0.13:0.045))
+            }
+            .padding(7)
+            .padding(.top,active && item.vertical ? 68:0)
+            .padding(.trailing,active && !item.vertical ? (item == .corner ? 72:104):0)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+        .onHover { over in hover = over ? item:nil }
+        .help(item.rawValue + " · " + action.rawValue)
+        .accessibilityLabel(item.rawValue + " · " + action.rawValue)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityHint(choice.movementHint)
+    }
+
+    private var menuMap: some View {
         VStack(spacing:compact ? 8 : 16) {
             HStack {
                 Text("Trackpad").font(.headline)
@@ -99,13 +181,11 @@ struct EdgeMap: View {
             }
         }
         .buttonStyle(.plain)
-        .padding(embedded ? 0 : compact ? 13:18).foregroundStyle(.white)
+        .padding(compact ? 13:18).foregroundStyle(.white)
         .background {
-            if !embedded {
-                RoundedRectangle(cornerRadius:16).fill(
-                    LinearGradient(colors:[Color(rgb:0x112342),Color(rgb:0x17395c)],
-                                   startPoint:.topLeading,endPoint:.bottomTrailing))
-            }
+            RoundedRectangle(cornerRadius:16).fill(
+                LinearGradient(colors:[Color(rgb:0x112342),Color(rgb:0x17395c)],
+                               startPoint:.topLeading,endPoint:.bottomTrailing))
         }
         .animation(still ? nil:.easeInOut(duration:0.18),value:edge)
     }

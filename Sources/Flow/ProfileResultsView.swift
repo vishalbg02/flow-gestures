@@ -72,7 +72,14 @@ struct ProfileResultsView: View {
                 if pinned {
                     Image(systemName:"pin.fill").foregroundStyle(Color.accentColor).accessibilityLabel("Pinned")
                 }
-                Text(profile.name).font(.system(size:15,weight:.semibold)).lineLimit(1).help(profile.name)
+                VStack(alignment:.leading,spacing:3) {
+                    Text(profile.name).font(.system(size:16,weight:.semibold)).lineLimit(1).help(profile.name)
+                        .accessibilityAddTraits(.isHeader)
+                    if profile.id == "*" {
+                        Text("Used in apps without their own profile").font(.callout)
+                            .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    }
+                }
                 if profile.id != "*" && app == nil {
                     Text("Missing app").foregroundStyle(.orange)
                 }
@@ -82,15 +89,17 @@ struct ProfileResultsView: View {
                     m.pinned = pinned ? nil : profile.id
                 }.disabled(profile.excluded || m.runtime.running || m.live)
                     .accessibilityLabel((pinned ? "Unpin " : "Pin ") + profile.name)
+                    .help(pinned ? "Use each app’s own profile again." : "Use this profile everywhere except in excluded apps.")
                 }
                 Button("Edit") { m.selected = profile.id; m.edit() }.controlSize(.large)
                     .accessibilityLabel("Edit " + profile.name)
             }
+            Divider()
             if profile.excluded {
-                Label("Excluded · Gestures and shortcut off",systemImage:"pause.circle")
+                Label("Gestures and the keyboard shortcut are off in this app.",systemImage:"pause.circle")
                     .foregroundStyle(.secondary)
             } else {
-                DisclosureGroup(isExpanded:Binding(get:{ expanded == profile.id || (m.config.profiles.count == 1 && expanded == nil) },set:{ expanded = $0 ? profile.id : "" })) {
+                DisclosureGroup(isExpanded:Binding(get:{ expanded == profile.id },set:{ expanded = $0 ? profile.id : "" })) {
                     ForEach(Trigger.allCases) { trigger in
                         Divider()
                         binding(ProfileSearch.Rule(trigger,profile:profile,config:m.config))
@@ -102,13 +111,27 @@ struct ProfileResultsView: View {
                     if let preview = result.preview, expanded != profile.id {
                         binding(preview)
                     } else {
-                        Text(profile.id == "*" ? "Gestures for all apps" : "Gestures for this app")
+                        Text("Gestures and shortcuts").font(.body.weight(.medium))
                     }
                 }
-                let names = profile.tools.map(\.title).joined(separator:"  ·  ")
-                Label(names,systemImage:Action.tools.icon).foregroundStyle(.secondary)
-                    .lineLimit(expanded == profile.id ? nil : 1).help(names)
-                    .accessibilityLabel("Quick Tools, " + names)
+                if !profile.tools.isEmpty {
+                    let names = profile.tools.map(\.title).joined(separator:"  ·  ")
+                    Label(names,systemImage:Action.tools.icon).font(.callout).foregroundStyle(.secondary)
+                        .lineLimit(expanded == profile.id ? nil : 1).help(names)
+                        .accessibilityLabel("Quick Tools, " + names)
+                }
+                if profile.id == "*" && m.config.profiles.count == 1 {
+                    HStack(spacing:20) {
+                        Button("Change gestures",systemImage:"hand.draw") {
+                            m.selected = profile.id
+                            m.page = .gestures
+                        }
+                        Button("Manage tools",systemImage:"square.grid.2x2") {
+                            m.selected = profile.id
+                            m.page = .tools
+                        }
+                    }.buttonStyle(.link).padding(.top,6)
+                }
             }
         }
     }

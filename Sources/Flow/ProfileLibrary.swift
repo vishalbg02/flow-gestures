@@ -32,17 +32,25 @@ struct Profiles: View {
         }
         switch section {
         case .apps:
-            ProfileResultsView()
             if m.config.profiles.count == 1 {
-                Label("Add an app to give it different gestures, or exclude it from FLOW.",systemImage:"plus.app")
-                    .font(.body).foregroundStyle(.secondary).padding(.horizontal,6)
+                VStack(alignment:.leading,spacing:6) {
+                    Text("One profile for all your apps")
+                        .font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Text("Choose Add app to change a gesture for just one app or turn FLOW off there.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                }.padding(.horizontal,3).padding(.top,4)
             }
+            ProfileResultsView()
         case .presets:
             Card {
-                Label("Start with a preset",systemImage:"square.grid.2x2").font(.headline)
+                Text("Start with a preset").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("Pick an app to review its suggested gestures before saving.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 presets
             }
         case .copies:
+            Text("Save a copy of your profiles here before making changes.")
+                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             ProfileSnapshotView(review:{ value in review(value,selected:"*") },expanded:true)
         }
         if section == .copies {
@@ -63,7 +71,7 @@ struct Profiles: View {
                     reviewGame()
                 }.help("Choose an app to exclude from gestures and the Quick Tools shortcut")
             }
-            Text("Review changes before saving. Gaming turns off gestures and the shortcut only in the app you choose.").foregroundStyle(.secondary)
+            Text("Gaming turns off gestures and the keyboard shortcut for the game you choose.").foregroundStyle(.secondary)
         }.font(.body).padding(.top,10)
     }
 

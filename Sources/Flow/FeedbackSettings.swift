@@ -12,11 +12,11 @@ struct FeedbackSettings: View {
     }
     var body: some View {
         if m.live {
-            Text("Changing gesture settings stops gestures. Turn them back on in Controls when you’re ready.")
+            Label("Changing gesture settings stops gestures. Restart them in Controls.",systemImage:"info.circle")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
         Card {
-            PreferenceSwitch(title:"Show volume and brightness",detail:"See the new level as you slide. Lift your finger to apply it.",value:toggle(\.hud))
+            PreferenceSwitch(title:"Show levels on screen",detail:"See volume or brightness as you slide. Lift your finger to apply it.",value:toggle(\.hud))
             if m.config.hud {
                 Divider()
                 PreferenceRow(title:"Appearance") {
@@ -37,21 +37,22 @@ struct FeedbackSettings: View {
             }
         }
         Card {
-            PreferenceSwitch(title:"Haptic feedback",detail:"Feel each step on a supported trackpad.",value:toggle(\.haptics))
+            PreferenceSwitch(title:"Haptic feedback",detail:"Feel the turn, each level change and a tap when practice succeeds.",value:toggle(\.haptics))
             if m.config.haptics {
                 HStack {
                     Button("Try it") { Feedback.tick(m.config) }
                         .accessibilityLabel("Preview haptic feedback")
                     Spacer()
-                    Picker("Haptic strength",selection:style(\.hapticStyle,"standard")) {
-                        Text("Light").tag("light")
-                        Text("Standard").tag("standard")
-                        Text("Strong").tag("strong")
+                    Picker("Level feedback pattern",selection:style(\.hapticStyle,"standard")) {
+                        Text("Alignment").tag("light")
+                        Text("Step").tag("standard")
+                        Text("Tap").tag("strong")
                     }.labelsHidden().pickerStyle(.segmented)
                 }
             }
-            Divider()
-            PreferenceSwitch(title:"Fine adjustments",detail:"Adjust volume and brightness in 64 steps instead of 16.",value:toggle(\.precise))
+        }
+        Card {
+            PreferenceSwitch(title:"Fine adjustments",detail:"Use smaller steps for volume and brightness.",value:toggle(\.precise))
             let supportsChord = m.config.profiles.contains { !m.config.precisionEdges(in:$0.id).isEmpty }
             if supportsChord || m.config.precisionChord == true {
                 Divider()
@@ -63,7 +64,7 @@ struct FeedbackSettings: View {
             }
             Divider()
             PreferenceSwitch(title:"Keep the pointer still",
-                detail:m.live ? "Turn gestures off in Controls to change this option." : "Holds the pointer once a level slide starts. Turns off when you quit FLOW.",
+                detail:m.live ? "Turn gestures off in Controls to change this option." : "Keep the cursor in place while adjusting a level. Turns off when you quit FLOW.",
                 value:Binding(get:{m.stabilize},set:{ value in
                     if value && !AXIsProcessTrusted() {
                         m.issue = "To keep the pointer still, allow FLOW in System Settings → Privacy & Security → Accessibility, then reopen FLOW. Other gestures work without this permission."

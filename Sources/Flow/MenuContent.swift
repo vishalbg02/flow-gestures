@@ -49,6 +49,7 @@ struct MenuContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.colorScheme) private var scheme
     @State private var edge:Trigger = .right
+    @State private var guideExpanded = false
 
     private var dark: Bool { scheme == .dark }
     private var accent: Color { Color(rgb:dark ? 0x71cdff:0x0759bc) }
@@ -62,6 +63,7 @@ struct MenuContent: View {
     init(session: Session, initialEdge: Trigger = .right) {
         self.session = session
         _edge = State(initialValue:initialEdge)
+        _guideExpanded = State(initialValue:initialEdge != .right)
     }
     @State private var volume = LevelEdit<SoundSnapshot>()
     @State private var brightness = LevelEdit<ScreenLevel>()
@@ -80,6 +82,7 @@ struct MenuContent: View {
     private var sessionNote:String {
         if m.live && profile.excluded { return "This app is excluded" }
         if m.live && m.liveNote == LiveInput.connectedNote {
+            if !guideExpanded { return "Close this menu to use gestures." }
             let action = m.config.resolve(edge,app:m.front,pinned:m.pinned).action
             if let issue = MenuSession.issue(action,sound:m.sound.enabled && m.sound.current != nil,display:m.light != nil,playback:Playback.available) {
                 return action.rawValue + " · " + issue
@@ -104,6 +107,7 @@ struct MenuContent: View {
         if let page {
             guard !busy else { return }
             if page.isPracticePage && m.live { m.endLive() }
+            if page == .setup { m.lessonEdge = edge }
             if page == .gestures { m.selected = profile.id; m.edge = edge }
             m.page = page
         }
@@ -205,7 +209,7 @@ struct MenuContent: View {
         .background(backdrop)
         .animation(reduced || m.reduce ? nil:.easeInOut(duration:0.18),value:edge)
         .onAppear { m.menuPresented = true; if !locked && m.canRefreshDevices { m.refreshDevices() } }
-        .onDisappear { m.menuPresented = false; cancelReview() }
+        .onDisappear { m.menuPresented = false; guideExpanded = false; cancelReview() }
         .onChange(of:locked) { _,off in if off { cancelReview() } }
         .onChange(of:m.live) { _,_ in cancelReview() }
         .onChange(of:m.pinned) { _,_ in clearLevels() }
@@ -213,15 +217,6 @@ struct MenuContent: View {
     }
 
     @ViewBuilder private var panel:some View {
-        EdgeMap(config:m.config,app:m.front,pin:m.pinned,edge:$edge,still:reduced || m.reduce,
-                compact:true,canEdit:!locked && !profile.excluded) {
-            guard interactive, !profile.excluded else { return }
-            if edge.doubleTap {
-                m.selected = profile.id
-                show(.profiles)
-                m.edit()
-            } else { show(.gestures) }
-        }
         if m.paused {
             Label("Paused. Resume to use the controls.",systemImage:"pause.circle").font(.callout).foregroundStyle(secondary)
         } else if m.page.isPracticePage {
@@ -232,28 +227,54 @@ struct MenuContent: View {
                 .font(.callout).lineLimit(2).foregroundStyle(secondary)
                 .help(m.live && !m.lastAction.isEmpty ? m.lastAction:sessionNote)
         }
-        VStack(spacing:7) {
-            brightnessRow
-            Rectangle().fill(hairline).frame(height:0.75).accessibilityHidden(true)
-            soundRow
-        }.padding(.horizontal,12).padding(.vertical,10).background(FlowSurface(radius:14))
-        HStack(spacing:9) {
-            HStack(spacing:10) {
-                playback("Previous track","backward.fill",.previous)
-                playback("Play or pause",m.isPlaying == true ? "pause.fill":m.isPlaying == false ? "play.fill":"playpause.fill",.toggle)
-                playback("Next track","forward.fill",.next)
-            }.frame(maxWidth:.infinity,minHeight:40)
-                .background(FlowSurface(radius:14))
-                .disabled(locked || !Playback.available)
-            Button {
-                guard interactive else { return }
-                dismiss()
-                m.openTools()
-            } label: {
-                Label("Quick Tools",systemImage:"square.grid.2x2.fill")
-                    .font(.headline).frame(maxWidth:.infinity,minHeight:40)
-                    .foregroundStyle(accent).background(FlowSurface(radius:14))
-            }.disabled(locked || m.config.resolve(.shortcut,app:m.front,pinned:m.pinned).action != .tools)
+        if !guideExpanded {
+            VStack(spacing:7) {
+                brightnessRow
+                Rectangle().fill(hairline).frame(height:0.75).accessibilityHidden(true)
+                soundRow
+            }.padding(.horizontal,12).padding(.vertical,10).background(FlowSurface(radius:14))
+            HStack(spacing:9) {
+                HStack(spacing:10) {
+                    playback("Previous track","backward.fill",.previous)
+                    playback("Play or pause",m.isPlaying == true ? "pause.fill":m.isPlaying == false ? "play.fill":"playpause.fill",.toggle)
+                    playback("Next track","forward.fill",.next)
+                }.frame(maxWidth:.infinity,minHeight:40)
+                    .background(FlowSurface(radius:14))
+                    .disabled(locked || !Playback.available)
+                Button {
+                    guard interactive else { return }
+                    dismiss()
+                    m.openTools()
+                } label: {
+                    Label("Quick Tools",systemImage:"square.grid.2x2.fill")
+                        .font(.headline).frame(maxWidth:.infinity,minHeight:40)
+                        .foregroundStyle(accent).background(FlowSurface(radius:14))
+                }.disabled(locked || m.config.resolve(.shortcut,app:m.front,pinned:m.pinned).action != .tools)
+            }
+        }
+        Button {
+            withAnimation(reduced || m.reduce ? nil:.easeOut(duration:0.16)) { guideExpanded.toggle() }
+        } label: {
+            HStack(spacing:9) {
+                Image(systemName:guideExpanded ? "chevron.left" : "hand.draw").foregroundStyle(accent)
+                Text(guideExpanded ? "Back to controls" : "Gesture guide").font(.callout.weight(.medium))
+                Spacer()
+                if !guideExpanded {
+                    Text(edge.rawValue).font(.callout).foregroundStyle(secondary)
+                }
+                if !guideExpanded { Image(systemName:"chevron.right").font(.caption) }
+            }.padding(.horizontal,5).frame(height:28).contentShape(Rectangle())
+        }.accessibilityValue(guideExpanded ? "Expanded":"Collapsed")
+        if guideExpanded {
+            EdgeMap(config:m.config,app:m.front,pin:m.pinned,edge:$edge,still:reduced || m.reduce,
+                    compact:true,canEdit:!locked && !profile.excluded) {
+                guard interactive, !profile.excluded else { return }
+                if edge.doubleTap {
+                    m.selected = profile.id
+                    show(.profiles)
+                    m.edit()
+                } else { show(.gestures) }
+            }
         }
     }
 
@@ -342,10 +363,14 @@ struct MenuContent: View {
                     .font(.callout.weight(.semibold)).monospacedDigit().frame(width:42,alignment:.trailing)
             } else {
                 Image(systemName:"speaker.wave.2.fill").foregroundStyle(accent).frame(width:21)
-                Text(m.live ? "Stop gestures to enable sound" : m.sound.status == "Sound controls off" ? "Volume and mute are off" : "Sound unavailable")
+                Text(m.sound.status == "Sound controls off" ? "Volume and mute are off" : "Sound unavailable")
                     .font(.callout).foregroundStyle(secondary).help(m.sound.status)
                 Spacer()
-                if !m.live {
+                if m.live {
+                    Button("Controls") { show(.controls) }
+                        .font(.callout.weight(.semibold)).foregroundStyle(accent)
+                        .disabled(locked).help("Turn on Sound in Controls")
+                } else {
                     Button {
                         guard canSetSound else { return }
                         m.enableMenuSound()

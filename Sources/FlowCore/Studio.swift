@@ -56,6 +56,7 @@ extension Config {
     package static let personal: Config = {
         var config = Config.factory
         config.profiles = Array(config.profiles.prefix(1))
+        config.haptics = true
         return config
     }()
 

@@ -70,13 +70,14 @@ final class SetupTurnTests:XCTestCase {
 
     @MainActor func testSetupTurnPreviewFitsBothThemes() async throws {
         _ = NSApplication.shared
-        let m = Workspace(file:FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),appearance:true)
+        let m = Workspace(file:FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),appearance:true,initialConfig:.personal)
         m.reduce = true
-        let plan = try XCTUnwrap(SetupTurns.check(m.config))
+        m.page = .setup
+        m.isFirstLesson = true
         for dark in [true,false] {
             m.dark = dark
-            let root = SetupTurnPreview(config:plan.preview)
-                .environmentObject(m).frame(width:498).padding(14)
+            let root = SetupView()
+                .environmentObject(m).frame(width:712).padding(14)
                 .environment(\.colorScheme,dark ? .dark:.light).background(Color(rgb:dark ? 0x121620:0xf8faff))
             let view = NSHostingView(rootView:root)
             let frame = CGRect(origin:.zero,size:view.fittingSize)
@@ -85,8 +86,11 @@ final class SetupTurnTests:XCTestCase {
             defer { window.contentView = nil }
             view.frame = frame
             view.layoutSubtreeIfNeeded()
-            XCTAssertEqual(frame.width,526)
-            XCTAssertLessThanOrEqual(frame.height,435)
+            XCTAssertTrue(m.lessonWindow.window === window)
+            XCTAssertTrue(m.config.haptics)
+            XCTAssertEqual(frame.width,740)
+            XCTAssertLessThanOrEqual(frame.height,535)
+            XCTAssertFalse(m.lesson.running || m.live || m.sound.enabled)
             if let dir = ProcessInfo.processInfo.environment["FLOW_RENDER_DIR"] {
                 let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in:view.bounds))
                 view.cacheDisplay(in:view.bounds,to:bitmap)

@@ -48,108 +48,6 @@ struct SetupTurns {
     }
 }
 
-struct SetupTurnPreview: View {
-    @EnvironmentObject private var m: Workspace
-    @Environment(\.accessibilityReduceMotion) private var systemReduce
-    @Environment(\.colorScheme) private var scheme
-    @State private var selected = Trigger.right
-    @State private var forward = true
-    @State private var replay = 0
-    @State private var hovered: Trigger?
-
-    // The welcome tour always illustrates the built-in gestures. Returning to
-    // Learn FLOW must never require a profile change, input access or a device.
-    private let config: Config
-    init(config: Config = .factory) { self.config = config }
-
-    private var still: Bool { systemReduce || m.reduce }
-    private var dark: Bool { scheme == .dark }
-    private var accent: Color { Color(rgb: dark ? 0x8bcaff : 0x1553b8) }
-    private var detail: Color { Color(rgb: dark ? 0xb6c4d8 : 0x505f76) }
-
-    var body: some View {
-        let route = LiveRoute(selected, config: config, app: "*", pinned: nil, soundEnabled: true)
-        HStack(spacing: 24) {
-            VStack(alignment: .leading, spacing: 3) {
-                ForEach(Studio.edges) { edge in
-                    lesson(edge)
-                }
-            }
-            .frame(minWidth: 165, idealWidth: 218, maxWidth: 245)
-            .layoutPriority(1)
-            VStack(spacing: 17) {
-                WelcomeTrackpad(config: config, edge: selected, action: route.match.action, forward: forward)
-                    .id(replay)
-                    .frame(maxWidth: 290)
-                    .aspectRatio(1.62, contentMode: .fit)
-                    .frame(maxHeight: 178)
-                    .accessibilityHidden(true)
-                Text(Self.instruction(route, forward: forward))
-                    .font(.system(size: 14, weight: .medium))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3, reservesSpace: true)
-                    .frame(maxWidth: 368)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(selected.rawValue + ". " + Self.instruction(route, forward: forward))
-            }
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func lesson(_ edge: Trigger) -> some View {
-        let action = config.resolve(edge, app: "*").action
-        let title = action == .tracks ? "Music" : action.rawValue
-        let active = selected == edge
-        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
-        return Button {
-            if active { forward.toggle() }
-            else { selected = edge; forward = true }
-            replay += 1
-        } label: {
-            HStack(spacing: 13) {
-                Image(systemName: action.icon)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(active ? accent : detail)
-                    .frame(width: 26)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 15, weight: .semibold))
-                    Text(edge.rawValue).font(.system(size: 13)).foregroundStyle(detail)
-                }
-                Spacer(minLength: 0)
-                if active {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(accent)
-                }
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 59)
-            .background(shape.fill(active ? accent.opacity(dark ? 0.15 : 0.09) :
-                                    Color.primary.opacity(hovered == edge ? 0.045 : 0)))
-            .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title + ", " + edge.rawValue.lowercased())
-        .accessibilityAddTraits(active ? .isSelected : [])
-        .accessibilityHint(active ? "Show the other direction" : "Show this gesture")
-        .help(active ? "Show the other direction" : "Show the gesture for \(title)")
-        .onHover { over in
-            if over { hovered = edge }
-            else if hovered == edge { hovered = nil }
-        }
-        .animation(still ? nil : .easeOut(duration: 0.16), value: active)
-        .animation(still ? nil : .easeOut(duration: 0.12), value: hovered == edge)
-    }
-
-    static func instruction(_ route: LiveRoute, forward: Bool) -> String {
-        let edge = route.trigger
-        let key = route.tuning.key.map { "Hold \($0.rawValue), then touch" } ?? "Touch"
-        let start = edge.vertical ? "the \(edge.rawValue.lowercased())" : "the middle of the \(edge.rawValue.lowercased())"
-        let turn = edge.vertical ? (forward ? "up" : "down") : (forward ? "right" : "left")
-        return "\(key) \(start). Move \(route.inwardDirection) about 1 cm, slide \(turn), then lift."
-    }
-}
-
 /// Draw the same path as the recognizer's example. The highlighted edge,
 /// starting ring and moving point deliberately show only one contact.
 struct WelcomeTrackpad: View {
@@ -158,12 +56,14 @@ struct WelcomeTrackpad: View {
     let action: Action
     let forward: Bool
     var turn = true
+    var practising = false
+    var point: CGPoint?
     @EnvironmentObject private var m: Workspace
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var phase
     @State private var step = 40
-    private var still: Bool { systemReduce || m.reduce || phase != .active }
+    private var still: Bool { practising || systemReduce || m.reduce || phase != .active }
     private var dark: Bool { scheme == .dark }
 
     var body: some View {
@@ -179,7 +79,27 @@ struct WelcomeTrackpad: View {
             shape.strokeBorder(LinearGradient(colors: rim.map { Color(rgb: $0) },
                                                startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
             shape.inset(by: 2).stroke(.primary.opacity(0.11), lineWidth: 0.75)
-            motion
+            if edge.doubleTap {
+                GeometryReader { geo in
+                    let x = edge == .corner ? 0.94 : 0.5
+                    let y = edge == .corner ? 0.08 : 0.93
+                    let radius = !still && (step % 20 < 7) ? 30.0 : 22.0
+                    ZStack {
+                        Circle().stroke(Color.accentColor,lineWidth:2).frame(width:radius,height:radius)
+                        Circle().fill(Color.accentColor).frame(width:9,height:9)
+                    }
+                    .position(x:x*geo.size.width,y:y*geo.size.height)
+                }
+            } else { motion }
+            if let point {
+                GeometryReader { geo in
+                    Circle().fill(Color(rgb:0x00a987))
+                        .overlay(Circle().stroke(.white,lineWidth:2))
+                        .shadow(color:.black.opacity(0.24),radius:4)
+                        .frame(width:16,height:16)
+                        .position(x:point.x*geo.size.width,y:point.y*geo.size.height)
+                }
+            }
         }
         .task(id: still) {
             step = 40
@@ -246,7 +166,7 @@ struct WelcomeTrackpad: View {
                 .overlay(Circle().stroke(.white, lineWidth: 2))
                 .shadow(color: .blue.opacity(0.6), radius: 5)
                 .frame(width: 13, height: 13)
-                .position(point)
+                .position(point).opacity(practising ? 0 : 1)
         }
     }
 }
