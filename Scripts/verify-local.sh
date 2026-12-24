@@ -32,8 +32,13 @@ run_suite debug env FLOW_RENDER_DIR="$PWD/$d" swift test
 swiftc -parse-as-library Sources/Flow/WindowMode.swift Scripts/CheckWindowMode.swift -o "$d/check-window"
 run_suite window "$d/check-window"
 run_suite pad ./Scripts/check-desktop.sh --offscreen-pad
-run_suite sessions ./Scripts/check-desktop.sh --offscreen-sessions "$@"
+run_suite sessions ./Scripts/check-desktop.sh --offscreen-sessions
 cat "$d/sessions.log"
+run_suite session-results ./Scripts/test-session-results.sh
+if (( $# )); then
+    run_suite saved-sessions .build/Desktop-offscreen-sessions/FLOW-Desktop "$1"
+    cat "$d/saved-sessions.log"
+fi
 swiftc -package-name FLOW -parse-as-library -D FLOW_TURN_TESTS Sources/FlowCore/*.swift \
     Scripts/ApplyRecommendedTurns.swift Scripts/TestApplyRecommendedTurns.swift -o "$d/check-migration"
 run_suite migration "$d/check-migration"

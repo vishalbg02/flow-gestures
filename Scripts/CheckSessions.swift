@@ -4,11 +4,26 @@ import FlowCore
 /// Availability is simulated. No Workspace, device probe, app lookup or live dispatch.
 /// Only aggregate counts leave this process. The input file is read-only.
 @main private enum CheckSessions {
-    static func main() async throws {
+    static func main() async {
         guard CommandLine.arguments.count <= 2 else { exit(2) }
-        let url = CommandLine.arguments.dropFirst().first.map { URL(fileURLWithPath:$0) }
-        let original = try url.map { try Data(contentsOf:$0) }
-        let config = try url.map { try Storage.load($0) } ?? Config.factory
+        do {
+            let url = CommandLine.arguments.dropFirst().first.map { URL(fileURLWithPath:$0) }
+            let original = try url.map { try Data(contentsOf:$0) }
+            let config = try url.map { try Storage.load($0) } ?? Config.factory
+            let passed = await verify(config)
+            if let url, try Data(contentsOf:url) != original {
+                print("FAIL settings changed during the run")
+                exit(1)
+            }
+            guard passed else { exit(1) }
+            print("PASS session outcomes and inventory checks")
+        } catch {
+            print("FAIL could not read or validate settings")
+            exit(2)
+        }
+    }
+
+    static func verify(_ config:Config) async -> Bool {
         let usable = config.profiles.filter { !$0.excluded }
         var scopes = 0, empty = 0, matched = 0, missed = 0, ordinary = 0, unexpected = 0
         var blocked = 0, recovered = 0, recoveryMisses = 0
@@ -66,8 +81,16 @@ import FlowCore
                 }
             }
         }
-        if let url, try Data(contentsOf:url) != original { throw CocoaError(.fileReadUnknown) }
-        print("PASS \(scopes) simulated sessions, \(empty) without actions. Inventory and route coverage verified.")
+        print("\(scopes) simulated sessions, \(empty) without actions. Inventory and route coverage verified.")
         print("Intended \(matched)/\(matched+missed), unintended \(unexpected)/\(ordinary), interruptions blocked \(blocked), recovered \(recovered)/\(recovered+recoveryMisses).")
+        guard matched + missed > 0 else {
+            print("FAIL no enabled actions to verify")
+            return false
+        }
+        guard missed == 0, unexpected == 0, recoveryMisses == 0 else {
+            print("FAIL missed actions, unexpected matches or failed recoveries. Review the gesture rules.")
+            return false
+        }
+        return true
     }
 }
