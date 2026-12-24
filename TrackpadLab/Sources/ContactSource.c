@@ -4,6 +4,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <math.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -33,7 +34,7 @@ typedef struct {
 } EllipsePrefix;
 _Static_assert(offsetof(EllipsePrefix, major)==60 && offsetof(EllipsePrefix, minor)==64, "Unexpected axis layout");
 static bool streaming, speedTrial;
-static void contact(Device device, const void *data, int count, double stamp, int index) {
+static void emitFrame(const void *data, int count) {
     if (!atomic_load(&active)) return;
     if (count < 0 || count > 32 || (count && !data)) {
         atomic_fetch_add(&invalid,1);
@@ -68,6 +69,16 @@ static void contact(Device device, const void *data, int count, double stamp, in
         seq, clock_gettime_nsec_np(CLOCK_UPTIME_RAW)/1e9, count,p.id,p.phase,p.x,p.y,area);
     if (len <= 0 || (size_t)len >= sizeof(buf) || write(STDOUT_FILENO,buf,len)!=len)
         atomic_store(&active,false); // Never buffer a backlog or silently drop a lift.
+}
+
+// A sequence number alone cannot keep a concurrent lift from overtaking
+// its contact. Serialize the entire packet, including timestamp and write.
+// stdout is nonblocking, so a stalled reader never holds this lock.
+static pthread_mutex_t outputLock = PTHREAD_MUTEX_INITIALIZER;
+static void contact(Device device, const void *data, int count, double stamp, int index) {
+    pthread_mutex_lock(&outputLock);
+    emitFrame(data,count);
+    pthread_mutex_unlock(&outputLock);
 }
 
 #define LOAD(name, result, ...) \
