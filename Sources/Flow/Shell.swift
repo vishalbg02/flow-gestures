@@ -1,6 +1,41 @@
 import SwiftUI
 import FlowCore
 
+/// Narrow windows open navigation temporarily. Only an explicit choice in
+/// a wider window is persisted, and resizing never changes that preference.
+struct SidebarState {
+    static let defaultsKey = "sidebarHidden"
+    static let widthKey = "sidebarWidth"
+    static let standard:CGFloat = 208
+    static let range:ClosedRange<CGFloat> = 176...248
+    var preferred:CGFloat = standard
+
+    /// Leave the same minimum usable detail width as a 790-point window
+    /// with temporary navigation. Resizing alone never changes the saved width.
+    func width(in window:CGFloat,translation:CGFloat = 0) -> CGFloat {
+        guard window >= 840 else { return 184 }
+        let maxWidth = min(window - 606,Self.range.upperBound)
+        let base = Self.range.contains(preferred) ? preferred : Self.standard
+        let change = translation.isFinite ? translation : 0
+        return min(maxWidth,max(Self.range.lowerBound,(min(maxWidth,base) + change).rounded()))
+    }
+    var wideHidden = false
+    var compactOpen = false
+
+    func shown(width:CGFloat) -> Bool {
+        width < 840 ? compactOpen : !wideHidden
+    }
+
+    mutating func toggle(width:CGFloat) -> Bool? {
+        if width < 840 {
+            compactOpen.toggle()
+            return nil
+        }
+        wideHidden.toggle()
+        return wideHidden
+    }
+}
+
 struct Dashboard: View {
     @EnvironmentObject var m: Workspace
     @Environment(\.openWindow) var openWindow
@@ -8,14 +43,35 @@ struct Dashboard: View {
     var still: Bool { systemReduce || m.reduce }
     @State private var commands = false
     @Namespace private var navigation
+    @State var sidebarState = SidebarState()
+    @GestureState private var resize:CGFloat = 0
     var body: some View {
         GeometryReader { geo in
-            let compact = geo.size.width < 965
+            let width = geo.size.width
+            let visible = sidebarState.shown(width:width)
+            let sidebarWidth = sidebarState.width(in:width,translation:resize)
+            let detailWidth = width - (visible ? sidebarWidth : 0)
+            let wide = detailWidth >= 1021
             HStack(spacing:0) {
-                sidebar(short:geo.size.height < 630).frame(width:compact ? 184:218)
-                Color.primary.opacity(0.09).frame(width:1)
+                if visible {
+                    sidebar(short:geo.size.height < 630).frame(width:sidebarWidth)
+                        .overlay(alignment:.trailing) {
+                            if width >= 840 {
+                                SidebarHandle(width:sidebarWidth,changing:resize != 0) {
+                                    updateWidth($0)
+                                }
+                                .gesture(DragGesture(minimumDistance:2,coordinateSpace:.global)
+                                    .updating($resize) { gesture,delta,_ in delta = gesture.translation.width }
+                                    .onEnded { gesture in
+                                        updateWidth(sidebarState.width(in:width,translation:gesture.translation.width))
+                                    })
+                            } else { Color.primary.opacity(0.09).frame(width:1) }
+                        }
+                        .transition(still ? .identity:.move(edge:.leading))
+                }
                 VStack(spacing:0) {
-                    header.frame(height:geo.size.height < 690 ? 57:69)
+                    header(width:width,visible:visible,narrow:detailWidth < 675)
+                        .frame(height:geo.size.height < 690 ? 57:69)
                     Color.primary.opacity(0.075).frame(height:1)
                     if !m.notice.isEmpty {
                         HStack { Text(m.notice); Spacer(); Button("Dismiss") { m.notice = "" }.buttonStyle(.link) }
@@ -31,7 +87,7 @@ struct Dashboard: View {
                                 VStack(alignment:.leading,spacing:18) {
                                     switch m.page {
                                     case .overview: Home()
-                                    case .controls: Controls(wide:geo.size.width >= 1240)
+                                    case .controls: Controls(wide:wide)
                                     case .gestures: EmptyView()
                                     case .profiles: Profiles()
                                     case .test: Practice(session:m.runtime)
@@ -42,8 +98,8 @@ struct Dashboard: View {
                                     case .diagnostics: Diagnostics()
                                     case .tools: ToolShelf()
                                     }
-                                }.frame(maxWidth:m.page == .controls && geo.size.width >= 1240 ? 1230 : geo.size.width >= 1240 ? 920 : 780,alignment:.leading)
-                                    .padding(geo.size.width >= 1240 ? 32 : 28).frame(maxWidth:.infinity)
+                                }.frame(maxWidth:m.page == .controls && wide ? 1230 : wide ? 920 : 780,alignment:.leading)
+                                    .padding(wide ? 32 : 28).frame(maxWidth:.infinity)
                             }
                         }
                     }
@@ -52,6 +108,7 @@ struct Dashboard: View {
                     .transition(still ? .identity:.opacity.combined(with:.offset(y:4)))
                 }.background(Color(rgb:m.dark ? 0x0e141e:0xf3f6fb))
             }
+            .onChange(of:width < 840) { _,_ in sidebarState.compactOpen = false }
             .animation(still ? nil:.easeInOut(duration:0.22),value:m.page)
             .animation(still ? nil:.easeOut(duration:0.2),value:m.paused)
         }
@@ -64,12 +121,20 @@ struct Dashboard: View {
                 action.perform(in:m) { commands = true }
             }))
         .onChange(of:m.page) { _,page in
+            sidebarState.compactOpen = false
             m.stop()
             if page == .gestures && m.edge.doubleTap { m.edge = .right }
             if page == .test || page == .compare || page == .audit || page == .setup { m.endLive("Stopped for practice") }
         }
         .onChange(of:m.selected) { _,_ in m.stop() }
-        .onAppear { m.showPicker = { openWindow(id:"picker") } }
+        .onAppear {
+            if m.canRefreshDevices {
+                sidebarState.wideHidden = UserDefaults.standard.bool(forKey:SidebarState.defaultsKey)
+                let width = CGFloat(UserDefaults.standard.double(forKey:SidebarState.widthKey))
+                if SidebarState.range.contains(width) { sidebarState.preferred = width }
+            }
+            m.showPicker = { openWindow(id:"picker") }
+        }
         .sheet(isPresented:$m.showingEveryday) {
             EverydayView(session:m.everyday).environmentObject(m)
         }
@@ -80,14 +145,22 @@ struct Dashboard: View {
         .alert("FLOW",isPresented:Binding(get:{m.issue != nil},set:{ if !$0 { m.issue = nil } })) { Button("OK") { m.issue = nil } } message: { Text(m.issue ?? "") }
     }
 
+    private func updateWidth(_ proposed:CGFloat) {
+        guard proposed.isFinite else { return }
+        let value = max(SidebarState.range.lowerBound,min(SidebarState.range.upperBound,proposed.rounded()))
+        sidebarState.preferred = value
+        if m.canRefreshDevices { UserDefaults.standard.set(Double(value),forKey:SidebarState.widthKey) }
+    }
+
     func sidebar(short:Bool) -> some View {
         VStack(alignment:.leading,spacing:5) {
-            Button { m.page = .overview } label: { Wordmark().frame(height:40).fixedSize() }
-                .buttonStyle(.plain).accessibilityLabel("FLOW overview").padding(.top,short ? 33:43).padding(.leading,7).padding(.bottom,short ? 6:22)
+            Button { sidebarState.compactOpen = false; m.page = .overview } label: { Wordmark().frame(height:40).fixedSize() }
+                .buttonStyle(.plain).accessibilityLabel("FLOW overview").padding(.top,short ? 33:43).padding(.leading,3).padding(.bottom,short ? 6:22)
             ForEach([Page.controls,.overview,.gestures,.test,.profiles,.tools,.settings],id:\.self) { item in
                 if item == .profiles || item == .settings { Divider().opacity(0.65).padding(.horizontal,10).padding(.vertical,short ? 4:10) }
                 let current = item == m.page || (m.page == .compare && item == .gestures) || (m.page == .audit && item == .test) || (m.page == .diagnostics && item == .settings)
                 Button {
+                    sidebarState.compactOpen = false
                     if m.page != item {
                         if item == .test { m.guided = false; if m.edge.doubleTap { m.edge = .right } }
                         m.notice = ""; m.page = item
@@ -109,6 +182,7 @@ struct Dashboard: View {
                 }
             }.padding(.horizontal,-13)
             Button {
+                sidebarState.compactOpen = false
                 m.page = .setup
             } label: {
                 Label(m.live ? "Stop & learn" : "Learn FLOW",systemImage:"book")
@@ -135,8 +209,25 @@ struct Dashboard: View {
             .background(LinearGradient(colors:m.dark ? [Color(rgb:0x161e2c),Color(rgb:0x101929)]:[Color(rgb:0xfafcff),Color(rgb:0xe8effa)],startPoint:.top,endPoint:.bottom))
     }
 
-    var header: some View {
-        HStack(spacing:9) {
+    private func header(width:CGFloat,visible:Bool,narrow:Bool) -> some View {
+        let toggle = visible ? "Hide sidebar" : "Show sidebar"
+        return HStack(spacing:9) {
+            Button {
+                withAnimation(still ? nil:.easeInOut(duration:0.21)) {
+                    if let hidden = sidebarState.toggle(width:width), m.canRefreshDevices {
+                        UserDefaults.standard.set(hidden,forKey:SidebarState.defaultsKey)
+                    }
+                }
+            } label: {
+                Image(systemName:"sidebar.left").font(.system(size:17,weight:.medium))
+            }.buttonStyle(FlowIconButton()).accessibilityLabel(toggle)
+                .help(toggle + "  ⌃⌘S").keyboardShortcut("s",modifiers:[.control,.command])
+            if !visible {
+                Button { m.togglePause() } label: {
+                    Image(systemName:m.paused ? "play.circle":"pause.circle").font(.system(size:17))
+                }.buttonStyle(FlowIconButton()).help(m.paused ? "Resume FLOW":"Pause FLOW")
+                    .accessibilityLabel(m.paused ? "Resume FLOW":"Pause FLOW")
+            }
             if m.page == .test || m.page == .compare || m.page == .audit || m.page == .diagnostics {
                 Button { m.page = m.page == .diagnostics ? .settings : m.page == .audit ? .overview:.gestures } label: {
                     Image(systemName:"chevron.left").font(.title3).padding(5)
@@ -170,7 +261,9 @@ struct Dashboard: View {
             } label: {
                 HStack(spacing:9) {
                     Image(systemName:"square.3.layers.3d").font(.system(size:16))
-                    Text(m.selected == "*" ? "Default profile":m.profile.name).lineLimit(1).truncationMode(.middle).frame(maxWidth:126)
+                    if !narrow {
+                        Text(m.selected == "*" ? "Default profile":m.profile.name).lineLimit(1).truncationMode(.middle).frame(maxWidth:126)
+                    }
                     Image(systemName:"chevron.down").font(.caption)
                 }.font(.system(size:14,weight:.medium)).padding(.horizontal,12).frame(height:35)
                     .background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:10))
@@ -179,7 +272,39 @@ struct Dashboard: View {
                 .disabled(m.page == .test && m.runtime.running)
                 .accessibilityLabel("Preview profile")
                 .accessibilityValue(m.selected == "*" ? "Default profile" : m.profile.name)
-        }.padding(.horizontal,28)
+                .help("Preview profile · " + m.profile.name)
+        }.padding(.leading,visible ? 20 : 86).padding(.trailing,24)
+    }
+}
+
+private struct SidebarHandle:View {
+    let width:CGFloat
+    let changing:Bool
+    let set:(CGFloat) -> Void
+    @State private var hover = false
+
+    var body:some View {
+        ZStack(alignment:.trailing) {
+            Color.clear.frame(width:10)
+            Rectangle().fill(hover || changing ? Color.flow.opacity(0.8) : Color.primary.opacity(0.09))
+                .frame(width:1)
+            Capsule().fill(Color.secondary.opacity(hover || changing ? 0.7:0.3))
+                .frame(width:3,height:28).padding(.trailing,3)
+        }
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .help("Drag to resize. Secondary-click for sidebar widths.")
+        .contextMenu {
+            Button("Narrow sidebar") { set(SidebarState.range.lowerBound) }
+            Button("Standard sidebar") { set(SidebarState.standard) }
+            Button("Wide sidebar") { set(SidebarState.range.upperBound) }
+        }
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel("Sidebar width")
+        .accessibilityValue("\(Int(width)) points")
+        .accessibilityAdjustableAction { direction in
+            set(width + (direction == .increment ? 8 : -8))
+        }
     }
 }
 
@@ -230,35 +355,13 @@ struct PrimaryButton: ButtonStyle {
 struct Home: View {
     @EnvironmentObject var m: Workspace
     var body: some View {
-        HStack(spacing:12) {
-            VStack(alignment:.leading,spacing:10) {
-                Text("Make your Mac flow.").font(.system(size:29,weight:.semibold)).tracking(-0.8)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Try the same movement on different edges.").font(.system(size:14))
-                    .foregroundStyle(Color(rgb:0xc7def5)).fixedSize(horizontal:false,vertical:true)
-                Button { if !m.edge.vertical { m.edge = .right }; m.page = .compare } label: {
-                    Label("Compare gestures",systemImage:"play.fill")
-                }.buttonStyle(PrimaryButton()).padding(.top,7)
-            }.layoutPriority(1)
-            Spacer(minLength:0)
-            Image(nsImage:Brand.logo).resizable().scaledToFit().frame(minWidth:74,maxWidth:114,maxHeight:102)
-                .shadow(color:Color.cyan.opacity(0.16),radius:22).padding(.trailing,12).accessibilityHidden(true)
-        }.padding(25).foregroundStyle(.white)
-            .background(alignment:.trailing) {
-                GeometryReader { proxy in
-                    FlowStrands().frame(width:proxy.size.width * 0.58,height:proxy.size.height)
-                        .mask(LinearGradient(colors:[.clear,.white],startPoint:.leading,endPoint:.trailing))
-                        .frame(maxWidth:.infinity,alignment:.trailing)
-                }
-            }
-            .background(LinearGradient(colors:[Color(rgb:0x112038),Color(rgb:0x0e2748),Color(rgb:0x12375c)],
-                                       startPoint:.leading,endPoint:.trailing))
-            .clipShape(RoundedRectangle(cornerRadius:21,style:.continuous))
+        let session = OverviewSession(m)
+        OverviewBanner(session:session)
         Button { m.page = .audit } label: {
             HStack(spacing:12) {
                 Image(systemName:"checkmark.shield").font(.title2).foregroundStyle(Color.flow)
                 VStack(alignment:.leading,spacing:4) {
-                    Text("Check all gestures").font(.headline)
+                    Text(m.live ? "Stop and check all gestures" : "Check all gestures").font(.headline)
                     Text("Simulate every app’s rules without touching the trackpad.").foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -266,7 +369,15 @@ struct Home: View {
             }.padding(15).background(Color.flow.opacity(0.08),in:RoundedRectangle(cornerRadius:14))
         }.buttonStyle(.plain)
         SafariGuide()
-        Text(m.profile.name + " profile").font(.title2.bold())
+        HStack {
+            Text("Preview · " + m.profile.name).font(.title2.bold()).lineLimit(1)
+            Spacer()
+            if session.profile.id != m.profile.id {
+                Button("Show " + session.profile.name) { m.selected = session.profile.id }
+                    .lineLimit(1).frame(maxWidth:210,alignment:.trailing)
+                    .help("Preview the current profile without changing your pin")
+            }
+        }
         Card {
             ForEach(Studio.edges) { edge in
                 let action = m.config.resolve(edge,app:m.selected).action
