@@ -146,7 +146,7 @@ struct SetupTurnPreview: View {
         let key = route.tuning.key.map { "Hold \($0.rawValue), then touch" } ?? "Touch"
         let start = edge.vertical ? "the \(edge.rawValue.lowercased())" : "the middle of the \(edge.rawValue.lowercased())"
         let turn = edge.vertical ? (forward ? "up" : "down") : (forward ? "right" : "left")
-        return "\(key) \(start). Slide slightly inward, turn \(turn), then lift."
+        return "\(key) \(start). Move \(route.inwardDirection) about 1 cm, slide \(turn), then lift."
     }
 }
 
@@ -210,8 +210,8 @@ struct WelcomeTrackpad: View {
         let x = edge == .left ? inset : edge == .right ? 1-inset : 0.5
         let y = edge == .top ? inset : edge == .bottom ? 1-inset : 1-(config.start+config.end)/2
         let direction:Double = forward ? 1 : -1
-        let dx = edge.vertical ? (edge == .right ? -0.13 : 0.13) : 0
-        let dy = edge.vertical ? 0 : (edge == .top ? 0.20 : -0.20)
+        let dx = edge.vertical ? (edge == .right ? -0.085 : 0.085) : 0
+        let dy = edge.vertical ? 0 : (edge == .top ? 0.10 : -0.10)
         let tint = Color(rgb: dark ? 0x7bddff : 0x115acc)
         let arrow = edge.vertical ? (forward ? "up" : "down") : (forward ? "right" : "left")
         return GeometryReader { geo in

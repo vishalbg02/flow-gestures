@@ -14,6 +14,8 @@ struct LiveStream {
     private var lastCheck: Date
     private var lastSample: Double?
     private var sequence: UInt32 = 0
+    private var discardedAt: Double?
+    private(set) var recovering = false
     private var ended: Double?
     private var exited: Double?
     private var readyAt: Double?
@@ -96,6 +98,14 @@ struct LiveStream {
     /// A release following any rejected segment cannot commit its old preview.
     mutating func accepts(_ frame: Frame, now: Double) -> Bool {
         guard let readyAt, ended == nil, exited == nil, !frame.approaching else { return false }
+        if recovering {
+            // Even a syntactically valid buffered release must not re-arm us.
+            if frame.count == 0, frame.time > cutoff, (-0.002...0.10).contains(now - frame.time) {
+                recovering = false
+                waitForLift = false
+            }
+            return false
+        }
         defer { if frame.count == 0 { waitForLift = false } }
         // A queued touch sampled during warmup cannot become a new stroke
         // merely because the reader delivered it after the guard expired.
@@ -104,6 +114,22 @@ struct LiveStream {
             if frame.count > 0 { waitForLift = true }
             return false
         }
+        return true
+    }
+
+    /// A single broken numbered packet can cancel the entire current contact
+    /// without ending the session. Never parse its payload as a lift. Keep
+    /// handshake, helper failure, repeat corruption and observation checks strict.
+    mutating func discardInterruptedPacket(_ line: String, now: Double) -> Bool {
+        guard purpose == .live, ready, ended == nil, exited == nil, !recovering,
+              discardedAt.map({ now - $0 >= 10 }) ?? true else { return false }
+        let header = line.split(separator:" ",maxSplits:2)
+        guard header.count == 3, header[0] == "F", let number = UInt32(header[1]),
+              number > 0, number >= sequence, number - sequence <= 2 else { return false }
+        sequence = number
+        discardedAt = now
+        recovering = true
+        invalidate(at:now,touching:true)
         return true
     }
 }

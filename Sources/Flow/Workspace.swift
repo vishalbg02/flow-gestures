@@ -73,13 +73,15 @@ enum Page: String, CaseIterable, Identifiable {
     @Published var pinned: String? { didSet { input.invalidate(); picker = nil; if started { registerKey() } } }
     @Published var live = false
     @Published var liveNote = "Off"
+    @Published var gestureHint: String?
+    let controlsWindow = WindowMode()
     @Published var light: ScreenLevel?
     @Published var player = "System player"
     @Published var isPlaying: Bool?
     @Published var controlNote = ""
     @Published var lastAction = ""
     let input = LiveInput()
-    let sound = OutputSound()
+    let sound: OutputSound
     let volumeStrip = VolumeStrip()
     let windowPairs = WindowPairs()
     let screenEdge = ScreenEdgeController()
@@ -131,7 +133,9 @@ enum Page: String, CaseIterable, Identifiable {
     let store: Storage
 
     init(file: URL? = nil, appearance: Bool? = nil, startup: StartupJournal? = nil,
-         quickToolsKey: QuickToolsShortcut? = nil, initialConfig: Config = .factory) {
+         quickToolsKey: QuickToolsShortcut? = nil, initialConfig: Config = .factory,
+         sound: OutputSound? = nil) {
+        self.sound = sound ?? OutputSound()
         self.initialConfig = initialConfig
         self.config = initialConfig
         let key = quickToolsKey ?? SystemQuickToolsShortcut()
@@ -211,6 +215,7 @@ enum Page: String, CaseIterable, Identifiable {
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
             MainActor.assumeIsolated {
                 self?.input.invalidate()
+                self?.gestureHint = nil
                 self?.everyday.interrupt()
                 if app.bundleIdentifier == Bundle.main.bundleIdentifier {
                     if self?.paused == false { self?.refreshDevices() }

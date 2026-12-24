@@ -47,6 +47,26 @@ final class LiveStreamTests: XCTestCase {
         XCTAssertEqual(stream.parse("F 6 2.06 0 0 0 0 0 0")?.count,0)
     }
 
+    func testRecoveryRequiresFreshValidatedLiftAndBoundsCorruption() throws {
+        var stream = ready()
+        XCTAssertFalse(stream.discardInterruptedPacket("bad",now:2))
+        XCTAssertFalse(stream.discardInterruptedPacket("F 400 2.0",now:2))
+        XCTAssertTrue(stream.discardInterruptedPacket("F 1 2.0 0 5 4 0 0 0",now:2))
+        XCTAssertFalse(stream.discardInterruptedPacket("F 2 2.01",now:2))
+        for line in ["F 2 1.99 0 0 0 0 0 0","F 3 2.01 1 9 2 0.8 0.6 0","F 4 2.02 1 9 4 0.8 0.6 0"] {
+            let frame = try XCTUnwrap(stream.parse(line))
+            XCTAssertFalse(stream.accepts(frame,now:2.03))
+            XCTAssertTrue(stream.recovering)
+        }
+        let lift = try XCTUnwrap(stream.parse("F 5 2.04 0 0 0 0 0 0"))
+        XCTAssertFalse(stream.accepts(lift,now:2.04))
+        XCTAssertFalse(stream.recovering)
+        XCTAssertFalse(stream.discardInterruptedPacket("F 6 2.05",now:2.05))
+        var observation = LiveStream(start:1,wall:wall,purpose:.everyday)
+        XCTAssertTrue(observation.handshake())
+        XCTAssertFalse(observation.discardInterruptedPacket("F 1 2.0",now:2))
+    }
+
     func testWarmupStartsAtReadyAndUsesSampleAndDeliveryTimes() {
         for delay in [0.0,0.6,2.8] {
             let armed = 1 + delay

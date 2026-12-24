@@ -47,18 +47,18 @@ extension Workspace {
         guard !showingEveryday, !paused, !live, !needsRecovery, !runtime.running, !runtime.capturing, !page.isPracticePage,
               draft == nil, picker == nil, !volumeStrip.visible, !sound.pending, config.error == nil else { return }
         lastAction = ""
+        gestureHint = nil
         live = true; liveNote = "Connecting…"
         input.begin(self)
     }
     func endLive(_ reason: String = "Off") {
         input.stop(); feedback.close(); volumeStrip.close()
         sound.enabled = false; stabilize = false; screenEdge.stop()
-        live = false; liveNote = reason
+        live = false; liveNote = reason; gestureHint = nil
     }
-    func perform(_ effect: LiveEffect, from app: String, trigger: Trigger, baseline: ScreenLevel?, soundBase: SoundSnapshot? = nil, precise: Bool? = nil) {
-        guard live, acceptsBackgroundGestures,
-              app == NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-              app != Bundle.main.bundleIdentifier else { return }
+    func perform(_ effect: LiveEffect, from target: LiveTarget, trigger: Trigger, baseline: ScreenLevel?, soundBase: SoundSnapshot? = nil, precise: Bool? = nil) {
+        guard live, liveTarget == target else { return }
+        let app = target.foreground
         let origin = NSRunningApplication.runningApplications(withBundleIdentifier:app).first?.localizedName ?? "App"
         let prefix = "\(origin) • \(trigger.rawValue) • "
         let label: String
@@ -70,18 +70,23 @@ extension Workspace {
             guard update != .ignore else { return }
             let result = effect == .mute ? sound.muteFeedback : sound.status
             self.lastAction = prefix + result
-            guard update == .historyAndHUD, self.config.hud, self.acceptsBackgroundGestures,
-                  NSWorkspace.shared.frontmostApplication?.bundleIdentifier == app else { return }
+            guard update == .historyAndHUD, self.config.hud, self.liveTarget == target else { return }
             self.feedback.show(result,icon:sound.feedbackSymbol,still:self.reduce,style:self.config.hudStyle,action:id)
         }
         switch effect {
         case .volume(let change):
-            guard sound.enabled, let base = soundBase else { return }
+            guard sound.enabled, let base = soundBase else {
+                lastAction = prefix + (sound.enabled ? "Sound is busy. Try again." : sound.status)
+                return
+            }
             label = sound.apply(LiveRoute.level(base:base.value,change:change,precise:precise ?? config.precise,minimum:0),
                                 from:base,onDeferredResult:settled)
             symbol = sound.feedbackSymbol
         case .mute:
-            guard sound.enabled, let base = soundBase else { return }
+            guard sound.enabled, let base = soundBase else {
+                lastAction = prefix + (sound.enabled ? "Sound is busy. Try again." : sound.status)
+                return
+            }
             sound.toggleMute(from:base,onDeferredResult:settled)
             label = sound.muteFeedback
             symbol = sound.feedbackSymbol

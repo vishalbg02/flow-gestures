@@ -79,12 +79,12 @@ struct MenuContent: View {
     private var setupTitle: String { m.live ? "Stop & learn" : "Learn" }
     private var sessionNote:String {
         if m.live && profile.excluded { return "This app is excluded" }
-        if m.live && m.liveNote == "Ready in other apps" {
+        if m.live && m.liveNote == LiveInput.connectedNote {
             let action = m.config.resolve(edge,app:m.front,pinned:m.pinned).action
             if let issue = MenuSession.issue(action,sound:m.sound.enabled && m.sound.current != nil,display:m.light != nil,playback:Playback.available) {
                 return action.rawValue + " · " + issue
             }
-            return "Close this menu to use gestures in other apps."
+            return "Close this menu to use gestures in Controls or another app."
         }
         return m.liveNote
     }

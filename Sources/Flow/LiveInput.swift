@@ -14,8 +14,41 @@ struct StabilizationWatch {
     }
 }
 
+/// Keep the actual focus identity separate from the profile shown on Controls.
+/// Returning to the same profile through another window must cancel a stroke.
+struct LiveTarget: Equatable {
+    let foreground: String
+    let profileApp: String
+    let inControls: Bool
+
+    init?(foreground: String?, ownID: String?, dashboard: Bool, shown: String) {
+        guard let foreground, !foreground.isEmpty, foreground != "com.apple.loginwindow" else { return nil }
+        inControls = foreground == ownID
+        guard !inControls || dashboard else { return nil }
+        self.foreground = foreground
+        profileApp = inControls ? (shown.isEmpty ? "*" : shown) : foreground
+    }
+}
+
+extension Workspace {
+    var liveTarget: LiveTarget? {
+        guard live, acceptsBackgroundGestures, !page.isPracticePage, issue == nil else { return nil }
+        #if DEBUG
+        if let target = input.testTarget { return target() }
+        #endif
+        let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let own = Bundle.main.bundleIdentifier
+        let local = app == own
+        let dashboard = local && page == .controls && NSApp.isActive &&
+            controlsWindow.window?.isKeyWindow == true && controlsWindow.window?.attachedSheet == nil &&
+            NSApp.modalWindow == nil
+        return LiveTarget(foreground:app,ownID:own,dashboard:dashboard,shown:local ? front : "")
+    }
+}
+
 /// Independent of the foreground practice session. Only one helper can be active.
 @MainActor final class LiveInput {
+    nonisolated static let connectedNote = "Trackpad connected"
     private var child: Process?
     private var pipe: Pipe?
     private var worker: Task<Void,Never>?
@@ -30,12 +63,28 @@ struct StabilizationWatch {
     private var soundBase: SoundSnapshot?
     private var baseline: ScreenLevel?
     private var lastHUD: LevelPreview?
-    private var source: String?
+    private var source: LiveTarget?
+    private var guidance: EdgeGuidance?
     private var lastFrame = 0.0
     #if DEBUG
     var simulatedClock: (() -> Double)?
     var configureTestProcess: ((Process, Pipe) -> Void)?
+    var testTarget: (() -> LiveTarget?)?
+    var testModifiers: Press?
+    var testButton: Bool?
     #endif
+    private var keys:Press {
+        #if DEBUG
+        if let testModifiers { return testModifiers }
+        #endif
+        return Self.modifiers
+    }
+    private var clicking:Bool {
+        #if DEBUG
+        if let testButton { return testButton }
+        #endif
+        return NSEvent.pressedMouseButtons != 0
+    }
     private var time: Double {
         #if DEBUG
         if let simulatedClock { return simulatedClock() }
@@ -44,6 +93,7 @@ struct StabilizationWatch {
     }
 
     func invalidate() {
+        guidance = nil
         stream.invalidate(at:time,touching:contacting)
         if lastHUD != nil { feedback?.closePreview() }
         router = LiveRouter()
@@ -104,7 +154,7 @@ struct StabilizationWatch {
                 guard self.check(owner,now:now) else { return }
                 self.checkStabilization(owner,now:now,committing:false)
                 if self.contacting && now-self.lastFrame > 0.12 { self.invalidate() }
-                self.router.sample(Self.modifiers,at:now,button:NSEvent.pressedMouseButtons != 0)
+                self.router.sample(self.keys,at:now,button:self.clicking)
                 if self.router.preview == nil || !owner.stabilize { self.motion.release() }
                 if self.router.preview == nil && self.lastHUD != nil {
                     owner.feedback.closePreview()
@@ -170,8 +220,18 @@ struct StabilizationWatch {
         guard token == id,let owner,owner.live else { return }
         let now = time
         guard check(owner,now:now) else { return }
-        if line == "READY", stream.handshake(at:now) { owner.liveNote = "Ready in other apps"; return }
-        guard let frame = stream.parse(line) else { owner.endLive("Incomplete trackpad data. Enable gestures again to retry."); return }
+        if line == "READY", stream.handshake(at:now) { owner.liveNote = LiveInput.connectedNote; return }
+        guard let frame = stream.parse(line) else {
+            guard stream.discardInterruptedPacket(line,now:now) else {
+                owner.endLive("Incomplete trackpad data. Turn on gestures again to reconnect.")
+                return
+            }
+            invalidate()
+            contacting = false
+            owner.gestureHint = nil
+            owner.liveNote = "Touch interrupted. Lift your finger, then start again."
+            return
+        }
         if frame.approaching {
             if contacting { invalidate() }
             return
@@ -187,18 +247,31 @@ struct StabilizationWatch {
                 // A focus change can still block the action between matching
                 // the lift and dispatch. Never leave a preview behind.
                 if lastHUD != nil { owner.feedback.closePreview() }
-                motion.release(); soundBase = nil; baseline = nil; lastHUD = nil; source = nil
+                motion.release(); soundBase = nil; baseline = nil; lastHUD = nil; source = nil; guidance = nil
             }
         }
-        guard stream.accepts(frame,now:now),
-              owner.acceptsBackgroundGestures,
-              let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-              app != Bundle.main.bundleIdentifier, app != "com.apple.loginwindow",
-              !wasDown || source == app else { invalidate(); return }
-        if !wasDown && contacting { source = app }
+        let recovering = stream.recovering
+        let accepted = stream.accepts(frame,now:now)
+        if recovering {
+            if !stream.recovering { owner.liveNote = Self.connectedNote }
+            return
+        }
+        guard accepted,
+              let target = owner.liveTarget, !wasDown || source == target else { invalidate(); return }
+        let app = target.profileApp
+        if !wasDown && contacting {
+            source = target
+            if target.inControls {
+                guidance = EdgeGuidance(frame,config:owner.config,app:app,pin:owner.pinned,sound:owner.sound.enabled)
+            }
+        }
         if !wasDown && !contacting { return }
         let effect = router.receive(frame,config:owner.config,app:app,pinned:owner.pinned,
-                                    current:Self.modifiers,button:NSEvent.pressedMouseButtons != 0,soundEnabled:owner.sound.enabled)
+                                    current:keys,button:clicking,soundEnabled:owner.sound.enabled)
+        if let guidance {
+            let tip = guidance.hint(router:router,down:contacting,matched:effect != nil)
+            if tip != owner.gestureHint { owner.gestureHint = tip }
+        }
         if !wasDown && contacting {
             if router.action == .brightness { baseline = DisplayLight.read() }
             if owner.sound.enabled && (router.action == .volume || router.action == .mute || router.zone == .bottom) {
@@ -223,9 +296,8 @@ struct StabilizationWatch {
             motion.release()
             if lastHUD != nil && effect == nil { owner.feedback.closePreview(); lastHUD = nil }
         }
-        guard let effect, let trigger = router.matched, !contacting,
-              NSWorkspace.shared.frontmostApplication?.bundleIdentifier == app else { return }
-        owner.perform(effect,from:app,trigger:trigger,baseline:baseline,soundBase:soundBase,precise:router.precise)
+        guard let effect, let trigger = router.matched, !contacting else { return }
+        owner.perform(effect,from:target,trigger:trigger,baseline:baseline,soundBase:soundBase,precise:router.precise)
     }
 }
 

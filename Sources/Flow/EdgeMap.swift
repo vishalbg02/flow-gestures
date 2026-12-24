@@ -2,6 +2,15 @@ import SwiftUI
 import FlowCore
 
 extension LiveRoute {
+    var inwardDirection: String {
+        switch trigger {
+        case .left: "right"
+        case .right: "left"
+        case .bottom: "up"
+        default: "down"
+        }
+    }
+
     /// Short instructions for the selected physical edge, independent of the
     /// temporary availability of the player or sound device.
     var movementHint: String {
@@ -12,13 +21,7 @@ extension LiveRoute {
         if tuning.centerTurn { return "From bottom center, move up a little, then left or right. Lift." }
         let along = trigger.vertical ? "up or down" : "left or right"
         if tuning.usesTurn {
-            let direction: String = switch trigger {
-            case .left: "right"
-            case .right: "left"
-            case .bottom: "up"
-            default: "down"
-            }
-            return hold + "Move \(direction) a little, then \(along). Lift."
+            return hold + "Move \(inwardDirection) about 1 cm, then slide \(along) 2 cm and lift."
         }
         let delay = tuning.holdMS.map { "Hold still for \($0) ms. " } ?? ""
         return hold + delay + "Slide \(along) along the edge. Lift."

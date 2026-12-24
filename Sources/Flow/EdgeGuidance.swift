@@ -1,0 +1,61 @@
+import FlowCore
+
+/// Explain the live decision without storing a touch path or running a second detector.
+struct EdgeGuidance {
+    private let route: LiveRoute
+    private let tap: LiveRoute?
+
+    init?(_ frame: Frame, config: Config, app: String, pin: String?, sound: Bool) {
+        guard frame.count == 1, let edge = Recognizer().zone(frame,config) else { return nil }
+        route = LiveRoute(edge,config:config,app:app,pinned:pin,soundEnabled:sound)
+        tap = edge == .bottom ? LiveRoute(.media,config:config,app:app,pinned:pin,soundEnabled:sound) : nil
+    }
+
+    func hint(router: LiveRouter, down: Bool, matched: Bool) -> String? {
+        if matched { return nil }
+        let edge = route.trigger
+        let along = edge.vertical ? "up or down" : "left or right"
+        let inward = route.inwardDirection
+        let binding = router.matched == .media ? tap ?? route : route
+        if !binding.supported {
+            switch binding.match.action {
+            case .volume, .mute: return "Turn on Sound below to use \(binding.trigger.rawValue.lowercased())."
+            default: return binding.movementHint
+            }
+        }
+        switch router.turnMiss {
+        case .click, .extraTouch: return "Use one finger. Touch lightly without clicking."
+        case .keyMissing, .keyEarly, .keyChanged, .key:
+            if let key = route.tuning.key {
+                return "Press \(key.rawValue) just before touching the edge. Hold it until you lift."
+            }
+            return "Release the keys and start again with one finger."
+        case .earlyTurn, .tooShort: return "Move \(inward) about 1 cm first, then slide \(along) without lifting."
+        case .tooFar: return "Turn sooner. Move \(inward) about 1 cm, then slide \(along)."
+        case .drift, .wrongDirection: return "After the bend, slide straight \(along) and lift."
+        case .offEdge: return "Start closer to the middle of the \(edge.rawValue.lowercased())."
+        case .interrupted: return "Lift and start again. " + route.movementHint
+        case .shortSlide: return "Slide farther \(along) before lifting."
+        case nil: break
+        }
+        if router.cancelled { return "Lift and start again. " + route.movementHint }
+        if !down {
+            if edge.doubleTap || (tap?.supported == true && router.travel == 0) {
+                return router.reason
+            }
+            if router.travel != 0 { return "Slide farther \(along) before lifting." }
+            return route.movementHint
+        }
+        if edge.doubleTap { return route.movementHint }
+        if route.tuning.reachedSlide(router.travel) {
+            switch route.match.action {
+            case .tools: return "Lift to open Quick Tools."
+            case .tracks: return "Lift to change tracks."
+            default: return "Lift to apply the new \(route.match.action.rawValue.lowercased())."
+            }
+        }
+        if router.turnReady { return "Turn now. Slide \(along) about \(route.tuning.centerTurn ? 3 : 2) cm." }
+        if route.tuning.usesTurn { return "\(edge.rawValue) detected. Move \(inward) about 1 cm." }
+        return route.movementHint
+    }
+}

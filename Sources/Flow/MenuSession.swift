@@ -92,7 +92,7 @@ struct MenuSessionReview: View {
     var body:some View {
         VStack(alignment:.leading,spacing:13) {
             Text("Turn on gestures?").font(.title3.weight(.semibold))
-            Text("FLOW reads your built-in trackpad while you use other apps. Stop gestures here or quit FLOW at any time.")
+            Text("FLOW reads your built-in trackpad in Controls and other apps. Stop gestures here or quit FLOW at any time.")
                 .fixedSize(horizontal:false,vertical:true)
             if !current {
                 Label("The active app or settings changed. Cancel and try again.",systemImage:"arrow.clockwise")

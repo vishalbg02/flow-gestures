@@ -106,7 +106,15 @@ struct Controls: View {
                 do { try await Task.sleep(for:.seconds(4)) } catch { return }
             }
         }
-        .onDisappear { brightness.cancel() }
+        .background(DashboardWindow(mode:m.controlsWindow).allowsHitTesting(false))
+        .onDisappear { brightness.cancel(); m.gestureHint = nil }
+        .onChange(of:inspected) { m.gestureHint = nil }
+        .onChange(of:m.sound.enabled) { m.gestureHint = nil }
+        .task(id:m.gestureHint) {
+            guard m.gestureHint != nil else { return }
+            do { try await Task.sleep(for:.seconds(6)) } catch { return }
+            m.gestureHint = nil
+        }
         .onChange(of:blocked) { _,off in if off { brightness.cancel(); confirming = false } }
         .onChange(of:m.live) { _,on in if on { confirming = false } }
         .sheet(isPresented:$confirming) { SessionStart().environmentObject(m) }
@@ -126,7 +134,7 @@ struct Controls: View {
                         .font(.system(size:wide ? 38:29,weight:.semibold)).tracking(-0.75)
                         .lineLimit(1).minimumScaleFactor(0.82).accessibilityAddTraits(.isHeader)
                     Text(gestureCaption(session))
-                        .font(.system(size:14)).lineSpacing(2)
+                        .font(.system(size:14)).lineSpacing(2).lineLimit(2...4)
                         .foregroundStyle(Color(rgb:0xd4e4f6)).fixedSize(horizontal:false,vertical:true)
                         .frame(maxWidth:340,alignment:.leading)
                 }
@@ -168,14 +176,19 @@ struct Controls: View {
     private func gestureCaption(_ session:OverviewSession) -> String {
         if session.profile.excluded { return "Gestures are disabled in " + session.app + "." }
         if m.live {
-            if m.liveNote != "Ready in other apps" { return m.liveNote }
-            return "Switch to another app to use the trackpad. You can close this window."
+            if m.liveNote != LiveInput.connectedNote { return m.liveNote }
+            if let hint = m.gestureHint { return hint }
+            let action = m.config.resolve(inspected,app:m.front,pinned:m.pinned).action
+            if !m.sound.enabled && (action == .volume || action == .mute) {
+                return "Turn on Sound below to use \(inspected.rawValue.lowercased()) for \(action.rawValue.lowercased())."
+            }
+            return "Use your trackpad here or in another app. Lift your finger to apply the change."
         }
         if !["Off","Stopped for practice","Paused • enable gestures to resume"].contains(m.liveNote) {
             return m.liveNote == "Trackpad unavailable. Open the packaged app." ?
                 "Open FLOW from Applications to reconnect your trackpad." : m.liveNote
         }
-        return "Choose an edge to see the movement. Turn on gestures to use it in other apps."
+        return "Choose an edge to see the movement. Turn on gestures to use it here or in another app."
     }
 
     private var display:some View {

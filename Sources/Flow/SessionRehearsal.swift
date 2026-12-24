@@ -170,7 +170,7 @@ struct SessionStart: View {
         let risk = scope?.hasStraightSlides == true
         VStack(alignment:.leading,spacing:16) {
             Text("Turn on trackpad gestures?").font(.title2.bold())
-            Text("FLOW reads touches on your built-in trackpad while you use other apps. Gestures stay on until you stop them in FLOW, pause or quit.")
+            Text("FLOW reads touches on your built-in trackpad in Controls and other apps. Gestures stay on until you stop them in FLOW, pause or quit.")
                 .fixedSize(horizontal:false,vertical:true)
             if let scope {
                 if m.sound.enabled && !optedIn {

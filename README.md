@@ -16,7 +16,11 @@ swift test
 open .build/FLOW.app
 ```
 
-Select **Open Controls → Turn on gestures**. Choose whether to include volume and mute, then switch to another app. You can pause from the menu bar. Pointer stabilization is optional and off by default.
+Select **Open Controls → Turn on gestures**. Include volume and mute for sound control. Close the menu and use your built-in trackpad in Controls or in another app. You can pause from the menu bar. Pointer stabilization is optional and off by default.
+
+With the default profile, touch the middle of the **right edge** lightly with one finger. Move left about 1 cm, turn up or down about 2 cm, then lift to change volume. Use the **left edge** and move right first for brightness. Keep your finger down through the turn. A straight slide is ignored.
+
+Starting in [0.12.1](Documentation/Native-Preview/Controls-0.12.1/README.md), Controls uses the profile shown and gives live guidance. Switching apps during a gesture cancels it. Other FLOW pages and open menus or sheets do not accept gestures while they have focus.
 
 Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native renders, packaging and a read-only device inventory. The first replay downloads pinned public recordings. The session checks run against factory defaults. Pass a local settings file as a single argument to also test saved rules without changing them. Misses, unintended matches, failed recoveries and a configuration with no testable actions fail the session check. Temporary data and test outputs stay under `.build/`. The [source inventory](Documentation/Native-Preview/Turn-0.4/Corpus/README.md) explains the limits of the recordings.
 

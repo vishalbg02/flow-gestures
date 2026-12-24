@@ -83,7 +83,7 @@ final class MenuPanelTests:XCTestCase {
             if name != "Paused" { m.light = ScreenLevel(display:1,value:0.56) }
             if name == "Long" {
                 m.live = true
-                m.liveNote = "Ready in other apps"
+                m.liveNote = LiveInput.connectedNote
                 m.config.update(.bottom,app:"*",tuning:Tuning(key:.command,fresh:true,gain:1,inward:true))
             }
             if name == "Pinned" {
