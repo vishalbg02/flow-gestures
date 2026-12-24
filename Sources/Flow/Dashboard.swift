@@ -46,6 +46,8 @@ struct PickerPanel: View {
             HStack(spacing:10) {
                 Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:30).accessibilityHidden(true)
                 Text("Quick Tools").font(.title2.bold())
+                Spacer()
+                FlowStrands().frame(width:94,height:34)
             }
             Text(m.context + "   ·   " + (m.picker?.reason ?? "Inactive")).foregroundStyle(.secondary)
                 .lineLimit(2)
@@ -55,6 +57,11 @@ struct PickerPanel: View {
                 PickerChoices(session:session,tools:tools).id(session)
             }
         }.padding(22).frame(width:390)
+        .background {
+            if let session, let point = m.pickerPoint {
+                PickerPlacement(session:session,point:point).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
         .onChange(of:m.pickerID,initial:true) { _,id in
             if id == nil { dismiss(id:"picker") }
         }
@@ -62,6 +69,22 @@ struct PickerPanel: View {
             if !focused, let session { m.cancelPicker(session) }
         }
         .onDisappear { if let session { m.cancelPicker(session) } }
+    }
+}
+
+private struct PickerRowStyle:ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @State private var hover = false
+    let selected:Bool
+    let still:Bool
+    func makeBody(configuration:Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius:11,style:.continuous)
+        configuration.label.padding(.horizontal,5).frame(minHeight:43)
+            .background(shape.fill(selected ? Color.flow.opacity(0.16) : Color.primary.opacity(hover && enabled ? 0.09:0.04)))
+            .overlay(shape.strokeBorder(selected ? Color.flow:.clear,lineWidth:1.5))
+            .opacity(enabled ? (configuration.isPressed ? 0.65:1):0.54)
+            .onHover { hover = $0 }
+            .animation(still ? nil:.easeOut(duration:0.12),value:hover)
     }
 }
 
@@ -100,7 +123,9 @@ private struct PickerChoices: View {
             .accessibilityHidden(true)
         }
         .overlay { FlowPadSurface { select($0,targets:targets) }.accessibilityHidden(true) }
-        .padding(10).background(Color.flow.opacity(0.12),in:RoundedRectangle(cornerRadius:14))
+        .padding(12).foregroundStyle(.white).environment(\.colorScheme,.dark)
+        .background(LinearGradient(colors:[Color(rgb:0x112540),Color(rgb:0x10416b)],
+                                   startPoint:.leading,endPoint:.trailing),in:RoundedRectangle(cornerRadius:14))
     }
 
     var body: some View {
@@ -129,11 +154,12 @@ private struct PickerChoices: View {
                         Spacer()
                         Image(systemName:url == nil ? "exclamationmark.circle" : review ? "chevron.right" : "arrow.up.right")
                     }.padding(6).contentShape(Rectangle())
-                }.controlSize(.large).disabled(url == nil).help(tool.target)
+                }.buttonStyle(PickerRowStyle(selected:selected,still:m.reduce || reduced))
+                .disabled(url == nil).help(tool.target)
                 .accessibilityLabel("\(index+1), " + tool.title)
                 .accessibilityValue(ToolSelection.destination(tool,resolved:url))
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                .overlay(Capsule().stroke(Color.flow,lineWidth:selected ? 2:0).allowsHitTesting(false))
+
             }
             HStack {
                 Button("Cancel") { m.cancelPicker(session) }.keyboardShortcut(.cancelAction)

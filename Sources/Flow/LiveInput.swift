@@ -288,7 +288,10 @@ struct FeedbackTimeline {
         box.contentView = NSHostingView(rootView:Label(message,systemImage:icon).font(.headline)
             .foregroundStyle(light ? Color(rgb:0x132b42) : .white).padding(.horizontal,20).frame(width:330,height:52)
             .background(LinearGradient(colors:colors,startPoint:.leading,endPoint:.trailing),in:Capsule()))
-        box.setFrameOrigin(NSPoint(x:screen.visibleFrame.midX-165,y:screen.visibleFrame.maxY-90))
+        let position = LevelPosition(rawValue:UserDefaults.standard.string(forKey:LevelPosition.key) ?? "") ?? .top
+        guard let origin = PanelPlacement.level(size:box.frame.size,position:position,visible:screen.visibleFrame)
+        else { close(); return }
+        box.setFrameOrigin(origin)
         hide?.cancel()
         box.alphaValue = 1; box.orderFrontRegardless()
         guard !untilLift else { return }

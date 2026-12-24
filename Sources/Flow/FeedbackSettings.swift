@@ -3,6 +3,7 @@ import FlowCore
 
 struct FeedbackSettings: View {
     @EnvironmentObject private var m: Workspace
+    @AppStorage(LevelPosition.key) private var levelPosition = LevelPosition.top.rawValue
     private func toggle(_ key: WritableKeyPath<Config,Bool>) -> Binding<Bool> {
         Binding(get:{m.config[keyPath:key]},set:{ value in var c = m.config; c[keyPath:key] = value; m.commit(c) })
     }
@@ -22,6 +23,9 @@ struct FeedbackSettings: View {
                 Button("Preview display") { m.feedback.show("Brightness 68% on lift",icon:"sun.max.fill",still:m.reduce,style:m.config.hudStyle) }
                     .help("Show a sample without changing brightness")
             }.disabled(!m.config.hud)
+            Picker("Screen position",selection:$levelPosition) {
+                ForEach(LevelPosition.allCases,id:\.self) { place in Text(place.rawValue).tag(place.rawValue) }
+            }.pickerStyle(.segmented).disabled(!m.config.hud)
             Toggle("Haptic ticks on supported trackpads",isOn:toggle(\.haptics))
             HStack {
                 Picker("Tick pattern",selection:style(\.hapticStyle,"standard")) {
