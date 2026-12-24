@@ -188,7 +188,7 @@ struct GestureStudio: View {
                             Button(key.rawValue) { save(nil,Tuning(key:key,fresh:false,gain:gain)) }
                         }
                     }
-                    Menu("Press a key just before sliding") {
+                    Menu("Timed slide (0.5 s)") {
                         ForEach(Key.allCases,id:\.self) { key in
                             Button(key.rawValue) { save(nil,Tuning(key:key,fresh:true,gain:gain)) }
                         }
@@ -208,7 +208,10 @@ struct GestureStudio: View {
                         if edge == .bottom {
                             Button("Center turn · No key") { save(nil,.bottomCenter(from:tuning)) }
                         }
-                        Button("Press " + key.rawValue + ", then turn inward") {
+                        Button("Hold " + key.rawValue + " and turn inward") {
+                            save(nil,Tuning(key:key,fresh:false,gain:gain,inward:true))
+                        }
+                        Button("Timed " + key.rawValue + " turn (0.5 s)") {
                             save(nil,Tuning(key:key,fresh:true,gain:gain,inward:true))
                         }
                     }

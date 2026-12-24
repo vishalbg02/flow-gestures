@@ -16,7 +16,7 @@ extension LiveRoute {
     var movementHint: String {
         if match.action == .off { return match.reason }
         if match.action == .zoom { return "Zoom is unavailable. Choose another action." }
-        let hold = tuning.key.map { tuning.fresh ? "Hold \($0.rawValue), then touch the edge right away. " : "Keep \($0.rawValue) held. " } ?? ""
+        let hold = tuning.key.map { tuning.fresh ? "Hold \($0.rawValue), then touch the edge right away. " : "Hold \($0.rawValue). " } ?? ""
         if trigger.doubleTap { return hold + "Tap twice in one spot." + (tuning.key == nil ? "" : " Then release.") }
         if tuning.centerTurn { return "From bottom center, move up a little, then left or right. Lift." }
         let along = trigger.vertical ? "up or down" : "left or right"

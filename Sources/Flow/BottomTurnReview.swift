@@ -37,7 +37,7 @@ struct BottomTurnReview:View {
             Text("Start at the bottom center. Move up slightly, then slide right or left without a key.")
                 .fixedSize(horizontal:false,vertical:true)
             if let key = mode.bottomTapKey, current.resolve(.media,app:"*").action != .off {
-                Text("For a bottom double tap, press and hold \(key.rawValue) just before touching.")
+                Text(mode.tapMode.fresh ? "For a bottom double tap, press and hold \(key.rawValue) just before touching." : "Hold \(key.rawValue) through both taps.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
             HStack(spacing:14) {

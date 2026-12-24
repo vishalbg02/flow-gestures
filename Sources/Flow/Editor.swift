@@ -204,7 +204,7 @@ struct Editor: View {
             Divider()
             Text("Trackpad defaults").font(.headline)
             Picker("Required key",selection:$value.key) { ForEach(Key.allCases,id:\.self) { Text($0.rawValue) } }
-            Toggle("Require a fresh press within 500 ms",isOn:$value.fresh)
+            Toggle("Require a recent key press (0.5 s)",isOn:$value.fresh)
             Text("Option can change drag behavior. Control can open a context menu. Shift or Command can extend selection. Fn may activate system shortcuts. Test your key in each app before enabling gestures.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             slider("Sensitivity",$value.sensitivity,0.5...2)
             Toggle("Use 64 steps instead of 16",isOn:$value.precise)

@@ -10,14 +10,21 @@ package struct Tuning: Codable, Equatable {
     package var usesTurn: Bool { inward == true }
     // A protected tap pair remains independent of a deliberate keyless bottom turn.
     package private(set) var bottomTapKey:Key?
+    // Older center turns required a timed press for both taps.
+    private var bottomTapFresh:Bool?
     package var centerTurn:Bool { bottomTapKey != nil }
     package static func bottomCenter(from existing:Tuning) -> Self {
         var mode = Tuning(key:nil,fresh:false,gain:existing.gain,inward:true)
         mode.bottomTapKey = existing.bottomTapKey ?? existing.key ?? .option
+        if existing.centerTurn {
+            mode.bottomTapFresh = existing.bottomTapFresh
+        } else if existing.usesTurn && existing.key != nil && !existing.fresh {
+            mode.bottomTapFresh = false
+        }
         return mode
     }
     package var tapMode:Self {
-        if let bottomTapKey { return Tuning(key:bottomTapKey,fresh:true,gain:1) }
+        if let bottomTapKey { return Tuning(key:bottomTapKey,fresh:bottomTapFresh ?? true,gain:1) }
         return self
     }
     package var minimumSlide:Double { centerTurn ? 0.18 : 0.12 }
@@ -32,7 +39,7 @@ package struct Tuning: Codable, Equatable {
     package var caption: String {
         if centerTurn { return "Center turn · No key" }
         if let holdMS { return "Hold \(holdMS) ms + Slide" }
-        if usesTurn { return key.map { "Fresh " + $0.rawValue + " + Turn" } ?? "Inward turn" }
+        if usesTurn { return key.map { (fresh ? "Fresh " : "Hold ") + $0.rawValue + " + Turn" } ?? "Inward turn" }
         guard let key else { return "Slide only" }
         return (fresh ? "Fresh " : "") + key.rawValue + " + Slide"
     }
@@ -56,6 +63,14 @@ extension Config {
     package static let personal: Config = {
         var config = Config.factory
         config.profiles = Array(config.profiles.prefix(1))
+        // Start with the key down for as long as needed. Custom timed
+        // profiles keep their explicit settings on load.
+        config.fresh = false
+        for edge in [Trigger.top, .bottom] {
+            var mode = config.tuning(for:edge,app:"*")
+            mode.fresh = false
+            config.update(edge,app:"*",tuning:mode)
+        }
         config.haptics = true
         return config
     }()

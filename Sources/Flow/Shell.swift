@@ -74,6 +74,11 @@ struct Dashboard: View {
                     if !welcome {
                         header(width:width,visible:visible,narrow:detailWidth < 675)
                             .frame(height:geo.size.height < 690 ? 54:62)
+                        if let tour = m.tour, tour.stop.page == m.page, !m.paused {
+                            TourBanner(stop:tour.stop)
+                                .frame(maxWidth:wide ? 920:780)
+                                .padding(.horizontal,wide ? 32:26).padding(.bottom,6)
+                        }
                     }
                     if !m.notice.isEmpty {
                         HStack { Text(m.notice); Spacer(); Button("Dismiss") { m.notice = "" }.buttonStyle(.link) }
@@ -126,13 +131,16 @@ struct Dashboard: View {
         }
         .ignoresSafeArea(.container,edges:.top)
         .frame(minWidth:790,minHeight:565)
-        .focusedSceneValue(\.dashboardShortcuts, commands ? nil : DashboardShortcuts(
+        .focusedSceneValue(\.dashboardShortcuts, commands || m.tour != nil ? nil : DashboardShortcuts(
             available:Set(DashboardAction.allCases.filter { $0.allowed(in:m) }),
             perform:{ action in
                 guard !commands, let window = NSApp.keyWindow, window.attachedSheet == nil, window.sheetParent == nil else { return }
                 action.perform(in:m) { commands = true }
             }))
+        .onChange(of:m.paused) { _,paused in if paused { m.tour = nil } }
+        .onChange(of:m.live) { _,_ in m.tour = nil }
         .onChange(of:m.page) { _,page in
+            if m.tour?.stop.page != page { m.tour = nil }
             sidebarState.compactOpen = false
             m.stop()
             if page == .gestures && m.edge.doubleTap { m.edge = .right }
@@ -241,6 +249,12 @@ struct Dashboard: View {
             }
             Text(m.page.rawValue).accessibilityAddTraits(.isHeader).font(.system(size:24,weight:.semibold)).tracking(-0.5).lineLimit(1).minimumScaleFactor(0.78)
             Spacer()
+            if m.page == .controls && m.tour == nil && !m.paused {
+                Button { m.tour = AppTour() } label: {
+                    Label("App tour",systemImage:"map")
+                }.buttonStyle(.borderless).help("Show where to find FLOW’s controls")
+                    .disabled(!m.canUseTools || m.picker != nil)
+            }
             WindowModeButton()
             Button {
                 DashboardAction.find.perform(in:m) { commands = true }

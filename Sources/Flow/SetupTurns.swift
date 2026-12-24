@@ -65,37 +65,29 @@ struct WelcomeTrackpad: View {
     @State private var step = 40
     private var still: Bool { practising || systemReduce || m.reduce || phase != .active }
     private var dark: Bool { scheme == .dark }
+    private var ink: Color { Color(rgb: dark ? 0x78ddff : 0x0d55c8) }
+    private var surface: Color { Color(rgb: dark ? 0x122239 : 0xffffff) }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        let base = dark ? [0x263343, 0x131f2d] : [0xffffff, 0xe3ebf6]
+        let base = dark ? [0x253952, 0x0e1b31] : [0xffffff, 0xe8effb]
         let rim = dark ? [0x94a3b9, 0x536174, 0x344356] : [0xffffff, 0xb4c2d6, 0x95a8c3]
         ZStack {
             shape.fill(LinearGradient(colors: base.map { Color(rgb: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing))
-                .shadow(color: .black.opacity(dark ? 0.35 : 0.13), radius: 9, y: 6)
+                .shadow(color: Color(rgb:0x071934).opacity(dark ? 0.36 : 0.12), radius: 7, y: 4)
             Ribbon(edge: edge, action: action, value: 0.50, impulse: 0, active: false, still: still)
-                .padding(2).opacity(0.65).clipShape(shape)
-                .mask(LinearGradient(colors: [.white, .white, .clear], startPoint: .center, endPoint: endPoint))
+                .padding(2).opacity(practising ? 0.15 : 0.42).clipShape(shape)
+                .mask(LinearGradient(colors: [.white, .clear, .clear], startPoint: .center, endPoint: endPoint))
             shape.strokeBorder(LinearGradient(colors: rim.map { Color(rgb: $0) },
                                                startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
             shape.inset(by: 2).stroke(.primary.opacity(0.11), lineWidth: 0.75)
-            if edge.doubleTap {
-                GeometryReader { geo in
-                    let x = edge == .corner ? 0.94 : 0.5
-                    let y = edge == .corner ? 0.08 : 0.93
-                    let radius = !still && (step % 20 < 7) ? 30.0 : 22.0
-                    ZStack {
-                        Circle().stroke(Color.accentColor,lineWidth:2).frame(width:radius,height:radius)
-                        Circle().fill(Color.accentColor).frame(width:9,height:9)
-                    }
-                    .position(x:x*geo.size.width,y:y*geo.size.height)
-                }
-            } else { motion }
+            if edge.doubleTap { taps } else { motion }
             if let point {
                 GeometryReader { geo in
-                    Circle().fill(Color(rgb:0x00a987))
+                    Circle().fill(Color(rgb:0x00836a))
                         .overlay(Circle().stroke(.white,lineWidth:2))
-                        .shadow(color:.black.opacity(0.24),radius:4)
+                        .overlay(Circle().stroke(Color(rgb:0x00a987).opacity(0.36),lineWidth:4).scaleEffect(1.5))
+                        .shadow(color:.black.opacity(0.21),radius:4)
                         .frame(width:16,height:16)
                         .position(x:point.x*geo.size.width,y:point.y*geo.size.height)
                 }
@@ -108,7 +100,8 @@ struct WelcomeTrackpad: View {
                 for index in 0...40 {
                     guard !Task.isCancelled else { return }
                     step = index
-                    let delay = index == 0 ? 420 : index == 12 ? 230 : index == 40 ? 650 : 31
+                    // The two tap pulses must fit inside the recognizer’s 450 ms window.
+                    let delay = edge.doubleTap ? 25 : (index == 0 ? 420 : index == 12 ? 230 : index == 40 ? 650 : 31)
                     do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
                 }
             }
@@ -120,8 +113,33 @@ struct WelcomeTrackpad: View {
         case .right: return .trailing
         case .left: return .leading
         case .top: return .top
+        case .corner: return .topTrailing
         default: return .bottom
         }
+    }
+
+    private var taps: some View {
+        GeometryReader { geo in
+            let inset = min(config.width * 0.65, 0.08)
+            let x = (edge == .corner ? 1-inset : 0.5) * geo.size.width
+            let y = (edge == .corner ? inset : 1-inset) * geo.size.height
+            let beat = step >= 14 ? step-14 : step-5
+            let pulse = !still && (0..<9).contains(beat) ? Double(beat)/9 : 1
+            Text("×2")
+                .font(.system(size:13,weight:.bold,design:.rounded)).foregroundStyle(ink)
+                .position(x:x-31,y:edge == .corner ? max(y,12) : min(y,geo.size.height-12))
+            Circle().fill(ink.opacity(0.13)).frame(width:22,height:22).position(x:x,y:y)
+            Circle().stroke(ink.opacity(1-pulse),lineWidth:2)
+                .frame(width:14+pulse*17,height:14+pulse*17).position(x:x,y:y)
+            origin.position(x:x,y:y)
+        }
+    }
+
+    private var origin: some View {
+        Circle().fill(ink)
+            .overlay(Circle().stroke(surface,lineWidth:1.8))
+            .frame(width:12,height:12)
+            .shadow(color:ink.opacity(0.35),radius:3)
     }
 
     private var motion: some View {
@@ -129,11 +147,12 @@ struct WelcomeTrackpad: View {
         let inset = min(0.09,max(0.025,config.width/2))
         let x = edge == .left ? inset : edge == .right ? 1-inset : 0.5
         let y = edge == .top ? inset : edge == .bottom ? 1-inset : 1-(config.start+config.end)/2
-        let direction:Double = forward ? 1 : -1
+        // Leave room for a full stroke even when the side zone is near a corner.
+        let positive = edge.vertical && (y < 0.38 || y > 0.62) ? y > 0.5 : forward
+        let direction:Double = positive ? 1 : -1
         let dx = edge.vertical ? (edge == .right ? -0.085 : 0.085) : 0
         let dy = edge.vertical ? 0 : (edge == .top ? 0.10 : -0.10)
-        let tint = Color(rgb: dark ? 0x7bddff : 0x115acc)
-        let arrow = edge.vertical ? (forward ? "up" : "down") : (forward ? "right" : "left")
+        let arrow = edge.vertical ? (positive ? "up" : "down") : (positive ? "right" : "left")
         return GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             let start = CGPoint(x:x*w, y:y*h)
@@ -141,32 +160,37 @@ struct WelcomeTrackpad: View {
             let end = CGPoint(x:edge.vertical ? bend.x : (x+direction*0.29)*w,
                               y:edge.vertical ? min(0.86,max(0.14,y-direction*0.29))*h : bend.y)
             let firstLeg = turn && step < 12
-            let amount = CGFloat(firstLeg ? step : turn ? step-12 : step) / (firstLeg ? 12 : turn ? 28 : 40)
+            let fraction = CGFloat(firstLeg ? step : turn ? step-12 : step) / (firstLeg ? 12 : turn ? 28 : 40)
+            let amount = fraction * fraction * (3 - 2 * fraction)
             let a = firstLeg ? start : bend
             let b = firstLeg ? bend : end
             let point = CGPoint(x:a.x+(b.x-a.x)*amount,y:a.y+(b.y-a.y)*amount)
-            Capsule().fill(tint.opacity(0.8))
-                .frame(width: edge.vertical ? 3 : w * 0.60, height: edge.vertical ? h * 0.65 : 3)
-                .position(x: edge == .right ? w - 2 : edge == .left ? 2 : w / 2,
-                          y: edge == .top ? 2 : edge == .bottom ? h - 2 : h / 2)
-            Path { line in
-                line.move(to: start)
-                line.addLine(to: edge.vertical ? CGPoint(x: end.x, y: start.y) : CGPoint(x: start.x, y: end.y))
-                line.addLine(to: end)
+            let track = Path { line in
+                line.move(to:start)
+                if turn { line.addLine(to:bend) }
+                line.addLine(to:end)
             }
-            .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-            Circle().fill(dark ? .black : .white)
-                .overlay(Circle().stroke(tint, lineWidth: 2)).frame(width: 8, height: 8)
-                .position(start)
-            Image(systemName: "chevron." + arrow).font(.system(size: 14, weight: .bold))
-                .foregroundStyle(tint)
-                .position(x: end.x + (edge.vertical ? 0 : forward ? 13 : -13),
-                          y: end.y + (edge.vertical ? (forward ? -13 : 13) : 0))
-            Circle().fill(Color(rgb: 0x1869fa))
-                .overlay(Circle().stroke(.white, lineWidth: 2))
-                .shadow(color: .blue.opacity(0.6), radius: 5)
-                .frame(width: 13, height: 13)
-                .position(point).opacity(practising ? 0 : 1)
+            let trail = Path { line in
+                line.move(to:start)
+                if turn && !firstLeg { line.addLine(to:bend) }
+                line.addLine(to:point)
+            }
+            Capsule().fill(ink.opacity(0.80))
+                .frame(width:edge.vertical ? 3 : w*0.52,height:edge.vertical ? h*min(0.52,config.end-config.start) : 3)
+                .position(x:edge == .right ? w-2 : edge == .left ? 2 : w/2,
+                          y:edge == .top ? 2 : edge == .bottom ? h-2 : start.y)
+            track.stroke(ink.opacity(0.28),style:StrokeStyle(lineWidth:2.5,lineCap:.round,lineJoin:.round))
+            trail.stroke(ink,style:StrokeStyle(lineWidth:2.8,lineCap:.round,lineJoin:.round))
+            Circle().fill(ink.opacity(0.13)).frame(width:22,height:22).position(start)
+            origin.position(start)
+            Image(systemName:"chevron." + arrow).font(.system(size:13,weight:.bold))
+                .foregroundStyle(ink).position(end)
+            if !still && step < 40 {
+                Circle().fill(surface)
+                    .overlay(Circle().stroke(ink,lineWidth:2.4))
+                    .shadow(color:ink.opacity(0.48),radius:4)
+                    .frame(width:12,height:12).position(point)
+            }
         }
     }
 }

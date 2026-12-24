@@ -28,7 +28,10 @@ extension LiveRoute {
             return match.action == .zoom ? "Zoom is available in preview only." : "This edge is disabled."
         }
         guard let key = tuning.key else {
-            if tuning.centerTurn { return "Start at the bottom center without a key. Double taps require a fresh \(tuning.bottomTapKey?.rawValue ?? "Option") press." }
+            if let key = tuning.bottomTapKey {
+                let taps = tuning.tapMode.fresh ? "Double taps require a fresh \(key.rawValue) press." : "Hold \(key.rawValue) through both taps."
+                return "Start at the bottom center without a key. " + taps
+            }
             if tuning.usesTurn { return "Start on the edge, move inward, then turn along the edge. Leave all modifier keys up." }
             if let delay = tuning.holdMS { return "Wait \(delay) ms before sliding. Pausing while pointing can also start this gesture." }
             return "An ordinary pointer movement along this edge can trigger the action. Choose a key to reduce accidental slides."
@@ -41,7 +44,7 @@ extension LiveRoute {
         case .option: risk = "Option-drag can copy a file in Finder."
         case .fn: risk = "The Globe or Fn key can also trigger your macOS keyboard shortcuts."
         }
-        let start = tuning.fresh ? "Press \(key.rawValue) within half a second before touching the pad." : "Hold \(key.rawValue) before touching the pad."
+        let start = tuning.fresh ? "Press \(key.rawValue) within half a second before touching the pad." : "Hold \(key.rawValue) as long as you like before touching the pad."
         let fine = acceptsPrecisionChord && config.precisionChord == true ? "\n\nShift + Option also works for 1/64 steps. Use the usual key for taps." : ""
         return "\(start) Keep it down until you lift.\n\n\(risk) Clicking cancels the FLOW gesture.\(fine)"
     }

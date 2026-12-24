@@ -24,7 +24,7 @@ private final class LoopSound: SoundDriver {
         var now = 100.0
         var processes: [Process] = []
         var control: FileHandle?
-        init(ready: Bool = true, sound: OutputSound? = nil, lesson: Bool = false) {
+        init(ready: Bool = true, sound: OutputSound? = nil, lesson: Bool = false, edge: Trigger = .right) {
             owner = Workspace(file:FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
                               initialConfig:.personal,sound:sound)
             owner.config.hud = false
@@ -49,6 +49,7 @@ private final class LoopSound: SoundDriver {
             }
             if lesson {
                 owner.page = .setup
+                owner.lessonEdge = edge
                 owner.input.testLessonFocus = true
                 owner.startLesson()
             } else {
@@ -93,17 +94,43 @@ private final class LoopSound: SoundDriver {
             try h.send("F 2 100.97 1 9 4 0.88 0.50 0")
             try h.send("F 3 100.98 1 9 4 0.88 0.70 0")
             try await h.wait { h.owner.lesson.text.contains("Lift now") }
-            XCTAssertEqual(pulses,haptics ? [.bend] : [])
+            XCTAssertEqual(pulses,haptics ? [.bend,.step] : [])
             if loseFocus { h.owner.input.testLessonFocus = false }
             try h.send("F 4 100.99 0 0 0 0 0 0")
             try await h.wait { !h.owner.lesson.running && !h.processes[0].isRunning }
             XCTAssertEqual(h.owner.lesson.phase,loseFocus ? .stopped:.success)
             XCTAssertFalse(h.owner.live || h.owner.sound.enabled || h.owner.stabilize)
             XCTAssertEqual(audio.writes,[])
-            XCTAssertEqual(pulses,!haptics ? [] : loseFocus ? [.bend] : [.bend,.confirmed])
+            XCTAssertEqual(pulses,!haptics ? [] : loseFocus ? [.bend,.step] : [.bend,.step,.confirmed])
             XCTAssertTrue(h.owner.lastAction.isEmpty)
             XCTAssertNil(h.owner.lesson.point)
             XCTAssertNil(h.owner.picker)
+        }
+    }
+
+    func testPracticeWithOptionAlreadyDownConfirmsEachTapWithoutActions() async throws {
+        for enabled in [true,false] {
+            let audio = LoopSound()
+            let h = Harness(sound:OutputSound(driver:audio),lesson:true,edge:.media)
+            defer { h.owner.endLive() }
+            var cues = [TouchCue]()
+            h.owner.input.testPulse = { cues.append($0) }
+            h.owner.config.haptics = enabled
+            h.owner.input.testModifiers = .one(.option)
+            try await h.wait { h.owner.input.lessonConnected && h.owner.lessonKeyHeld }
+            h.now = 103
+            try await h.wait { h.owner.lesson.phase == .ready }
+            try h.send("F 1 102.93 1 3 3 0.5 0.04 0")
+            try h.send("F 2 102.99 0 0 0 0 0 0")
+            try await h.wait { h.owner.lesson.text.contains("Tap again") }
+            XCTAssertEqual(cues,enabled ? [.firstTap] : [])
+            h.now = 103.2
+            try h.send("F 3 103.13 1 4 3 0.5 0.04 0")
+            try h.send("F 4 103.19 0 0 0 0 0 0")
+            try await h.wait { h.owner.lesson.phase == .success }
+            XCTAssertEqual(cues,enabled ? [.firstTap,.confirmed] : [])
+            XCTAssertFalse(h.owner.lessonKeyHeld || h.owner.live || h.owner.sound.enabled)
+            XCTAssertTrue(h.owner.lastAction.isEmpty && audio.writes.isEmpty)
         }
     }
 
@@ -132,9 +159,26 @@ private final class LoopSound: SoundDriver {
         try h.send("F 5 101.96 1 9 3 0.96 0.50 0")
         try h.send("F 6 101.97 1 9 4 0.88 0.50 0")
         try h.send("F 7 101.98 1 9 4 0.88 0.70 0")
-        try h.send("F 8 101.99 0 0 0 0 0 0")
+        try await h.wait { cues == [.bend,.step] }
+        XCTAssertTrue(output.writes.isEmpty)
+        // A slower change earns another tick. Several level changes delivered
+        // together share one tick, while the final position still wins.
+        h.now = 102.08
+        try h.send("F 8 102.04 1 9 4 0.88 0.76 0")
+        try h.send("F 9 102.05 1 9 4 0.88 0.81 0")
+        try h.send("F 10 102.06 0 0 0 0 0 0")
         try await h.wait { output.writes.count == 1 }
-        XCTAssertEqual(cues,[.bend,.step])
+        XCTAssertEqual(cues,[.bend,.step,.step])
+        XCTAssertEqual(output.level,0.44 + 7.0/16.0,accuracy:0.00001)
+
+        h.owner.config.haptics = false
+        h.now = 103
+        try h.send("F 11 102.96 1 9 3 0.96 0.50 0")
+        try h.send("F 12 102.97 1 9 4 0.88 0.50 0")
+        try h.send("F 13 102.98 1 9 4 0.88 0.30 0")
+        try h.send("F 14 102.99 0 0 0 0 0 0")
+        try await h.wait { output.writes.count == 2 }
+        XCTAssertEqual(cues,[.bend,.step,.step])
     }
 
     func testRightTurnCommitsOnceOnLiftInControlsAndOutside() async throws {

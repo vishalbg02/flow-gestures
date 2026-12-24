@@ -209,8 +209,19 @@ package struct LiveRouter {
         }
         // The bottom strip shares its initial contact with a separate tap binding.
         // A fine adjustment must never arm or complete that binding.
+        // Held-key taps can see incidental palm contacts while the user is
+        // pointing. Reject brief contact chatter on either tap, and keep
+        // bottom taps in the same central area as the illustrated turn.
+        var allowTap = current != .precision
+        if frame.count == 0 && (route.trigger == .bottom || route.trigger == .corner) {
+            let tap = route.tuning.tapMode
+            if tap.key != nil && !tap.fresh {
+                allowTap = allowTap && frame.time - start.time >= 0.02 - 1e-12
+                    && (route.trigger != .bottom || Recognizer.insideTurn(start,edge:.bottom))
+            }
+        }
         let hit = detector.receive(frame,config:config,held:true,recent:true,turn:route.tuning.usesTurn,
-                                   centerTurn:center,allowTap:current != .precision)
+                                   centerTurn:center,allowTap:allowTap)
         if frame.count > 0 {
             if let issue = detector.turnMiss { turnMiss = issue }
             if let hit, hit.trigger == route.trigger {

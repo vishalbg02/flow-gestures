@@ -72,6 +72,7 @@ struct SetupView: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.colorScheme) private var scheme
     @State private var completed: Set<Trigger> = []
+    @State private var hovered: Trigger?
     @State private var replay = 0
     @State private var requested: Trigger?
     private let edges: [Trigger] = [.right,.left,.top,.bottom,.corner,.media]
@@ -96,11 +97,7 @@ struct SetupView: View {
 
     private func finish(review: Bool) {
         requested = nil
-        m.stopLesson()
-        m.reviewAfterLesson = review
-        m.isFirstLesson = false
-        if m.canRefreshDevices { UserDefaults.standard.set(true,forKey:SetupCoordinator.completedKey) }
-        m.page = .controls
+        m.leavePractice(review:review,completed:!completed.isEmpty)
     }
 
     var body: some View {
@@ -112,7 +109,8 @@ struct SetupView: View {
                 VStack(alignment:.leading,spacing:4) {
                     Text(m.isFirstLesson ? "Welcome to FLOW" : "Learn FLOW").font(.system(size:29,weight:.bold)).tracking(-0.65)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Choose a gesture to try on your built-in trackpad.")
+                    Text(completed.isEmpty ? "Choose a gesture to try on your built-in trackpad." :
+                        "\(completed.count) of \(edges.count) gestures practiced")
                         .font(.system(size:15)).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -142,6 +140,11 @@ struct SetupView: View {
                                      turn:item.tuning.usesTurn,practising:practising || done,point:m.lesson.point)
                         .frame(maxWidth:320).aspectRatio(1.68,contentMode:.fit)
                         .frame(maxHeight:174).id(replay).accessibilityHidden(true)
+                        .overlay(alignment:selected == .bottom || selected == .media ? .topLeading : .bottomLeading) {
+                            if item.supported, let key = item.tuning.key, !item.tuning.fresh, !done {
+                                keyCap(key)
+                            }
+                        }
                     Text(feedback(item))
                         .font(.system(size:15,weight:.medium)).lineSpacing(2)
                         .foregroundStyle(done ? success : Color.primary)
@@ -167,7 +170,7 @@ struct SetupView: View {
                     config.haptics = enabled
                     m.commit(config,quietly:true)
                 })).toggleStyle(.switch).disabled(practising)
-                    .help("Feel when to turn and when you complete a gesture on a supported trackpad.")
+                    .help("Feel each turn, level change, first tap and successful finish on a supported trackpad.")
                 Button("Turn on gestures…") { finish(review:true) }.controlSize(.large)
                     .disabled(practising)
             }
@@ -212,13 +215,34 @@ struct SetupView: View {
                 }
                 Spacer(minLength:2)
                 if completed.contains(edge) { Image(systemName:"checkmark.circle.fill").foregroundStyle(success) }
+                else if active { Image(systemName:"chevron.right").font(.caption.bold()).foregroundStyle(accent) }
             }
             .padding(.horizontal,10).frame(height:49)
-            .background(active ? accent.opacity(0.115):Color.clear,in:RoundedRectangle(cornerRadius:11))
+            .background(active ? accent.opacity(0.115):Color.primary.opacity(hovered == edge ? 0.05:0),in:RoundedRectangle(cornerRadius:11))
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
+            .onHover { over in hovered = over ? edge : nil }
             .accessibilityLabel(title + ", " + edge.rawValue + (completed.contains(edge) ? ", completed":""))
             .accessibilityAddTraits(active ? .isSelected:[])
+    }
+
+    private func keyCap(_ key: Key) -> some View {
+        let held = practising && m.lessonKeyHeld
+        return HStack(spacing:5) {
+            if held { Image(systemName:"checkmark").fontWeight(.bold) }
+            else if key == .option { Image(systemName:"option") }
+            Text(key.rawValue)
+        }
+        .font(.system(size:12,weight:.semibold))
+        .foregroundStyle(held ? Color.white : Color.primary)
+        .padding(.horizontal,9).frame(height:26)
+        .background(held ? Color(rgb:0x08735d) : Color(nsColor:.controlBackgroundColor),in:RoundedRectangle(cornerRadius:7))
+        .overlay(RoundedRectangle(cornerRadius:7).stroke(Color.primary.opacity(0.16)))
+        .shadow(color:.black.opacity(held ? 0:0.16),radius:1,y:2)
+        .offset(y:held ? 1:0).padding(12)
+        .animation(still ? nil:.easeOut(duration:0.15),value:held)
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel(held ? "\(key.rawValue) held" : "Hold \(key.rawValue) before touching. Take your time.")
     }
 
     private func feedback(_ item: LiveRoute) -> String {

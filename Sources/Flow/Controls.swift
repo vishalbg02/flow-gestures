@@ -116,6 +116,12 @@ struct Controls: View {
             }
         }
         .onDisappear { brightness.cancel(); m.gestureHint = nil }
+        .onChange(of:m.reviewAfterLesson) { _,requested in
+            if requested && m.page == .controls {
+                m.reviewAfterLesson = false
+                confirming = !m.live && !blocked
+            }
+        }
         .onChange(of:inspected) { m.gestureHint = nil }
         .onChange(of:m.sound.enabled) { m.gestureHint = nil }
         .task(id:m.gestureHint) {

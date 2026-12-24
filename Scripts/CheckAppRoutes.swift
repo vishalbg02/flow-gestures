@@ -87,7 +87,7 @@ private enum Condition {
 }
 
 private struct Results {
-    var records = 0, proposals = 0, previewFrames = 0
+    var records = 0, proposals = 0, previewFrames = 0, expectedTaps = 0
     var bottomActions = 0, bottomPreviews = 0
     var sources = [String:Int]()
     var intended = 0, negative = 0, interruptions = 0, contextChanges = 0
@@ -105,6 +105,13 @@ private struct Results {
             router.sample(key,at:first.frame.time-1,button:false)
         } else { continuous = false }
         records += 1
+        // Edgy includes a deliberate top-right double tap. With its exact
+        // modifier held, the new default must recognize it once on final lift.
+        let corner = LiveRoute(.corner,config:config,app:app,pinned:nil,soundEnabled:true)
+        let expectsCorner = trace.name == "garavitgabriel/edgy/double-tap-top-right.json"
+            && continuous && !corner.tuning.fresh && corner.tuning.key.map(Press.one) == key
+            && corner.supported
+        var recognizedCorner = false
         for sample in trace.samples {
             let f = sample.frame
             if !f.approaching {
@@ -120,13 +127,22 @@ private struct Results {
                 if router.zone == .bottom { bottomPreviews += 1 }
                 sources["\(trace.name) • \(condition.label) • \(router.zone?.rawValue ?? "unknown") • preview frames",default:0] += 1
             }
-            if effect != nil {
+            if let effect {
                 try require(f.count == 0,"Public proposal before release")
+                if expectsCorner {
+                    try require(!recognizedCorner && router.matched == .corner &&
+                                f.time == trace.samples.last?.frame.time &&
+                                effect == corner.effect(delta:0,config:config),"Incorrect recorded double tap")
+                    recognizedCorner = true
+                    expectedTaps += 1
+                    continue
+                }
                 proposals += 1
                 if router.matched == .bottom || router.matched == .media { bottomActions += 1 }
                 sources["\(trace.name) • \(condition.label) • \(router.matched?.rawValue ?? "unknown") • proposals",default:0] += 1
             }
         }
+        try require(recognizedCorner == expectsCorner,"Missed recorded double tap with held key")
     }
 
     mutating func control(_ path:[Frame],trace:Trace,edge:Trigger,config:Config,app:String,
@@ -233,7 +249,9 @@ private struct Results {
         }
         if let suggestion { cases.append(("Unsaved draft",suggestion.draft)) }
         else { print("No suggested changes. Checking the saved rules directly.") }
+        if file == nil { cases.append(("First launch",.personal)) }
         for (title,config) in cases {
+            let firstLaunch = title == "First launch"
             var totals = Results()
             var sequence = SequenceAudit()
             for (index,p) in config.profiles.enumerated() {
@@ -258,12 +276,17 @@ private struct Results {
             }
             print("\(title) • repeated slides: \(sequence.blocked)/\(sequence.interruptions) interruptions blocked, \(sequence.matched)/\(sequence.expected) follow-up matches")
             try require(sequence.blocked == sequence.interruptions,"Unexpected interrupted action in " + title)
-            if file == nil {
+            if firstLaunch {
+                try require(sequence.expected == 24 && sequence.interruptions == 24 && sequence.matched == 24,
+                            "First launch sequence coverage changed")
+                try require(totals.expectedTaps == 1 && totals.proposals == 0 && totals.previewFrames == 0,
+                            "Expected only the recorded top-right double tap on first launch")
+            } else if file == nil {
                 try require(sequence.expected == 120 && sequence.interruptions == 120 && sequence.matched == 120,
                             "Repeated slide reference coverage changed in " + title)
             }
             try require(totals.records == corpus.count * config.profiles.count * Condition.all.count,"Incomplete modifier coverage")
-            print("\(title) • public traces × profiles × \(Condition.all.count) key conditions: \(totals.records) replays, \(totals.proposals) proposals, \(totals.previewFrames) preview frames")
+            print("\(title) • public traces × profiles × \(Condition.all.count) key conditions: \(totals.records) replays, \(totals.expectedTaps) expected double taps, \(totals.proposals) unexpected proposals, \(totals.previewFrames) preview frames")
             for source in totals.sources.keys.sorted() {
                 print("  \(source): \(totals.sources[source,default:0])")
             }
@@ -281,7 +304,7 @@ private struct Results {
                         totals.contextChanges == (config.profiles.count > 1 ? expected : 0),"Incomplete turn coverage")
             if file == nil { try require(expected > 0 && expected == Studio.edges.filter {
                 config.tuning(for:$0,app:"*").usesTurn
-            }.count * 480,"Reference route coverage changed") }
+            }.count * 96 * config.profiles.count,"Reference route coverage changed") }
             if config.tuning(for:.bottom,app:"*").centerTurn {
                 print("  Bottom only: \(totals.bottomActions) proposals, \(totals.bottomPreviews) preview frames")
                 try require(totals.bottomActions == 0 && totals.bottomPreviews == 0,"Bottom center collision")

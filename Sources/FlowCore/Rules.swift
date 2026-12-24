@@ -173,8 +173,8 @@ package struct Config: Codable, Equatable {
                     if setting.centerTurn { continue }
                     if edge.vertical {
                         guard setting.key == nil, !setting.fresh else { return "Use a side turn without a modifier." }
-                    } else if (edge != .top && edge != .bottom) || setting.key == nil || !setting.fresh {
-                        return "Top and bottom turns require a fresh modifier."
+                    } else if (edge != .top && edge != .bottom) || setting.key == nil {
+                        return "Choose a modifier for top and bottom turns."
                     }
                 }
             }

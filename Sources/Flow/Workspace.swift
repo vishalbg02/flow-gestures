@@ -67,8 +67,17 @@ enum Page: String, CaseIterable, Identifiable {
     #endif
     var isFirstLesson = false
     @Published var lessonEdge = Trigger.right
-    @Published var lesson = LessonFeedback()
+    @Published var lessonKeyHeld = false
+    @Published var lesson = LessonFeedback() {
+        didSet {
+            if !lesson.running && lessonKeyHeld { lessonKeyHeld = false }
+        }
+    }
     @Published var reviewAfterLesson = false
+    @Published var tour: AppTour?
+    var tourSeen = false {
+        didSet { preferences?.set(tourSeen,forKey:AppTour.seenKey) }
+    }
     let lessonWindow = WindowMode()
     @Published var edge = Trigger.right
     @Published var guided = true
@@ -148,6 +157,7 @@ enum Page: String, CaseIterable, Identifiable {
         self.voiceOverEnabled = key.voiceOverEnabled
         let preferences: UserDefaults? = file == nil ? .standard : nil
         self.preferences = preferences
+        self.tourSeen = preferences?.bool(forKey:AppTour.seenKey) ?? false
         self.shortcutChord = QuickToolsChord.load(preferences)
         self._dark = Published(initialValue:appearance ?? (preferences?.object(forKey:"dark") as? Bool) ?? true)
         self._reduce = Published(initialValue:preferences?.bool(forKey:"reduce") ?? false)

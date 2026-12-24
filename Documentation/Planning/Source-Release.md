@@ -15,19 +15,22 @@ open .build/FLOW.app
 
 The build script compiles the app and contact helper and gives this local build ad hoc signatures. A valid local signature checks bundle integrity. It does not authenticate a publisher. Only build code you trust. Leave macOS security protections enabled.
 
-## Use and remove
+## Try a gesture
 
-- Open FLOW to configure your edges and practice. Background gestures require explicit activation. Sound and pointer stabilization are separate choices.
-- **Gesture check → Everyday use test** measures possible matches in other apps. Pressing Start begins 30 minutes of passive observation. The helper reads trackpad contacts and FLOW checks modifier and button state. The current app selects the profile in memory. Only summary counts, timings, version and Default activation labels are written to the local practice folder. Stop early for a partial report. Reopen Gesture check to view the last completed test and the last stopped test separately. The app indicates which edges saw no starts and whether default activation has changed.
-- **Pause** stops gesture handling. Quit FLOW from the menu bar before replacing or removing the app. Keep your previous build until you have verified the replacement. Permission grants can change between locally compiled versions.
-- The direct build lives in `.build/FLOW.app`. For a direct build, remove that copy after quitting. Local settings and reports live separately under `~/Library/Application Support/local.flow.studio/`. Keep this folder for upgrades and recovery. Removing it discards your settings and practice history.
-- Source builds use manual upgrades. Settings shows the steps for your copy, including upgrade and removal commands when running the Homebrew formula. A local ad hoc signature cannot pass FLOW’s optional trusted publisher check for prebuilt updates.
+1. Select **Try right edge** in the welcome screen. Touch the middle of the right edge with one finger. Move left about 1 cm, turn up or down about 2 cm without lifting, then lift. Practice leaves volume, brightness and playback unchanged.
+2. Choose another gesture to see its path. With the default profile, hold **Option** before touching the top or bottom edge for a turn, or before a double tap. Start whenever you’re ready. Keep Option down until you lift after the turn or second tap. Side turns need no key. Saved profiles may use different rules.
+3. On supported trackpads, a light tap marks the turn and another confirms a successful gesture. Switch **Haptics** off in the lesson or adjust feedback in **Settings → Feedback**.
 
-## Check for updates
+Choose **Open Controls** after practice. Take the optional **App tour** or skip it. Select **Turn on gestures** and review which actions to enable. Include sound for volume and mute. Pointer stabilization is optional. Pause from the menu bar or return to **Learn FLOW** to practice again.
 
-Settings can check the public GitHub releases endpoint for the latest stable source version. The optional launch check starts off and runs at most once per day on normal launches. Manual checks work without opting in. GitHub receives the request and IP address. FLOW uses an ephemeral session without stored credentials or cookies, does not send profile or device data, and refuses redirects. Checks are unavailable while the repository is private or has no public release.
+## Upgrade or remove FLOW
 
-When a newer source release is available, inspect its page and select a local archive with **Verify archive**. FLOW compares the size and SHA-256 with the asset metadata without extracting the file. Matching bytes establish consistency with the release metadata. They do not prove authorship or that the code is safe. Review the code before building. No update is automatically downloaded or installed.
+Quit FLOW from the menu bar first. Keep your previous build until you have checked the replacement. macOS may ask for permissions again after an upgrade.
+
+- **Direct build** — Check published releases manually. Review the new source, verify the archive checksum, then repeat the build steps above in a new directory. To uninstall, remove your copy of `.build/FLOW.app`.
+- **Homebrew source formula** — If you installed through the tap, run `brew upgrade flow-macos-source` and reopen with `flow-macos`. To uninstall, run `brew uninstall flow-macos-source`.
+
+Local settings and any earlier reports live in `~/Library/Application Support/local.flow.studio/`. Keep this folder for upgrades and recovery. Deleting it discards these files.
 
 ## Release policy
 

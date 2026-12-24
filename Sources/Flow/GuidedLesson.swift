@@ -33,6 +33,12 @@ struct GuidedLesson {
         correctStart && !route.trigger.doubleTap && router.turnReady && router.activeSupported
     }
 
+    // Use displacement only. Practice never reads or writes a system level.
+    var levelStep: Int? {
+        guard correctStart, !route.trigger.doubleTap, let change = router.preview else { return nil }
+        return Int((change * (router.precise ? 64 : 16)).rounded())
+    }
+
     var start: String {
         let location: String
         switch route.trigger {
@@ -40,9 +46,9 @@ struct GuidedLesson {
         case .media: location = "bottom center"
         default: location = "middle of the " + route.trigger.rawValue.lowercased()
         }
-        let key = route.tuning.key.map { "Hold \($0.rawValue), then immediately " } ?? ""
-        let verb = key.isEmpty ? "Touch" : "touch"
-        return key + verb + " the \(location)."
+        guard let key = route.tuning.key else { return "Touch the \(location)." }
+        if route.tuning.fresh { return "Hold \(key.rawValue), then immediately touch the \(location)." }
+        return "Hold \(key.rawValue). Touch the \(location) when ready."
     }
 
     @discardableResult mutating func sample(_ keys: Press, time: Double, button: Bool) -> Bool {
@@ -70,6 +76,9 @@ struct GuidedLesson {
         if !down {
             let zone = Recognizer().zone(frame,config)
             correctStart = zone == (selected == .media ? .bottom : selected)
+            if selected == .media, route.tuning.key != nil, !route.tuning.fresh, !(0.25...0.75).contains(frame.x) {
+                correctStart = false
+            }
             guide = EdgeGuidance(frame,config:config,app:app,pin:pin,sound:true)
         }
         down = touching
@@ -82,10 +91,16 @@ struct GuidedLesson {
             return LessonFeedback(phase:.retry,text:"Lift your hand. Use one finger without clicking.",point:point)
         }
         guard correctStart else {
-            return LessonFeedback(phase:.retry,text:"Start closer to the edge. " + start,point:point)
+            return LessonFeedback(phase:.retry,text:(selected == .media ? "Lift and try again. " : "Start closer to the edge. ") + start,point:point)
         }
         if let reason = router.turnMiss, [.keyMissing,.key,.keyEarly,.keyChanged].contains(reason) {
-            let message = route.tuning.key.map { "Lift and release the keys. Hold \($0.rawValue) just before touching." }
+            let message = route.tuning.key.map { key in
+                if route.tuning.fresh { return "Lift and release the keys. Hold \(key.rawValue) just before touching." }
+                if reason == .keyChanged {
+                    return selected.doubleTap ? "Keep \(key.rawValue) held through both taps." : "Keep \(key.rawValue) held until you lift your finger."
+                }
+                return "Lift your finger. Hold only \(key.rawValue) and try again."
+            }
             return LessonFeedback(phase:.retry,text:message ?? "Release all keys. " + start,point:point)
         }
         if selected.doubleTap {

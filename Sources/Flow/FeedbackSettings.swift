@@ -37,11 +37,11 @@ struct FeedbackSettings: View {
             }
         }
         Card {
-            PreferenceSwitch(title:"Haptic feedback",detail:"Feel the turn, each level change and a tap when practice succeeds.",value:toggle(\.haptics))
+            PreferenceSwitch(title:"Haptic feedback",detail:"Feel turns and level changes. In practice, feel the first tap of a pair and a confirmation when you finish.",value:toggle(\.haptics))
             if m.config.haptics {
                 HStack {
-                    Button("Try it") { Feedback.tick(m.config) }
-                        .accessibilityLabel("Preview haptic feedback")
+                    Button("Try pattern") { Feedback.tick(m.config) }
+                        .accessibilityLabel("Preview the selected level feedback pattern")
                     Spacer()
                     Picker("Level feedback pattern",selection:style(\.hapticStyle,"standard")) {
                         Text("Alignment").tag("light")

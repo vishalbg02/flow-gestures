@@ -81,7 +81,7 @@ package struct Recognizer {
     }
 
     // The editor uses the same start windows as the live detector. Tap pairs
-    // use the full bottom zone and are evaluated independently on lift.
+    // are evaluated on lift, subject to the active route's tap policy.
     static func insideCenterTurn(_ start: Frame, edge: Trigger) -> Bool {
         edge == .bottom && (1.0/3...2.0/3).contains(start.x) && start.y <= 0.06
     }
@@ -148,7 +148,7 @@ package struct Recognizer {
             // Use the same boundary for the end of the lead and the start of a turn.
             let minimumInward = 0.055 - 1e-12
             let limitInward = centerTurn ? 0.20 : 0.14
-            // Keep the whole bottom strip available for a stationary tap pair.
+            // Defer stationary taps to the route's release checks.
             if !Self.insideTurn(start,edge:edge) {
                 if maxTravel >= 0.03 { cancel("Start in the middle half of the top or bottom edge.") }
                 return nil

@@ -65,6 +65,7 @@ extension Workspace {
     private var soundBase: SoundSnapshot?
     private var baseline: ScreenLevel?
     private var lastHUD: LevelPreview?
+    private var lastStepPulse: Double?
     private var source: LiveTarget?
     private var guidance: EdgeGuidance?
     private var lastFrame = 0.0
@@ -80,6 +81,13 @@ extension Workspace {
     #endif
     private func pulse(_ cue: TouchCue, config: Config) {
         guard config.haptics else { return }
+        if cue == .step {
+            // Fine adjustments can cross several steps in one input burst.
+            // Use delivery time so buffered frames cannot buzz in quick succession.
+            let now = time
+            if let lastStepPulse, now - lastStepPulse < 0.07 { return }
+            lastStepPulse = now
+        }
         #if DEBUG
         if let testPulse { testPulse(cue); return }
         #endif
@@ -113,6 +121,7 @@ extension Workspace {
         router = LiveRouter()
         motion.release(); soundBase = nil
         baseline = nil; lastHUD = nil; source = nil
+        lastStepPulse = nil
     }
     func stop() {
         practice = nil; readyForLesson = nil
@@ -177,7 +186,10 @@ extension Workspace {
                         self.invalidate()
                         owner.lesson = LessonFeedback(phase:.retry,text:"Lift your finger, then try again.")
                     }
-                    if self.practice?.sample(self.keys,time:now,button:self.clicking) == true {
+                    let keys = self.keys
+                    let held = lesson.route.tuning.key.map { keys == .one($0) } ?? false
+                    if held != owner.lessonKeyHeld { owner.lessonKeyHeld = held }
+                    if self.practice?.sample(keys,time:now,button:self.clicking) == true {
                         owner.lesson = LessonFeedback(phase:.retry,text:"Lift and try two quicker taps. " + lesson.start)
                     }
                     return
@@ -294,6 +306,7 @@ extension Workspace {
                 // the lift and dispatch. Never leave a preview behind.
                 if lastHUD != nil { owner.feedback.closePreview() }
                 motion.release(); soundBase = nil; baseline = nil; lastHUD = nil; source = nil; guidance = nil
+                lastStepPulse = nil
             }
         }
         let recovering = stream.recovering
@@ -316,9 +329,14 @@ extension Workspace {
             }
             readyForLesson = nil
             let ready = practice?.turnReady == true
+            let step = practice?.levelStep ?? 0
             if let result = practice?.receive(frame,keys:keys,button:clicking) {
                 if result.phase == .success { pulse(.confirmed,config:owner.config) }
+                else if result.phase == .ready && practice?.route.trigger.doubleTap == true { pulse(.firstTap,config:owner.config) }
                 else if !ready && practice?.turnReady == true { pulse(.bend,config:owner.config) }
+                else if result.phase == .moving, let next = practice?.levelStep, step != next {
+                    pulse(.step,config:owner.config)
+                }
                 if owner.lesson != result { owner.lesson = result }
                 if result.phase == .success { stop() }
             }
@@ -403,11 +421,11 @@ struct FeedbackTimeline {
 }
 
 enum TouchCue: Equatable {
-    case bend, confirmed, step
+    case bend, firstTap, confirmed, step
 
     func pattern(style: String?) -> NSHapticFeedbackManager.FeedbackPattern {
         switch self {
-        case .bend: .alignment
+        case .bend, .firstTap: .alignment
         case .confirmed: .generic
         case .step: style == "light" ? .alignment : style == "strong" ? .generic : .levelChange
         }

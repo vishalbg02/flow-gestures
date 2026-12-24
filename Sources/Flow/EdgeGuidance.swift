@@ -27,7 +27,8 @@ struct EdgeGuidance {
         case .click, .extraTouch: return "Use one finger. Touch lightly without clicking."
         case .keyMissing, .keyEarly, .keyChanged, .key:
             if let key = route.tuning.key {
-                return "Press \(key.rawValue) just before touching the edge. Hold it until you lift."
+                if route.tuning.fresh { return "Press \(key.rawValue) just before touching the edge. Hold it until you lift." }
+                return "Lift your finger. Hold \(key.rawValue) through the gesture, then release."
             }
             return "Release the keys and start again with one finger."
         case .earlyTurn, .tooShort: return "Move \(inward) about 1 cm first, then slide \(along) without lifting."
