@@ -25,7 +25,20 @@ static uint64_t simulatedTime(clockid_t clock) {
 }
 static void advance(void);
 static const char *fault;
+static const char *deviceFault;
+static const char *controlFault;
+static unsigned runningChecks;
 static bool injected;
+
+static ssize_t fixtureRead(int fd,void *bytes,size_t len) {
+    if (controlFault && !injected && fd == STDIN_FILENO && secondsElapsed==3) {
+        injected = true;
+        if (!strcmp(controlFault,"control-stop")) return 0;
+        errno = !strcmp(controlFault,"control-eintr") ? EINTR : EIO;
+        return -1;
+    }
+    return read(fd,bytes,len);
+}
 
 // Inject once at the pipe boundary. Success after EINTR must retry the same
 // packet, whereas congestion and partial writes must terminate the helper.
@@ -50,13 +63,24 @@ static CFArrayRef devices(void) {
     return CFArrayCreate(NULL,&fake,1,&kCFTypeArrayCallBacks);
 }
 static bool yes(void *device) { return true; }
+static bool isRunning(void *device) {
+    ++runningChecks;
+    if (!deviceFault || !strcmp(deviceFault,"device-idle")) return true;
+    if (!strcmp(deviceFault,"device-start")) return false;
+    if (!strcmp(deviceFault,"device-last")) return secondsElapsed < 615;
+    return secondsElapsed < 3;
+}
 static int startDevice(void *device,int flags) { ++starts; return 0; }
-static int stopDevice(void *device) { ++stops; return 0; }
+static int stopDevice(void *device) {
+    ++stops;
+    return deviceFault && !strcmp(deviceFault,"device-stop-error") ? 1 : 0;
+}
 typedef void (*Callback)(void *,const void *,int,double,int);
 static void registration(void *device,Callback callback) {}
 static void *resolve(const char *name) {
     if (!strcmp(name,"MTDeviceCreateList")) return devices;
-    if (!strcmp(name,"MTDeviceIsBuiltIn") || !strcmp(name,"MTDeviceIsRunning")) return yes;
+    if (!strcmp(name,"MTDeviceIsBuiltIn")) return yes;
+    if (!strcmp(name,"MTDeviceIsRunning")) return isRunning;
     if (!strcmp(name,"MTDeviceStart")) return startDevice;
     if (!strcmp(name,"MTDeviceStop")) return stopDevice;
     if (!strcmp(name,"MTRegisterContactFrameCallback") ||
@@ -69,9 +93,11 @@ static void *resolve(const char *name) {
 #define dlsym(handle,name) ((void)(handle),resolve(name))
 #define clock_gettime_nsec_np simulatedTime
 #define CFRunLoopRunInMode(mode,seconds,once) advance()
+#define read fixtureRead
 #define write fixtureWrite
 #include "../TrackpadLab/Sources/ContactSource.c"
 #undef write
+#undef read
 #undef main
 
 static void *emitContact(void *unused) {
@@ -96,9 +122,15 @@ int main(int argc,char **argv) {
         contact(NULL,NULL,0,0,2);
         return pthread_join(thread,NULL);
     }
-    if (argc == 3) { fault = argv[2]; --argc; }
+    if (argc == 3) {
+        if (!strncmp(argv[2],"device-",7)) deviceFault = argv[2];
+        else if (!strncmp(argv[2],"control-",8)) controlFault = argv[2];
+        else fault = argv[2];
+        --argc;
+    }
     int status = helperMain(argc,argv);
-    if (fault && !injected) return 99;
+    if ((fault || controlFault) && !injected) return 99;
     fprintf(stderr,"%llu %u %u\n",(unsigned long long)secondsElapsed,starts,stops);
+    if (deviceFault || controlFault) fprintf(stderr,"%u\n",runningChecks);
     return status;
 }

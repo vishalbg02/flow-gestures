@@ -153,10 +153,30 @@ int main(int argc,char **argv) {
         atomic_store(&outputError,writePacket("READY\n",6));
     }
     atomic_store(&active,running && status==0 && !atomic_load(&outputError));
-    uint64_t deadline=clock_gettime_nsec_np(CLOCK_UPTIME_RAW)+seconds*1000000000ULL;
-    while (atomic_load(&active) && clock_gettime_nsec_np(CLOCK_UPTIME_RAW)<deadline) {
-        char c;
-        if (streaming && read(0,&c,1)>=0) break;
+    const uint64_t second=1000000000ULL;
+    uint64_t start=clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    uint64_t deadline=start+seconds*second, nextCheck=start+second;
+    int streamStatus=0;
+    while (atomic_load(&active)) {
+        uint64_t now=clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+        if (streaming) {
+            char c;
+            if (read(STDIN_FILENO,&c,1)>=0) break;
+            if (errno!=EAGAIN && errno!=EWOULDBLOCK && errno!=EINTR) {
+                streamStatus=7;
+                break;
+            }
+            // An idle pad produces no touches. Ask the device instead of
+            // guessing from packet silence, including at the rotation boundary.
+            if (now>=nextCheck || now>=deadline) {
+                if (!MTDeviceIsRunning(pad)) {
+                    streamStatus=9;
+                    break;
+                }
+                nextCheck=now+second;
+            }
+        }
+        if (now>=deadline) break;
         CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.025,false);
     }
     atomic_store(&active,false);
@@ -169,5 +189,9 @@ int main(int argc,char **argv) {
     if (!streaming) printf("start=%d running=%d stop=%d frames=%u single=%u multi=%u invalid=%u\n",
         status,running,stop,atomic_load(&frames),atomic_load(&singles),atomic_load(&multi),atomic_load(&invalid));
     CFRelease(list);
-    return status || !running || stop || atomic_load(&invalid) ? 7 : outputStatus;
+    if (status || !running || stop || atomic_load(&invalid) || streamStatus==7) return 7;
+    // Only report a stopped device after a clean handshake and teardown.
+    // An overlapping write failure makes the stream unreliable.
+    if (streamStatus && outputStatus) return 7;
+    return streamStatus ? streamStatus : outputStatus;
 }

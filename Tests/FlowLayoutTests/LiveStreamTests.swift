@@ -120,6 +120,29 @@ final class LiveStreamTests: XCTestCase {
         XCTAssertEqual(observer.health(now:2,wall:wall,exitStatus:8),.disconnected)
     }
 
+    func testDeviceLossRequiresCleanTeardownAndNeverRotatesAsIdle() {
+        for exitFirst in [true,false] {
+            var stream = ready()
+            if !exitFirst { stream.finish(at:616) }
+            XCTAssertEqual(stream.health(now:616,wall:wall,exitStatus:exitFirst ? 9:nil),.finishing)
+            if exitFirst { stream.finish(at:616.01) }
+            XCTAssertEqual(stream.health(now:616.02,wall:wall,exitStatus:9),.deviceStopped)
+        }
+        var missingEOF = ready()
+        XCTAssertEqual(missingEOF.health(now:2,wall:wall,exitStatus:9),.finishing)
+        XCTAssertEqual(missingEOF.health(now:2.5,wall:wall,exitStatus:9),.disconnected)
+        var observer = LiveStream(start:1,wall:wall,purpose:.everyday)
+        XCTAssertTrue(observer.handshake())
+        observer.finish(at:2)
+        XCTAssertEqual(observer.health(now:2,wall:wall,exitStatus:9),.disconnected)
+        var cold = LiveStream(start:1,wall:wall)
+        cold.finish(at:2)
+        XCTAssertEqual(cold.health(now:2,wall:wall,exitStatus:9),.disconnected)
+        var sleep = ready()
+        sleep.finish(at:2)
+        XCTAssertEqual(sleep.health(now:2,wall:wall.addingTimeInterval(4),exitStatus:9),.interrupted)
+    }
+
     func testWarmupStartsAtReadyAndUsesSampleAndDeliveryTimes() {
         for delay in [0.0,0.6,2.8] {
             let armed = 1 + delay

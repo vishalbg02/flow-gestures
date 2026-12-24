@@ -26,7 +26,7 @@ private final class LoopSound: SoundDriver {
         var now = 100.0
         var processes: [Process] = []
         var control: FileHandle?
-        init(ready: Bool = true, sound: OutputSound? = nil, lesson: Bool = false, edge: Trigger = .right) {
+        init(ready: Bool = true, sound: OutputSound? = nil, lesson: Bool = false, edge: Trigger = .right, slowStop: Bool = false) {
             owner = Workspace(file:FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
                               initialConfig:.personal,sound:sound)
             owner.config.hud = false
@@ -43,10 +43,13 @@ private final class LoopSound: SoundDriver {
                             rotate) exit 0 ;;
                             failure) exit 7 ;;
                             congested) exit 8 ;;
+                            lost) exit 9 ;;
+                            killed) kill -9 $$ ;;
                             malformed) echo invalid ;;
                         esac
                     done
-                    """]
+                    """ + (slowStop ? "\nsleep 0.2" : "")]
+                XCTAssertFalse(processes.contains(where:{ $0.isRunning }), "Overlapping helper launches")
                 processes.append(process)
                 control = pipe.fileHandleForWriting
             }
@@ -463,7 +466,7 @@ private final class LoopSound: SoundDriver {
         try h.send("F 3 100.98 1 9 4 0.79 0.70 0")
         try await h.wait { h.owner.gestureHint?.contains("Lift to apply") == true }
         try h.send("congested")
-        try await h.wait { h.processes.count == 2 && h.owner.liveNote == LiveInput.connectedNote }
+        try await h.wait { h.processes.count == 2 && h.owner.liveNote == LiveInput.liftNote }
         XCTAssertTrue(h.owner.live && h.owner.sound.enabled)
         XCTAssertNil(h.owner.gestureHint)
         h.now = 102
@@ -520,8 +523,89 @@ private final class LoopSound: SoundDriver {
         XCTAssertFalse(h.owner.live)
     }
 
+    func testLostDeviceAndScheduledRotationDiscardUnfinishedStroke() async throws {
+        for cause in ["lost","rotate"] {
+            let audio = LoopSound()
+            let h = Harness(sound:OutputSound(driver:audio))
+            defer { h.owner.endLive() }
+            try await h.connected(1)
+            h.owner.config.applyOnLift = true
+            h.owner.sound.enabled = true
+            h.owner.input.testTarget = { [controls] in controls }
+            h.now = cause == "rotate" ? 715 : 103
+            func slide(_ number:Int, _ time:Double) throws {
+                try h.send("F \(number) \(time-0.03) 1 9 3 0.96 0.50 0")
+                try h.send("F \(number+1) \(time-0.02) 1 9 4 0.80 0.50 0")
+                try h.send("F \(number+2) \(time-0.01) 1 9 4 0.80 0.70 0")
+            }
+            try slide(1,h.now)
+            try await h.wait { h.owner.gestureHint?.contains("Lift to apply") == true }
+            try h.send(cause)
+            try await h.wait { h.processes.count == 2 && h.owner.liveNote == LiveInput.liftNote }
+            XCTAssertNil(h.owner.gestureHint)
+            XCTAssertTrue(h.owner.live && h.owner.sound.enabled)
+            h.now += 1
+            try slide(1,h.now)
+            try h.send("F 4 \(h.now) 0 0 0 0 0 0")
+            try await h.wait { h.owner.liveNote == LiveInput.connectedNote }
+            XCTAssertTrue(audio.writes.isEmpty)
+            h.now += 1
+            try slide(5,h.now)
+            try h.send("F 8 \(h.now) 0 0 0 0 0 0")
+            try await h.wait { audio.writes.count == 1 }
+            if cause == "lost" {
+                try h.send("lost")
+                try await h.wait { !h.owner.live }
+                XCTAssertTrue(h.owner.liveNote.contains("disconnected"))
+                XCTAssertFalse(h.owner.sound.enabled)
+                XCTAssertEqual(h.processes.count,2)
+            }
+        }
+    }
+
+    func testDeviceLossCannotRestartPracticeOrSpendTwoRetries() async throws {
+        let lesson = Harness(lesson:true)
+        defer { lesson.owner.endLive() }
+        try await lesson.wait { lesson.owner.input.lessonConnected }
+        try lesson.send("lost")
+        try await lesson.wait { !lesson.owner.lesson.running }
+        XCTAssertEqual(lesson.processes.count,1)
+        let h = Harness()
+        defer { h.owner.endLive() }
+        try await h.connected(1)
+        try h.send("congested")
+        try await h.wait { h.owner.liveNote == LiveInput.liftNote }
+        try h.send("lost")
+        try await h.wait { !h.owner.live }
+        XCTAssertEqual(h.processes.count,2)
+    }
+
+    func testRapidRestartWaitsForTeardownAndCanBeCancelled() async throws {
+        for cancel in [true,false] {
+            let h = Harness(slowStop:true)
+            defer { h.owner.endLive() }
+            try await h.connected(1)
+            h.owner.endLive()
+            h.owner.enableLive()
+            XCTAssertEqual(h.processes.count,1)
+            if cancel {
+                h.owner.endLive("Stopped on lock")
+                try await h.wait { !h.processes[0].isRunning }
+                try await Task.sleep(for:.milliseconds(40))
+                XCTAssertEqual(h.processes.count,1)
+                XCTAssertEqual(h.owner.liveNote,"Stopped on lock")
+                XCTAssertFalse(h.owner.live)
+            } else {
+                try await h.connected(2)
+                XCTAssertFalse(h.processes[0].isRunning)
+                h.owner.endLive()
+                try await h.wait { !h.processes[1].isRunning }
+            }
+        }
+    }
+
     func testUnexpectedExitAndBadInputCannotReconnect() async throws {
-        for command in ["rotate", "failure", "malformed"] {
+        for command in ["rotate", "failure", "malformed", "killed"] {
             let h = Harness()
             defer { h.owner.endLive() }
             try await h.connected(1)

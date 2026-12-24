@@ -26,6 +26,8 @@ On first launch, select **Try right edge** to practice on your own trackpad with
 
 To keep gestures active, choose **Keep running in menu bar** in Controls, click the red close button or press **⌘W**. Click the FLOW icon at the top of your screen and choose **Open FLOW** to reopen the window. **Quit FLOW** (**⌘Q**) exits the app and stops gestures. **Settings → General → Menu bar only** hides the Dock icon and is optional.
 
+If you see **Trackpad reconnected**, touch the pad and lift once. Then start a new gesture. FLOW discards interrupted movements and tries one automatic reconnect per live session if the device reports it has stopped or the helper’s output pipe fills. A second failure stops gestures. Use **Controls → Turn on gestures** to start again. Locking your Mac, putting it to sleep or quitting FLOW also stops gestures.
+
 With the default profile, touch the middle of the **right edge** lightly with one finger. Move left about 1–2 cm, then turn up or down about 2 cm. Volume changes as you slide. Reverse direction to fine-tune the level and lift to finish. Use the **left edge** and move right first for brightness. A straight slide is ignored.
 
 In **Settings → Feedback → Volume and brightness**, choose **Live** (default) or **On lift**. Live keeps the last applied level if the slide is interrupted. On lift lets you preview a change and applies it only when you finish. The timing also applies to slider drags and the floating volume strip. Practice never changes device levels.

@@ -6,8 +6,8 @@
 <key>CFBundleExecutable</key><string>Flow</string>
 <key>CFBundleIdentifier</key><string>local.flow.studio</string>
 <key>CFBundleIconFile</key><string>FlowRibbon.icns</string>
-<key>CFBundleShortVersionString</key><string>0.14.2</string>
-<key>CFBundleVersion</key><string>34</string>
+<key>CFBundleShortVersionString</key><string>0.14.3</string>
+<key>CFBundleVersion</key><string>35</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>LSMinimumSystemVersion</key><string>15.0</string>

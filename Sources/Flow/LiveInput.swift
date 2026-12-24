@@ -61,14 +61,16 @@ extension Workspace {
 /// Independent of the foreground practice session. Only one helper can be active.
 @MainActor final class LiveInput {
     nonisolated static let connectedNote = "Trackpad connected"
+    nonisolated static let liftNote = "Trackpad reconnected. Touch and lift once to resume."
     private var practice: GuidedLesson?
     private var readyForLesson: Double?
     private var child: Process?
+    private var retiring: Process?
     private var pipe: Pipe?
     private var worker: Task<Void,Never>?
     private var timer: Timer?
     private var token = UUID()
-    private var retriedCongestion = false
+    private var retriedHelper = false
     private var router = LiveRouter()
     private var stream = LiveStream(start:0,wall:Date())
     private weak var feedback: Feedback?
@@ -146,18 +148,48 @@ extension Workspace {
         timer?.invalidate(); timer = nil
         worker?.cancel(); worker = nil
         try? pipe?.fileHandleForWriting.close()
+        if let child { retiring = child.isRunning ? child : nil }
         pipe = nil; child = nil
         contacting = false
         invalidate()
         feedback = nil
     }
     func begin(_ owner: Workspace, waitForLift: Bool = false, practice: GuidedLesson? = nil) {
-        retriedCongestion = false
+        retriedHelper = false
         startHelper(owner,waitForLift:waitForLift,practice:practice)
     }
 
     private func startHelper(_ owner: Workspace, waitForLift: Bool, practice: GuidedLesson? = nil) {
         stop()
+        // Closing stdin requests shutdown. The old helper may still own the
+        // device until its run loop wakes, unregisters and stops the pad.
+        if let retiring, retiring.isRunning {
+            let id = token
+            worker = Task { @MainActor [weak self, weak owner] in
+                for _ in 0..<100 {
+                    if !retiring.isRunning { break }
+                    do { try await Task.sleep(for:.milliseconds(10)) } catch { return }
+                }
+                guard let self, self.token == id, let owner else { return }
+                if practice != nil {
+                    guard owner.lesson.running, owner.lessonFocused else {
+                        owner.stopLesson("Practice paused. Return to this window to try again.")
+                        return
+                    }
+                } else if !owner.live { return }
+                guard !retiring.isRunning, !owner.paused, !owner.needsRecovery else {
+                    owner.endLive("Trackpad still busy. Try again in a moment.")
+                    return
+                }
+                self.launchHelper(owner,waitForLift:waitForLift,practice:practice)
+            }
+            return
+        }
+        launchHelper(owner,waitForLift:waitForLift,practice:practice)
+    }
+
+    private func launchHelper(_ owner: Workspace, waitForLift: Bool, practice: GuidedLesson?) {
+        retiring = nil
         self.practice = practice
         feedback = owner.feedback
         if practice == nil && owner.stabilize {
@@ -215,7 +247,10 @@ extension Workspace {
                     return
                 }
                 self.checkStabilization(owner,now:now,committing:false)
-                if self.contacting && now-self.lastFrame > 0.12 && !self.stream.waitForLift { self.invalidate() }
+                if self.contacting && now-self.lastFrame > 0.12 && !self.stream.waitForLift {
+                    self.invalidate()
+                    owner.gestureHint = nil
+                }
                 self.router.sample(self.keys,at:now,button:self.clicking)
                 if !owner.stabilize || (self.router.preview == nil && (self.stroke == nil || self.router.continuedLevelChange == nil)) { self.motion.release() }
                 if self.router.preview == nil && self.lastHUD != nil {
@@ -247,7 +282,7 @@ extension Workspace {
         _ = check(owner,now:now)
     }
 
-    private func check(_ owner: Workspace, now: Double) -> Bool {
+    private func check(_ owner: Workspace, now: Double, drainingPacket: Bool = false) -> Bool {
         if practice != nil {
             guard owner.lesson.running, owner.lessonFocused else {
                 owner.stopLesson("Practice paused. Return to this window to try again.")
@@ -259,26 +294,33 @@ extension Workspace {
             }
         }
         guard owner.live || practice != nil, let child else { return false }
-        // A process killed by signal 8 is not a helper reporting exit 8.
+        // Signal numbers can coincide with recoverable helper exit codes.
         let status: Int32? = child.isRunning ? nil : (child.terminationReason == .exit ? child.terminationStatus : -1)
-        switch stream.health(now:now,wall:Date(),exitStatus:status) {
+        let health = stream.health(now:now,wall:Date(),exitStatus:status)
+        switch health {
         case .reading: return true
         case .finishing:
             // The helper can exit before the reader observes EOF. Drop the
             // current preview and pointer lease while waiting for the drain.
             invalidate()
+            owner.gestureHint = nil
+            // A buffered contact can be the first packet of a stroke.
+            if drainingPacket { stream.invalidate(at:now,touching:true) }
         case .rotate:
+            owner.gestureHint = nil
             owner.liveNote = "Reconnecting…"
             startHelper(owner,waitForLift:stream.waitForLift)
-        case .congested:
-            // Only an active live session can recover once from pipe pressure.
+        case .congested, .deviceStopped:
+            // Share one bounded retry between recoverable failures.
             // Drop all old state, including an in-flight level or pending tap.
             guard owner.live, practice == nil, !owner.paused, !owner.needsRecovery,
-                  !retriedCongestion, !stream.recovering else {
-                owner.endLive("Trackpad input fell behind. Start again when ready.")
+                  !retriedHelper, !stream.recovering else {
+                owner.endLive(health == .deviceStopped ?
+                    "Trackpad disconnected. Turn on gestures again when ready." :
+                    "Trackpad input fell behind. Start again when ready.")
                 return false
             }
-            retriedCongestion = true
+            retriedHelper = true
             owner.gestureHint = nil
             owner.liveNote = "Reconnecting…"
             startHelper(owner,waitForLift:true)
@@ -304,10 +346,10 @@ extension Workspace {
     private func consume(_ line: String,id: UUID,owner: Workspace?) {
         guard token == id,let owner,owner.live || practice != nil else { return }
         let now = time
-        guard check(owner,now:now) else { return }
+        guard check(owner,now:now,drainingPacket:true) else { return }
         if line == "READY", stream.handshake(at:now) {
             if practice != nil { readyForLesson = now + 0.45 }
-            else { owner.liveNote = Self.connectedNote }
+            else { owner.liveNote = stream.waitForLift ? Self.liftNote : Self.connectedNote }
             return
         }
         guard let frame = stream.parse(line,now:now) else {
@@ -354,7 +396,10 @@ extension Workspace {
         }
         // The stroke was already invalidated. Moving the cutoff forward
         // for every buffered sample would also reject its genuine lift.
-        if waiting { return }
+        if waiting {
+            if !stream.waitForLift, owner.liveNote == Self.liftNote { owner.liveNote = Self.connectedNote }
+            return
+        }
         // Practice has no live target, system readback or action dispatch.
         if practice != nil {
             guard accepted else {

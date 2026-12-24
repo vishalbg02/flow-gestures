@@ -5,7 +5,7 @@ import FlowCore
 /// starts a new numbered stream. Never splice an incomplete stroke across runs.
 struct LiveStream {
     enum Health: Equatable {
-        case reading, finishing, rotate, congested, disconnected, interrupted, timeout
+        case reading, finishing, rotate, congested, deviceStopped, disconnected, interrupted, timeout
     }
 
     enum Purpose { case live, everyday }
@@ -16,7 +16,7 @@ struct LiveStream {
     private var sequence: UInt32 = 0
     private var discardedAt: Double?
     private var latePacket: UInt32?
-    private var congested = false
+    private var exitCode: Int32?
     private(set) var recovering = false
     private var ended: Double?
     private var exited: Double?
@@ -66,16 +66,18 @@ struct LiveStream {
         // Exit and EOF can arrive in either order. Stop routing immediately on
         // the first signal and allow at most half a second for its counterpart.
         if let status = exitStatus {
-            // Exit 8 is reserved for a full output pipe, never a device
-            // failure. Both signals are required before starting a new helper.
-            guard status == 0 || status == 8 else { return .disconnected }
-            if exited == nil { exited = now; congested = status == 8 }
+            // The helper reports a full output pipe (8) or a stopped
+            // device (9) only after teardown. Always wait for EOF as well.
+            guard status == 0 || status == 8 || status == 9,
+                  exitCode == nil || exitCode == status else { return .disconnected }
+            if exited == nil { exited = now; exitCode = status }
         }
         guard ended != nil || exited != nil else { return .reading }
         let first = min(ended ?? now,exited ?? now)
         guard ready, (0..<0.5).contains(now - first) else { return .disconnected }
         guard ended != nil && exited != nil else { return .finishing }
-        if congested { return .congested }
+        if exitCode == 8 { return .congested }
+        if exitCode == 9 { return .deviceStopped }
         return first - start >= 614 ? .rotate : .disconnected
     }
 

@@ -12,6 +12,32 @@ rows = [line.split() for line in overlap.stdout.splitlines()]
 if [(int(r[1]),float(r[2]),int(r[3])) for r in rows] != [(1,0.001,1),(2,0.002,0)]:
     sys.exit(f"Contact and lift out of order: {rows!r}")
 print("PASS concurrent contact and lift remain in sequence")
+inventory = subprocess.run([sys.argv[1],"--inventory","device-idle"],capture_output=True,timeout=5,check=True)
+if inventory.stdout != b"devices=1 builtIn=1\n" or inventory.stderr.split() != [b"0"]*4:
+    sys.exit(f"Inventory must not start, stop or poll the device: {inventory!r}")
+print("PASS inventory avoids device start, polling and teardown")
+for mode,device,status,seconds,checks in [
+    ("--speed","device-lost",9,3,4),
+    ("--speed","device-start",7,0,1),
+    ("--speed","device-stop-error",7,3,4),
+    ("--speed","device-last",9,615,616),
+    ("--speed","device-idle",0,615,616),
+    ("--observe","device-lost",9,3,4),
+    ("--speed","control-stop",0,3,3),
+    ("--speed","control-eintr",0,615,616),
+    ("--speed","control-error",7,3,3),
+]:
+    read,write = os.pipe()
+    try:
+        p = subprocess.run([sys.argv[1],mode,device],stdin=read,capture_output=True,timeout=5)
+    finally:
+        os.close(read)
+        os.close(write)
+    expected = b"" if device == "device-start" else b"READY\n"
+    if (p.returncode != status or p.stdout != expected or
+            list(map(int,p.stderr.split())) != [seconds,1,1,checks]):
+        sys.exit(f"Unexpected {device} result {mode} {p.returncode} {p.stdout!r} {p.stderr!r}")
+print("PASS device loss, failed start/teardown, boundary loss, idle input and control pipe faults")
 for stage in ["ready","frame"]:
     for failure,status in [("eintr",0),("full",8),("blocked",8),("short",7),("closed",7)]:
         fault = f"{stage}-{failure}"

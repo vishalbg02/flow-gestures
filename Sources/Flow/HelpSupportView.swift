@@ -35,7 +35,7 @@ struct HelpSupportView: View {
             case .gestures:
                 "Choose Learn FLOW to practice. With the default gestures, move one finger about 1–2 cm inward from an edge, then turn along it without lifting. For top and bottom turns, hold Option before touching and keep it down until you lift."
             case .reconnect:
-                "Lift your hand and close any open FLOW menus. In Controls, stop gestures if they’re on, then choose Turn on gestures. Include sound for volume or mute. If the built-in trackpad still won’t connect, quit and reopen FLOW."
+                "If FLOW reconnects, touch the trackpad and lift once before starting a new gesture. If it stays disconnected, open Controls and choose Turn on gestures. Include sound for volume or mute. Close any open FLOW menus before trying again."
             case .background:
                 "Once gestures are on, close the window with the red button or ⌘W. To return, click FLOW in the menu bar and choose Open FLOW. Quitting with ⌘Q stops gestures."
             case .profiles:
