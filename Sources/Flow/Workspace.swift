@@ -6,6 +6,7 @@ enum Page: String, CaseIterable, Identifiable {
     case overview = "Overview", gestures = "Gestures", profiles = "Profiles", test = "Test Gesture"
     case controls = "Controls", compare = "Compare gestures", audit = "Gesture check"
     case setup = "Setup", tools = "Quick Tools", settings = "Settings", diagnostics = "Diagnostics"
+    static let sidebar:[Page] = [.controls,.gestures,.profiles,.tools,.settings]
     var id: Self { self }
     var icon: String {
         switch self {
@@ -25,7 +26,8 @@ enum Page: String, CaseIterable, Identifiable {
 }
 
 @MainActor final class Workspace: ObservableObject {
-    @Published var config = Config.factory
+    let initialConfig: Config
+    @Published var config: Config
     @Published var preferencesPane: PreferencePane = .general
     var editorTab = 0
     @Published var draft: Config? { didSet { if draft == nil { editorTab = 0 } else { input.invalidate() } } }
@@ -41,18 +43,28 @@ enum Page: String, CaseIterable, Identifiable {
             }
         }
     }
+    #if DEBUG
     static let opensEveryday = CommandLine.arguments.contains("--everyday")
     static let opensAudit = opensEveryday || CommandLine.arguments.contains("--gesture-check") || CommandLine.arguments.contains("--try-draft")
     var pendingTrial = CommandLine.arguments.contains("--try-draft")
+    #else
+    static let opensEveryday = false
+    static let opensAudit = false
+    var pendingTrial = false
+    #endif
     func consumeTrialLaunch(available:Bool) -> Bool {
         guard pendingTrial else { return false }
         pendingTrial = false
         return available && page == .audit && !showingEveryday && pinned == nil && !paused && !live &&
             !runtime.running && picker == nil && draft == nil && !needsRecovery
     }
+    #if DEBUG
     @Published var page: Page = Workspace.opensAudit ? .audit :
         CommandLine.arguments.contains("--compare") ? .compare :
         (CommandLine.arguments.contains("--guided-test") ? .test : .controls)
+    #else
+    @Published var page: Page = .controls
+    #endif
     @Published var edge = Trigger.right
     @Published var guided = true
     private let preferences: UserDefaults?
@@ -119,7 +131,9 @@ enum Page: String, CaseIterable, Identifiable {
     let store: Storage
 
     init(file: URL? = nil, appearance: Bool? = nil, startup: StartupJournal? = nil,
-         quickToolsKey: QuickToolsShortcut? = nil) {
+         quickToolsKey: QuickToolsShortcut? = nil, initialConfig: Config = .factory) {
+        self.initialConfig = initialConfig
+        self.config = initialConfig
         let key = quickToolsKey ?? SystemQuickToolsShortcut()
         self.quickToolsKey = key
         self.voiceOverEnabled = key.voiceOverEnabled
@@ -146,7 +160,9 @@ enum Page: String, CaseIterable, Identifiable {
                 return
             }
         }
+        #if DEBUG
         if file == nil { runtime.loadTurns() }
+        #endif
         if FileManager.default.fileExists(atPath: store.file.path) {
             do { config = try Storage.load(store.file) }
             catch {
@@ -186,12 +202,6 @@ enum Page: String, CaseIterable, Identifiable {
         guard !started else { return }
         started = true
         SetupCoordinator.launch(self)
-        if preferences != nil && !paused && !needsRecovery && !Self.opensAudit && !page.isPracticePage && page != .setup {
-            sourceUpdates.check(onLaunch:true) { [weak self] release in
-                guard let self, !self.paused, !self.showingEveryday, self.notice.isEmpty else { return }
-                self.notice = "FLOW \(release.version) source is available. See Settings."
-            }
-        }
         if Self.opensEveryday && canTryAuditDraft { showEveryday() }
         soundUpdates = sound.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         // Leave the Dock tile to Launch Services. The in-app PNG fills 96% of its canvas.
@@ -408,7 +418,7 @@ enum Page: String, CaseIterable, Identifiable {
         if paused {
             if needsRecovery {
                 do {
-                    let saved = FileManager.default.fileExists(atPath:store.file.path) ? try Storage.load(store.file) : Config.factory
+                    let saved = FileManager.default.fileExists(atPath:store.file.path) ? try Storage.load(store.file) : initialConfig
                     config = saved
                     needsRecovery = false
                 } catch {
@@ -447,7 +457,7 @@ enum Page: String, CaseIterable, Identifiable {
 
     func resumeWithDefaults() {
         guard paused, needsRecovery, draft == nil else { return }
-        config = Config.factory
+        config = initialConfig
         usingDefaults = true
         needsRecovery = false
         togglePause()

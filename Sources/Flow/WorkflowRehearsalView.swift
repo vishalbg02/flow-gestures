@@ -6,10 +6,9 @@ import UniformTypeIdentifiers
 struct WorkflowRehearsalView: View {
     @EnvironmentObject private var m: Workspace
     @State private var steps: [WorkflowStep] = []
-    @State private var ignorePin = false
+    private let ignorePin = false
     @State private var beforeImport: [WorkflowStep]?
     @State private var recipeError: String?
-    @State private var preview: WorkflowPreviewClock?
     @State private var imported = false
     @State private var shareActions = false
     @State private var manual: WorkflowRun?
@@ -23,22 +22,19 @@ struct WorkflowRehearsalView: View {
                               paused:m.paused,pinned:ignorePin ? nil : m.pinned)
         Card {
             HStack {
-                Label("Rehearse a workflow",systemImage:"list.number").font(.headline)
+                Label("Quick Tools sequence",systemImage:"list.number").font(.headline)
                 Spacer()
-                Text("\(report.duration) s total delay").monospacedDigit().foregroundStyle(.secondary)
+                Text("\(steps.count) steps").foregroundStyle(.secondary)
             }
-            Text("Choose the app in front and the gesture for each step. Delays add to the timeline. This preview never runs actions or saves changes.")
+            Text("Choose a profile for each step. You approve each tool before it opens.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             recipeControls(report)
             if let comparison = report.comparison {
                 Label(comparison,systemImage:"checklist").font(.headline)
                 Text("These checks compare action names only. Changing an app or gesture removes its check. Tool destinations and device availability may still differ.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
-            if let pin = m.config.profiles.first(where:{ $0.id == m.pinned }) {
-                Toggle("Ignore the \(pin.name) pin in this preview",isOn:$ignorePin)
-            }
             if m.live {
-                Label("Turn off live gestures in Controls to preview the timing.",systemImage:"info.circle").foregroundStyle(.orange)
+                Label("Turn off gestures in Controls before running a sequence.",systemImage:"info.circle").foregroundStyle(.orange)
             }
             ForEach(report.results) { result in
                 if let index = steps.firstIndex(where:{ $0.id == result.id }) {
@@ -49,29 +45,25 @@ struct WorkflowRehearsalView: View {
             HStack {
                 Button("Add step",systemImage:"plus") {
                     let prior = steps.last
-                    steps.append(WorkflowStep(app:prior?.app ?? m.profile.id,trigger:prior?.trigger ?? .right))
+                    steps.append(WorkflowStep(app:prior?.app ?? m.profile.id,trigger:prior?.trigger ?? .shortcut))
                 }
                 .disabled(steps.count >= WorkflowRecipe.maxSteps)
                 Spacer()
-                Button("Reset example") { example() }
-                Button("Preview timing",systemImage:"play.circle") {
-                    guard beforeImport == nil, !m.paused, !m.live else { return }
-                    preview = WorkflowPreviewClock(report)
-                }.buttonStyle(.borderedProminent)
-                    .disabled(steps.isEmpty || beforeImport != nil || m.live || m.paused)
+                Button("Start over") { example() }
+
             }
             if report.results.contains(where:{ $0.match.action == .tools }) {
                 Divider()
                 if imported || beforeImport != nil || steps.contains(where:\.imported) {
-                    Text("Imported recipes stay in preview. Reset the example to create a local run.").font(.callout)
+                    Text("Imported files are read-only. Start over to create your own sequence.").font(.callout)
                 } else {
                     HStack {
                         Text(ignorePin ? "Restore the live pin to run these steps." :
                              "Open tools one at a time. Review each destination first.")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                         Spacer()
-                        Button("Manual run…",systemImage:"hand.tap") {
-                            guard !m.live, m.acceptsBackgroundGestures, !m.needsRecovery, preview == nil else { return }
+                        Button("Run sequence…",systemImage:"hand.tap") {
+                            guard !m.live, m.acceptsBackgroundGestures, !m.needsRecovery else { return }
                             manual = WorkflowRun(steps:steps,config:m.config,pinned:m.pinned,
                                                  imported:imported || beforeImport != nil,ignoringPin:ignorePin)
                         }.disabled(ignorePin || m.live || !m.acceptsBackgroundGestures || m.needsRecovery)
@@ -83,24 +75,21 @@ struct WorkflowRehearsalView: View {
         .sheet(item:$manual) { run in
             WorkflowRunPanel(run).environmentObject(m)
         }
-        .sheet(item:$preview) { clock in
-            WorkflowPreviewPanel(clock:clock,profiles:m.config.profiles)
-        }
-        .onChange(of:m.pinned) { _,_ in ignorePin = false; preview = nil; manual = nil }
-        .onChange(of:m.paused) { _,_ in preview = nil; manual = nil }
-        .onChange(of:m.live) { _,_ in preview = nil; manual = nil }
-        .onChange(of:m.config) { _,_ in preview = nil; manual = nil }
+        .onChange(of:m.pinned) { _,_ in manual = nil }
+        .onChange(of:m.paused) { _,_ in manual = nil }
+        .onChange(of:m.live) { _,_ in manual = nil }
+        .onChange(of:m.config) { _,_ in manual = nil }
     }
 
     @ViewBuilder private func recipeControls(_ report:Workflow) -> some View {
         if let original = beforeImport {
             HStack {
-                Label("Imported preview",systemImage:"doc.text.magnifyingglass").font(.headline)
+                Label("Imported steps",systemImage:"doc.text.magnifyingglass").font(.headline)
                 Spacer()
                 Button("Cancel") { steps = original; beforeImport = nil }
-                Button("Keep preview") { imported = true; beforeImport = nil }.buttonStyle(.borderedProminent)
+                Button("Keep steps") { imported = true; beforeImport = nil }.buttonStyle(.borderedProminent)
             }
-            Text("Review the app IDs and gestures below. Choose Keep preview to try the timing. This only changes your rehearsal.").font(.callout).foregroundStyle(.secondary)
+            Text("Review these steps before keeping them. Imported files can’t run tools.").font(.callout).foregroundStyle(.secondary)
         } else {
             HStack {
                 Button("Import recipe…",systemImage:"square.and.arrow.down") { importRecipe() }
@@ -108,7 +97,7 @@ struct WorkflowRehearsalView: View {
                 Spacer()
                 Text("\(steps.count)/\(WorkflowRecipe.maxSteps)").monospacedDigit().foregroundStyle(.secondary)
             }
-            Toggle("Include expected actions from this preview",isOn:$shareActions)
+            Toggle("Include action names when sharing",isOn:$shareActions)
             Text(shareActions ? "Shares app IDs, gestures, delays and the action name shown for each step. Requires FLOW 0.9 or later. Tool destinations stay private." : "Shares app IDs, gestures and delays only. Each Mac uses its own bindings and tools.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
@@ -121,7 +110,7 @@ struct WorkflowRehearsalView: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
-        panel.prompt = "Preview"
+        panel.prompt = "Review"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let imported = try WorkflowRecipe.read(url)
@@ -148,10 +137,7 @@ struct WorkflowRehearsalView: View {
         imported = false
         shareActions = false
         beforeImport = nil
-        let first = m.profile
-        let next = m.config.profiles.first { $0.id != first.id && !$0.excluded } ?? first
-        steps = [WorkflowStep(app:first.id,trigger:.right),
-                 WorkflowStep(app:next.id,trigger:.shortcut,delay:2)]
+        steps = [WorkflowStep(app:m.profile.id,trigger:.shortcut)]
     }
 
     private func edit<T>(_ step: WorkflowStep, _ field: WritableKeyPath<WorkflowStep,T>) -> Binding<T> {
@@ -166,13 +152,8 @@ struct WorkflowRehearsalView: View {
         let step = result.step
         return VStack(alignment:.leading,spacing:9) {
             HStack {
-                Text("Step \(index+1)  ·  \(result.time) s").font(.headline).monospacedDigit()
+                Text("Step \(index+1)").font(.headline)
                 Spacer()
-                Picker("Wait",selection:edit(step,\.delay)) {
-                    ForEach(0...60,id:\.self) { seconds in
-                        Text("\(seconds) s").tag(seconds)
-                    }
-                }.frame(maxWidth:117)
                 Button { steps.swapAt(index,index-1) } label: { Image(systemName:"arrow.up") }
                     .accessibilityLabel("Move step earlier").disabled(index == 0)
                 Button { steps.swapAt(index,index+1) } label: { Image(systemName:"arrow.down") }
@@ -189,9 +170,7 @@ struct WorkflowRehearsalView: View {
                         Text(profile.name + (profile.excluded ? " · Excluded" : "")).tag(profile.id)
                     }
                 }
-                Picker("Trigger",selection:edit(step,\.trigger)) {
-                    ForEach(Trigger.allCases) { trigger in Text(trigger.rawValue).tag(trigger) }
-                }
+                if step.imported { Text(step.trigger.rawValue).foregroundStyle(.secondary) }
             }
             Label(result.match.action.rawValue + "  ·  " + result.match.reason,systemImage:result.match.action.icon)
                 .font(.body.weight(.medium)).fixedSize(horizontal:false,vertical:true)

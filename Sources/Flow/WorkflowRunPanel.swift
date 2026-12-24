@@ -22,7 +22,7 @@ struct WorkflowRunPanel: View {
                 Button(run.current == nil ? "Done":"Stop") { run.stop(); dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
-            Text("Each tool needs your approval. Preview delays are ignored. Stop leaves already opened tools in place.")
+            Text("Choose and approve each tool. Stopping leaves any apps you’ve opened in place.")
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             if let step = run.current {
                 header(step)

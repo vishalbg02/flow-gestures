@@ -55,12 +55,10 @@ struct ControlHeading: View {
             Image(systemName:symbol)
                 .font(.system(size:16,weight:.semibold))
                 .foregroundStyle(Color(rgb:scheme == .dark ? 0x79d4ff : 0x105dcc))
-                .frame(width:36,height:36)
-                .background(LinearGradient(colors:[Color.flow.opacity(0.17),Color.cyan.opacity(0.08)],
-                                           startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:11))
+                .frame(width:22,height:30)
                 .accessibilityHidden(true)
             VStack(alignment:.leading,spacing:3) {
-                Text(title).font(.system(size:16,weight:.semibold))
+                Text(title).font(.system(size:15,weight:.semibold))
                 if !detail.isEmpty {
                     Text(detail).font(.callout).foregroundStyle(.secondary)
                         .lineLimit(wrap ? nil : 1).fixedSize(horizontal:false,vertical:true)
@@ -77,115 +75,149 @@ struct Controls: View {
     @EnvironmentObject private var m: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var brightness = LevelEdit<ScreenLevel>()
-    private var adjusting:Bool { brightness.editing }
-    private var blocked:Bool { m.paused || m.needsRecovery || m.runtime.running || m.runtime.capturing }
-    @State private var expanded = false
+    @State private var confirming = false
     @State private var lastPress: MediaCommand?
     @State private var pressCount = 0
-    var still: Bool { reduced || m.reduce }
-    var value: Double { brightness.draft ?? m.light?.value ?? 0 }
+    private var blocked:Bool { m.paused || m.needsRecovery || m.runtime.running || m.runtime.capturing }
+    private var still:Bool { reduced || m.reduce }
+    private var value:Double { brightness.draft ?? m.light?.value ?? 0 }
+
     var body: some View {
-        VStack(alignment:.leading,spacing:14) {
-            HStack(alignment:.top,spacing:22) {
-                VStack(alignment:.leading,spacing:14) {
-                    Color.clear.aspectRatio(3.7,contentMode:.fit)
-                        .frame(maxWidth:.infinity,minHeight:148,maxHeight:172)
-                        .overlay { display }
-                    SoundCard(sound:m.sound)
-                    HStack(alignment:.top,spacing:14) {
-                        media
-                        tools
-                    }
-                    if !m.controlNote.isEmpty {
-                        Label(m.controlNote,systemImage:"info.circle").font(.callout).foregroundStyle(.secondary)
-                    }
-                }.frame(maxWidth:.infinity)
-                if wide {
-                    VStack(alignment:.leading,spacing:12) {
-                        EdgeMap(config:m.config,app:m.selected,pin:nil,edge:$inspected,still:still,
-                                compact:false,canEdit:!blocked) {
-                            if inspected.doubleTap { m.edit() }
-                            else { m.edge = inspected; m.page = .gestures }
-                        }
-                        Label("Preview only · " + m.profile.name,systemImage:"eye")
-                            .font(.callout).lineLimit(1).foregroundStyle(.secondary)
-                            .help("Choose a slide or double tap on the trackpad to see how it works.")
-                    }.frame(width:354)
-                }
+        let session = OverviewSession(m)
+        VStack(alignment:.leading,spacing:16) {
+            gestures(session)
+            VStack(spacing:0) {
+                display
+                Divider()
+                SoundCard(sound:m.sound)
+            }.padding(.horizontal,20).padding(.vertical,4)
+                .background(FlowSurface())
+            HStack(alignment:.top,spacing:16) {
+                media
+                tools
             }
-            gestures
+            if !m.controlNote.isEmpty {
+                Label(m.controlNote,systemImage:"info.circle").font(.callout).foregroundStyle(.secondary)
+            }
         }
         .task {
             while !Task.isCancelled {
-                if m.canRefreshDevices && NSApp.isActive && !adjusting { m.refreshDevices() }
+                if m.canRefreshDevices && NSApp.isActive && !brightness.editing { m.refreshDevices() }
                 do { try await Task.sleep(for:.seconds(4)) } catch { return }
             }
         }
         .onDisappear { brightness.cancel() }
-        .onChange(of:blocked) { _,off in if off { brightness.cancel() } }
-        .animation(still ? nil:.easeInOut(duration:0.22),value:expanded)
+        .onChange(of:blocked) { _,off in if off { brightness.cancel(); confirming = false } }
+        .onChange(of:m.live) { _,on in if on { confirming = false } }
+        .sheet(isPresented:$confirming) { SessionStart().environmentObject(m) }
         .animation(still ? nil:.easeInOut(duration:0.2),value:m.live)
     }
-    var display: some View {
-        ZStack {
-            LinearGradient(colors:[Color(rgb:0x0a1934),Color(rgb:0x0b2855),Color(rgb:0x0c4673)],
-                           startPoint:.topLeading,endPoint:.bottomTrailing)
-            GeometryReader { area in
-                // The ribbon runs past the panel edge, leaving room for the native slider.
-                let width = area.size.width
-                let height = area.size.height
-                let start = max(252,width * 0.32)
-                RadialGradient(colors:[Color.flow.opacity(0.34),.clear],
-                               center:UnitPoint(x:0.73,y:0.72),startRadius:0,endRadius:width * 0.43)
-                Ribbon(edge:.right,action:.volume,value:value,impulse:0,active:adjusting,still:still)
-                    .frame(width:(width - start) * 1.1,height:height * 1.42)
-                    .mask {
-                        LinearGradient(stops:[.init(color:.clear,location:0),.init(color:.white,location:0.30)],
-                                       startPoint:.leading,endPoint:.trailing)
-                    }
-                    .offset(x:start,y:-height * 0.23)
-            }.allowsHitTesting(false).accessibilityHidden(true)
-            VStack(alignment:.leading,spacing:8) {
-                Label("Built-in display",systemImage:"sun.max.fill")
-                    .font(.system(size:14,weight:.semibold)).foregroundStyle(Color(rgb:0x8ce5ff))
-                Text(m.light == nil ? "Unavailable" : LevelReadout.percent(value))
-                    .font(.system(size:m.light == nil ? 26:52,weight:.semibold)).monospacedDigit()
-                    .contentTransition(.numericText())
-                    .animation(still || adjusting ? nil:.easeOut(duration:0.18),value:value)
-                if let light = m.light {
-                    HStack(spacing:12) {
-                        Button { m.brightness(light.value-0.0625,from:light) } label: { brightnessIcon("sun.min") }
-                            .accessibilityLabel("Decrease brightness").disabled(adjusting)
-                        Slider(value:Binding(get:{ max(0.05,value) },set:{ target in
-                            guard !blocked, light == m.light else { return }
-                            if let level = brightness.change(target) { m.brightness(level,from:light) }
-                        }),in:0.05...1) { active in
-                            if active && !blocked { brightness.begin(light) }
-                            else if let target = brightness.end(m.light), !blocked, light == m.light {
-                                m.brightness(target,from:light)
-                            }
-                        }.accessibilityLabel("Display brightness").accessibilityValue(LevelReadout.percent(value)).tint(.cyan)
-                            .onDisappear { brightness.cancel() }
-                        Button { m.brightness(light.value+0.0625,from:light) } label: { brightnessIcon("sun.max.fill") }
-                            .accessibilityLabel("Increase brightness").disabled(adjusting)
-                    }.buttonStyle(.plain).frame(width:244).disabled(blocked)
-                } else {
-                    Button("Check again") { m.refreshDevices() }.buttonStyle(.bordered)
+
+    private func gestures(_ session:OverviewSession) -> some View {
+        HStack(spacing:wide ? 44:22) {
+            VStack(alignment:.leading,spacing:14) {
+                Label(session.profile.excluded ? "Excluded app" : session.pinned ? "Pinned to " + session.profile.name :
+                        session.profile.id == "*" ? "Default profile" : session.profile.name,
+                      systemImage:session.profile.excluded ? "hand.raised" : session.pinned ? "pin.fill" : "macwindow")
+                    .lineLimit(1).truncationMode(.middle).help(session.profile.name)
+                    .font(.system(size:13,weight:.medium)).foregroundStyle(Color(rgb:0xa3d4ff))
+                VStack(alignment:.leading,spacing:8) {
+                    Text(m.live ? "Gestures on" : "Gestures off")
+                        .font(.system(size:wide ? 38:29,weight:.semibold)).tracking(-0.75)
+                        .lineLimit(1).minimumScaleFactor(0.82).accessibilityAddTraits(.isHeader)
+                    Text(gestureCaption(session))
+                        .font(.system(size:14)).lineSpacing(2)
+                        .foregroundStyle(Color(rgb:0xd4e4f6)).fixedSize(horizontal:false,vertical:true)
+                        .frame(maxWidth:340,alignment:.leading)
                 }
-            }.padding(.horizontal,24).frame(maxWidth:.infinity,alignment:.leading)
-        }.foregroundStyle(.white).clipShape(RoundedRectangle(cornerRadius:21))
-            .overlay(RoundedRectangle(cornerRadius:21).strokeBorder(.white.opacity(0.13)))
-            .environment(\.colorScheme,.dark)
+                Button {
+                    if m.live { m.endLive() }
+                    else if session.profile.excluded { m.page = .profiles }
+                    else { confirming = true }
+                } label: {
+                    Label(m.live ? "Stop gestures" : session.profile.excluded ? "Manage apps" : "Turn on gestures",
+                          systemImage:m.live ? "stop.fill" : session.profile.excluded ? "macwindow" : "power")
+                    .font(.system(size:14,weight:.semibold))
+                    .padding(.horizontal,16).frame(height:38)
+                    .foregroundStyle(Color(rgb:0x0e2a4e))
+                    .background(Color(rgb:m.live ? 0xe0edff:0xacebff),in:RoundedRectangle(cornerRadius:10))
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(!m.live && blocked).padding(.top,4)
+                if let action = session.lastAction {
+                    Label(action,systemImage:"clock")
+                        .lineLimit(2).font(.callout).foregroundStyle(.white.opacity(0.8)).help(action)
+                }
+            }.frame(maxWidth:.infinity,alignment:.leading)
+            EdgeMap(config:m.config,app:m.front,pin:m.pinned,edge:$inspected,still:still,
+                    compact:!wide,canEdit:!blocked && !session.profile.excluded,embedded:true) {
+                m.selected = session.profile.id
+                if inspected.doubleTap { m.edit() }
+                else { m.edge = inspected; m.page = .gestures }
+            }.frame(minWidth:288,maxWidth:wide ? 460:352)
+        }
+        .padding(.horizontal,wide ? 36:22).padding(.vertical,wide ? 30:20)
+        .foregroundStyle(.white)
+        .background {
+            RoundedRectangle(cornerRadius:20,style:.continuous)
+                .fill(LinearGradient(colors:[Color(rgb:0x0c1c35),Color(rgb:0x123860)],
+                                     startPoint:.topLeading,endPoint:.bottomTrailing))
+                .overlay(RoundedRectangle(cornerRadius:20).strokeBorder(.white.opacity(0.10)))
+        }
     }
-    private func brightnessIcon(_ symbol: String) -> some View {
-        Image(systemName:symbol).font(.system(size:15,weight:.medium))
-            .frame(width:30,height:30).background(.white.opacity(0.11),in:Circle())
-            .contentShape(Circle())
+
+    private func gestureCaption(_ session:OverviewSession) -> String {
+        if session.profile.excluded { return "Gestures are disabled in " + session.app + "." }
+        if m.live {
+            if m.liveNote != "Ready in other apps" { return m.liveNote }
+            return "Switch to another app to use the trackpad. You can close this window."
+        }
+        if !["Off","Stopped for practice","Paused • enable gestures to resume"].contains(m.liveNote) {
+            return m.liveNote == "Trackpad unavailable. Open the packaged app." ?
+                "Open FLOW from Applications to reconnect your trackpad." : m.liveNote
+        }
+        return "Choose an edge to see the movement. Turn on gestures to use it in other apps."
+    }
+
+    private var display:some View {
+        HStack(spacing:14) {
+            ControlHeading(title:"Brightness",symbol:"sun.max.fill",detail:"")
+                .frame(minWidth:130,alignment:.leading)
+            if let light = m.light {
+                Text(LevelReadout.percent(value))
+                    .font(.headline.monospacedDigit()).frame(width:45,alignment:.trailing)
+                    .contentTransition(.numericText())
+                    .animation(still || brightness.editing ? nil:.easeOut(duration:0.18),value:value)
+                Slider(value:Binding(get:{ max(0.05,value) },set:{ target in
+                    guard !blocked, light == m.light else { return }
+                    if let level = brightness.change(target) { m.brightness(level,from:light) }
+                }),in:0.05...1) { active in
+                    if active && !blocked { brightness.begin(light) }
+                    else if let target = brightness.end(m.light), !blocked, light == m.light {
+                        m.brightness(target,from:light)
+                    }
+                }.accessibilityLabel("Display brightness").accessibilityValue(LevelReadout.percent(value)).tint(.flow)
+                    .onDisappear { brightness.cancel() }
+                HStack(spacing:8) {
+                    brightnessButton("sun.min","Decrease brightness",light,-0.0625)
+                    brightnessButton("sun.max.fill","Increase brightness",light,0.0625)
+                }.frame(width:110,alignment:.trailing)
+            } else {
+                Text("Built-in display unavailable").foregroundStyle(.secondary)
+                Spacer()
+                Button("Retry") { m.refreshDevices() }
+            }
+        }.frame(minHeight:62).disabled(blocked)
+    }
+
+    private func brightnessButton(_ symbol:String,_ name:String,_ light:ScreenLevel,_ change:Double) -> some View {
+        Button { m.brightness(light.value + change,from:light) } label: {
+            Image(systemName:symbol).font(.system(size:15,weight:.medium))
+        }.accessibilityLabel(name).help(name).buttonStyle(FlowIconButton()).disabled(brightness.editing)
     }
     var media: some View {
         Card {
             ControlHeading(title:"Playback",symbol:"waveform",detail:m.player)
-            HStack(spacing:21) {
+            HStack(spacing:16) {
                 transport(.previous,"backward.end.fill")
                 transport(.toggle,m.isPlaying.map { $0 ? "pause.fill":"play.fill" } ?? "playpause.fill")
                 transport(.next,"forward.end.fill")
@@ -222,7 +254,8 @@ struct Controls: View {
         return Card {
             HStack {
                 ControlHeading(title:"Quick Tools",symbol:"square.grid.2x2.fill",
-                               detail:rule.action == .off || m.pinned != nil ? rule.reason : "Automatic · " + m.frontName)
+                               detail:rule.action == .off ? "Off for this app" : m.pinned == nil ? m.frontName : "Pinned")
+                    .layoutPriority(1)
                 Spacer()
                 Button("Edit") {
                     m.selected = m.pinned ?? m.config.profiles.first { $0.id == m.front }?.id ?? "*"
@@ -230,89 +263,19 @@ struct Controls: View {
                 }.buttonStyle(.link).accessibilityLabel("Edit Quick Tools")
             }
             HStack(spacing:5) {
-                ForEach(Array(rule.tools.prefix(3))) { item in
+                ForEach(Array(rule.tools.prefix(rule.action == .off ? 0:3))) { item in
                     let resolved = m.target(item)
                     let action = item.url != nil || item.shortcutName != nil ? "Review " : "Open "
                     let description = action + item.title + " · " + ToolSelection.destination(item,resolved:resolved)
                     Button { m.openShortcutItem(item) } label: {
                         ToolIcon(item:item,size:34).contentShape(Rectangle())
-                    }.buttonStyle(.plain).disabled(resolved == nil)
+                    }.buttonStyle(.plain).disabled(resolved == nil || rule.action == .off)
                         .help(description).accessibilityLabel(description)
                 }
-                Spacer()
+                Spacer(minLength:0)
                 Button("Open") { m.openTools() }.controlSize(.large).disabled(rule.action == .off)
                     .accessibilityLabel("Open Quick Tools")
             }.frame(height:50)
-        }
-    }
-    var gestures: some View {
-        Card {
-            HStack {
-                let pin = m.config.profiles.first { $0.id == m.pinned }
-                let scope = pin.map { "Pinned to " + $0.name } ?? "Follows the active app"
-                ControlHeading(title:"Background gestures",symbol:"hand.draw",
-                               detail:(m.live ? "On" : "Off") + " · " + scope,wrap:true)
-                Spacer()
-                if m.live {
-                    Button("Stop gestures") { m.endLive() }.controlSize(.large)
-                } else {
-                    Button("Try a preview") { if !Studio.edges.contains(m.edge) { m.edge = .right }; m.page = .gestures }
-                        .controlSize(.large)
-                    Button(expanded ? "Hide rules":"Review rules") { expanded.toggle() }
-                        .controlSize(.large).buttonStyle(.borderedProminent)
-                        .help("Check your gestures before enabling them for this session.")
-                }
-            }
-            if m.live {
-                Text(m.liveNote + " · Switch apps to use the trackpad.")
-                    .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            }
-            if !m.live && m.liveNote != "Off" { Text(m.liveNote).foregroundStyle(.orange) }
-            if m.live && !m.lastAction.isEmpty { Text(m.lastAction).font(.callout) }
-            if expanded || m.live {
-                Divider()
-                HStack {
-                    Text(m.profile.name+" • Rule preview").font(.headline)
-                    Spacer()
-                    if m.live { Button("Stop and test") { m.guided = false; m.page = .test }.buttonStyle(.link) }
-                }
-                ForEach(Trigger.allCases.filter { $0 != .shortcut }) { trigger in
-                    let route = LiveRoute(trigger,config:m.config,app:m.selected,pinned:nil,soundEnabled:m.sound.enabled)
-                    HStack {
-                        Text(trigger.rawValue).frame(width:135,alignment:.leading)
-                        Text(route.match.action == .off ? "Off" : route.instruction)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text(route.supported || route.match.action == .off ? route.match.action.rawValue : route.match.action.rawValue + " · Preview")
-                        Button("Edit") {
-                            if trigger.doubleTap { m.edit() }
-                            else { m.edge = trigger; m.page = .gestures }
-                        }.buttonStyle(.link).accessibilityLabel("Edit " + trigger.rawValue)
-                    }
-                }
-                Divider()
-                Text("The profile above is for review. Live rules follow the frontmost app or your pin. For Fresh, press the key within half a second before touching the edge. Keep holding it, slide at least 12% along the pad and lift. Quick Tools waits for a selection.").fixedSize(horizontal:false,vertical:true)
-                if Studio.edges.contains(where:{ m.config.tuning(for:$0,app:m.selected).usesTurn }) {
-                    Label("Inward turn • Move a little toward the center. From a side edge, turn up or down. From the top or bottom, start near the middle and turn left or right. Lift to finish.",systemImage:"arrow.turn.up.left").fixedSize(horizontal:false,vertical:true)
-                    if let tapKey = m.config.tuning(for:.bottom,app:m.selected).bottomTapKey {
-                        Text("Center turn • Start in the middle third of the bottom 6%. Move up slightly, then slide across at least 18% of the pad. No key. Bottom double taps require a fresh \(tapKey.rawValue) press.").fixedSize(horizontal:false,vertical:true)
-                    }
-                }
-                if m.config.profiles.contains(where: { profile in
-                    Trigger.allCases.contains { trigger in
-                        let r = LiveRoute(trigger,config:m.config,app:profile.id,pinned:nil,soundEnabled:m.sound.enabled)
-                        return r.supported && trigger != .shortcut && r.tuning.key == nil && !r.tuning.usesTurn
-                    }
-                }) {
-                    Label("Some profiles allow gestures without a key. Ordinary pointing may trigger them. Review each profile before enabling.",systemImage:"exclamationmark.triangle")
-                        .foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
-                }
-                Text("Uses the private built-in trackpad helper. Closing this window keeps gestures running. Pause in the menu bar to stop. Sound is \(m.sound.enabled ? "enabled" : "off"). Pointer stabilization is \(m.stabilize ? "requested" : "off"). Zoom is preview only.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                if !m.live {
-                    SessionStart()
-                }
-            }
         }
     }
 }

@@ -145,17 +145,50 @@ struct ScreenEdgeRow: View {
     @EnvironmentObject private var m: Workspace
     @ObservedObject var controller: ScreenEdgeController
     var refreshOnAppear = true
+    @State private var expanded = false
+
+    private var instructions:String {
+        let seconds = Double(controller.settings.delay.rawValue) / 1000
+        let side:String
+        switch controller.settings.side {
+        case .either: side = "either side"
+        case .left: side = "the left edge"
+        case .right: side = "the right edge"
+        }
+        return "Hold \(controller.chord.rawValue), move the pointer to \(side) of the screen and pause for \(seconds.formatted()) seconds."
+    }
     var body: some View {
         let sides = controller.availableSides
         VStack(alignment:.leading,spacing:12) {
-            Toggle(isOn:Binding(get:{controller.enabled},set:{ on in
-                if on { controller.start(m) } else { controller.stop() }
-            })) {
-                Label("Screen edge for Quick Tools",systemImage:"rectangle.lefthalf.inset.filled").font(.headline)
+            PreferenceSwitch(title:"Open from a screen edge",detail:instructions,value:Binding(
+                get:{controller.enabled},set:{ on in
+                    if on { controller.start(m) } else { controller.stop() }
+                }),disabled:!controller.enabled && (!m.canUseTools || m.picker != nil || sides.isEmpty))
+            if !controller.selectionAvailable {
+                Label("Choose a connected display or refresh the list.",systemImage:"exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            } else if sides.isEmpty {
+                Label("Another display or the Dock covers this area. Choose a different edge.",systemImage:"exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            } else if !controller.notice.isEmpty {
+                Text(controller.notice).foregroundStyle(.orange)
             }
-            .toggleStyle(.switch)
-            .disabled(!controller.enabled && (!m.canUseTools || m.picker != nil || sides.isEmpty))
-            Group {
+            if controller.settings.side == .either, sides.count == 1, let side = sides.first {
+                Text("Only the \(side.rawValue.lowercased()) edge is available in this area.").foregroundStyle(.secondary)
+            }
+            Divider()
+            if controller.enabled {
+                Text("Turns off when FLOW quits. Switch it off to change the edge or timing.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                HStack {
+                    Text("Applies until you quit FLOW.").font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(expanded ? "Hide options" : "Customize…") { expanded.toggle() }
+                        .accessibilityLabel(expanded ? "Hide screen edge options":"Customize screen edge")
+                }
+            }
+            if expanded && !controller.enabled {
                 HStack {
                     Picker("Display",selection:$controller.settings.displayID) {
                         Text("All displays").tag(nil as UInt32?)
@@ -195,29 +228,17 @@ struct ScreenEdgeRow: View {
                     get:{ controller.settings.delay.rawValue },set:{ if let delay = Dwell.Delay(rawValue:$0) { controller.settings.delay = delay } }))
                 ScreenEdgeMeasurement(title:"Cooldown",range:0...3000,step:50,unit:"ms",value:$controller.settings.cooldownMS)
                 HStack(spacing:12) {
-                    Text("After Quick Tools opens, move back inside the screen. Cooldown sets how long before another wait can start.").foregroundStyle(.secondary)
+                    Text("Wait sets how long to pause at the edge. Cooldown delays the next opening.").foregroundStyle(.secondary)
                     Spacer()
                     Button("Restore defaults") { controller.restoreDefaults() }
                         .disabled(controller.settings == Dwell.Settings() && controller.chord == .controlOption)
                 }
-            }.disabled(controller.enabled)
-            if !controller.selectionAvailable {
-                Label("Choose a connected display or refresh the list.",systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
-            } else if sides.isEmpty {
-                Label("This area is covered by another display or the Dock. Try a different edge, area or display.",
-                      systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
-            } else if !controller.notice.isEmpty {
-                Text(controller.notice).foregroundStyle(.orange)
             }
-            if controller.settings.side == .either, sides.count == 1, let side = sides.first {
-                Text("Only the \(side.rawValue.lowercased()) edge is available in this area.").foregroundStyle(.secondary)
+        }.fixedSize(horizontal:false,vertical:true)
+            .onAppear {
+                if refreshOnAppear { controller.refresh() }
+                if controller.settings.custom != nil { expanded = true }
             }
-            if !sides.isEmpty {
-                Text("Hold \(controller.chord.rawValue) inside the screen, then move to the selected outer edge. Stay still for \(controller.settings.delay.rawValue) ms. Choose a tool to open it.")
-            }
-            Text("This session only. Shared borders, corners, the Dock and drags stay excluded. Turn off to edit.").foregroundStyle(.secondary)
-        }.font(.callout).fixedSize(horizontal:false,vertical:true)
-            .onAppear { if refreshOnAppear { controller.refresh() } }
     }
 
     private var area:Binding<Dwell.Segment?> {

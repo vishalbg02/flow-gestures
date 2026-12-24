@@ -27,27 +27,53 @@ struct SourceMaintenance {
     }
 }
 
+struct PreferenceRow<Control:View>:View {
+    let title:String
+    var detail:String = ""
+    @ViewBuilder var control:() -> Control
+
+    var body:some View {
+        HStack(spacing:18) {
+            VStack(alignment:.leading,spacing:4) {
+                Text(title).fontWeight(.medium)
+                if !detail.isEmpty {
+                    Text(detail).font(.callout).foregroundStyle(.secondary)
+                }
+            }.fixedSize(horizontal:false,vertical:true)
+                .frame(maxWidth:.infinity,alignment:.leading)
+                .accessibilityElement(children:.combine)
+            control().fixedSize(horizontal:true,vertical:false)
+        }.frame(minHeight:27)
+    }
+}
+
+struct PreferenceSwitch:View {
+    let title:String
+    var detail:String = ""
+    @Binding var value:Bool
+    var disabled = false
+
+    var body:some View {
+        PreferenceRow(title:title,detail:detail) {
+            Toggle(title,isOn:$value).labelsHidden().toggleStyle(.switch)
+                .accessibilityLabel(title).accessibilityHint(detail)
+                .disabled(disabled)
+        }
+    }
+}
+
 struct MaintenanceView: View {
-    var updates = false
     @EnvironmentObject var m: Workspace
     @Environment(\.scenePhase) private var phase
     @AppStorage("theme.mode") private var theme = FlowTheme.system.rawValue
     @AppStorage("menuOnly") private var menuOnly = false
-    @AppStorage("update.path") private var path = ""
-    @AppStorage("update.checkOnLaunch") private var automatic = false
-    @AppStorage("update.lastTrustResult") private var report = ""
-    private let maintenance = SourceMaintenance(bundle:Bundle.main.bundleURL)
-    @State private var checking = false
     @State private var login = SMAppService.mainApp.status
     @State private var loginError = ""
 
     var body: some View {
-        if updates { updateOptions } else { general }
-    }
-    private var general: some View {
         Card {
-            Label("Appearance",systemImage:"circle.lefthalf.filled").font(.headline)
-            HStack(spacing:12) {
+            Text("Appearance").font(.headline).accessibilityAddTraits(.isHeader)
+            HStack(spacing:14) {
                 ForEach(FlowTheme.allCases,id:\.self) { choice in
                     let current = (FlowTheme(rawValue:theme) ?? .system) == choice
                     Button { SetupCoordinator.apply(choice,to:m) } label: {
@@ -57,74 +83,36 @@ struct MaintenanceView: View {
                         .accessibilityAddTraits(current ? .isSelected:[])
                 }
             }
-            Toggle("Reduce motion",isOn:$m.reduce)
-                .help("FLOW also respects the macOS Reduce Motion setting.")
             Divider()
-            Toggle("Menu bar only",isOn:Binding(get:{menuOnly},set:setMenuOnly))
-            Text("Hide the Dock icon and window at startup. Reopen FLOW from the menu bar.")
-                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            Toggle("Open at login",isOn:Binding(
-                get:{ login == .enabled || login == .requiresApproval },set:setLogin
-            )).disabled(login == .notFound)
-            if login == .requiresApproval {
-                Text("Approve FLOW in General › Login Items & Extensions to finish.")
-                Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
-            } else if login == .notFound {
-                Text("To start this copy automatically, add FLOW in Login Items.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
-            }
-            if !loginError.isEmpty { Text(loginError).foregroundStyle(.orange) }
-            Divider()
-            Button("Run guided setup") {
-                if m.live { m.endLive("Stopped for setup") }
-                m.page = .setup
-            }
+            PreferenceSwitch(title:"Reduce motion",value:$m.reduce)
+                .help("FLOW also follows the Reduce Motion setting in macOS.")
         }
-        .onChange(of:phase) { _,_ in login = SMAppService.mainApp.status }
-    }
-    private var updateOptions: some View {
         Card {
-            HStack {
-                Label(maintenance.homebrew ? "Homebrew updates" : "Updating FLOW",systemImage:"shippingbox").font(.headline)
-                Spacer()
-                let info = Bundle.main.infoDictionary
-                Text((info?["CFBundleShortVersionString"] as? String ?? "Local") +
-                     " · Build " + (info?["CFBundleVersion"] as? String ?? "unknown"))
-                    .foregroundStyle(.secondary)
-            }
-            Text(maintenance.update).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
-            SourceUpdatesView(updates:m.sourceUpdates)
-            Text("After an upgrade, check permissions before enabling live gestures.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            PreferenceSwitch(title:"Menu bar only",detail:"Hide the Dock icon and start with the window closed.",value:Binding(
+                get:{ menuOnly },set:setMenuOnly
+            ))
             Divider()
-            Label("Check a prebuilt app",systemImage:"checkmark.shield").font(.headline)
-            Text("This optional check requires a matching Developer ID and local notarization evidence. Locally compiled builds cannot pass it. FLOW never downloads, opens or installs the selected app.")
-                .fixedSize(horizontal:false,vertical:true)
-            HStack {
-                Button("Check an app…") { chooseApp() }.disabled(checking)
-                if checking { ProgressView().controlSize(.small) }
-                if !path.isEmpty {
-                    Button("Check again") { check(path) }.disabled(checking)
-                    Button("Forget file") {
-                        automatic = false
-                        path = ""
-                        report = ""
-                    }.disabled(checking)
+            if login == .notFound {
+                PreferenceRow(title:"Open at login",detail:"Add FLOW to Login Items to start it automatically.") {
+                    Button("Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                }
+            } else {
+                PreferenceSwitch(title:"Open at login",value:Binding(
+                    get:{ login == .enabled || login == .requiresApproval },set:setLogin
+                ))
+                if login == .requiresApproval {
+                    PreferenceRow(title:"Allow FLOW in Login Items to finish setup.") {
+                        Button("Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                    }
                 }
             }
-            if !path.isEmpty {
-                Text(path).lineLimit(1).truncationMode(.middle).help(path).foregroundStyle(.secondary)
-                Toggle("Check this local path when FLOW starts",isOn:$automatic)
-                Text("Results apply to the file at check time. Offline checks cannot confirm recent revocations.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            if !loginError.isEmpty {
+                Text(loginError).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
             }
-            if !report.isEmpty { Text(report).fixedSize(horizontal:false,vertical:true).textSelection(.enabled) }
-            Divider()
-            DisclosureGroup("Uninstalling FLOW") {
-                Text(maintenance.remove).textSelection(.enabled)
-                    .fixedSize(horizontal:false,vertical:true)
-                Button("Reveal profile file") { NSWorkspace.shared.activateFileViewerSelecting([m.store.file]) }
-                    .disabled(!FileManager.default.fileExists(atPath:m.store.file.path))
-            }
+        }.onChange(of:phase) { _,_ in login = SMAppService.mainApp.status }
+        if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+            Text("FLOW \(version)").font(.callout).foregroundStyle(.secondary)
+                .frame(maxWidth:.infinity)
         }
     }
 
@@ -150,29 +138,6 @@ struct MaintenanceView: View {
             }
         } catch {
             loginError = "Could not change Open at login. \(error.localizedDescription)"
-        }
-    }
-
-    private func chooseApp() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.applicationBundle]
-        panel.prompt = "Check"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard LocalUpdateCheck.isLocal(url) else {
-            m.issue = "Choose a local app on this Mac, outside cloud storage."
-            return
-        }
-        if url.path != path { automatic = false }
-        path = url.path
-        check(url.path)
-    }
-
-    private func check(_ path: String) {
-        report = ""
-        checking = true
-        Task {
-            await LocalUpdateCheck.run(path)
-            checking = false
         }
     }
 }
@@ -334,23 +299,43 @@ enum LocalUpdateCheck {
 private struct AppearanceChoice:View {
     let choice:FlowTheme
     let selected:Bool
+
+    private func miniature(dark:Bool) -> some View {
+        HStack(spacing:0) {
+            VStack(alignment:.leading,spacing:7) {
+                HStack(spacing:3) {
+                    ForEach(0..<3) { _ in Circle().frame(width:4,height:4) }
+                }.opacity(0.55).padding(.bottom,4)
+                ForEach(0..<3) { row in
+                    Capsule().fill(row == 0 ? Color.flow : Color.secondary.opacity(0.3))
+                        .frame(width:row == 2 ? 17:24,height:4)
+                }
+                Spacer(minLength:0)
+            }.padding(10).background(dark ? Color(rgb:0x1c293d):Color(rgb:0xdde7f7))
+            ZStack {
+                Color(rgb:dark ? 0x0e1625:0xf7faff)
+                FlowStrands()
+            }
+        }.environment(\.colorScheme,dark ? .dark:.light)
+    }
+
     var body:some View {
         VStack(spacing:7) {
             ZStack {
+                miniature(dark:choice == .dark)
                 if choice == .system {
-                    HStack(spacing:0) { Color(rgb:0xe2ecfd); Color(rgb:0x101c31) }
-                } else { Color(rgb:choice == .light ? 0xe2ecfd:0x101c31) }
-                FlowStrands().frame(height:65)
-                HStack(spacing:4) {
-                    ForEach(0..<3) { _ in Circle().fill(Color(rgb:choice == .dark ? 0x8196b9:0x8396b6)).frame(width:5,height:5) }
-                }.padding(10).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
-            }.frame(height:70).clipShape(RoundedRectangle(cornerRadius:10,style:.continuous))
+                    miniature(dark:true).mask {
+                        HStack(spacing:0) { Color.clear; Color.black }
+                    }
+                }
+            }.frame(height:78)
+                .clipShape(RoundedRectangle(cornerRadius:10,style:.continuous))
                 .padding(3).overlay(RoundedRectangle(cornerRadius:13,style:.continuous)
                     .strokeBorder(selected ? Color.flow:Color.primary.opacity(0.09),lineWidth:selected ? 2:1))
             HStack(spacing:5) {
                 if selected { Image(systemName:"checkmark.circle.fill").foregroundStyle(Color.flow) }
                 Text(choice.rawValue).fontWeight(selected ? .semibold:.regular)
-            }.frame(height:17)
+            }.frame(minHeight:17)
         }.contentShape(Rectangle())
     }
 }

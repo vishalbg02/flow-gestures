@@ -52,7 +52,7 @@ struct MenuSession: Equatable {
         case .volume, .mute: sound ? nil : "Sound off"
         case .brightness: display ? nil : "No display control"
         case .play, .tracks: playback ? nil : "Player unavailable"
-        case .zoom: "Preview only"
+        case .zoom: "Unavailable"
         case .off: "Off"
         case .tools: nil
         }
@@ -87,81 +87,33 @@ struct MenuSessionReview: View {
     let inventory: HardwareInventory?
     let current: Bool
     let controls: () -> Void
-    let inspect: () -> Void
     let confirm: () -> Void
-    let report:SessionRehearsal?
-
-    private var message: String {
-        if !current { return "Settings or app changed. Cancel and review again." }
-        if !plan.hasAction { return "No available gestures in this profile. Review Controls." }
-        if let inventory, !inventory.usable { return inventory.summary }
-        guard let report, report.scope == plan.scope else { return "Checking gestures across apps…" }
-        if !report.passed { return "Simulation failed. Check flagged rules." }
-        if report.unexpected > 0 { return "Ordinary movement matched in \(report.flagged.count) profile\(report.flagged.count == 1 ? "" : "s")." }
-        return "Trackpad found · Simulation passed"
-    }
-
-    var body: some View {
-        let ready = current && plan.hasAction && report?.canStart(plan.scope,inventory:inventory) == true
-        let risks = current ? report?.flagged[plan.effectiveProfile] ?? [] : []
-        let warning = current && report?.scope == plan.scope && report?.flagged.isEmpty == false
-        let caution = Color(rgb:scheme == .dark ? 0xffc36c:0x964900)
-        VStack(alignment:.leading,spacing:10) {
-            VStack(alignment:.leading,spacing:8) {
-                HStack {
-                    Text("Gestures for this session").font(.headline)
-                    Spacer(minLength:4)
-                    Ribbon(edge:.right,action:.volume,value:0.92,impulse:0,active:false,still:true)
-                        .frame(width:78,height:23).opacity(0.73).accessibilityHidden(true)
-                }
-                ForEach(plan.routes,id:\.trigger) { route in
-                    let issue = plan.issue(route)
-                    HStack(spacing:8) {
-                        Image(systemName:route.match.action.icon).frame(width:18)
-                            .foregroundStyle(issue == nil ? Color(rgb:0x78d9ff):Color(rgb:0x9baec6))
-                        Text(route.trigger.rawValue)
-                        if risks.contains(route.trigger) {
-                            Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(Color(rgb:0xffc36c))
-                                .accessibilityLabel("Review this gesture’s simulation result")
-                        }
-                        Spacer(minLength:0)
-                        Text(issue ?? route.match.action.rawValue)
-                            .fontWeight(issue == nil ? .semibold:.regular)
-                            .foregroundStyle(issue == nil ? .white:Color(rgb:0xb1c3dc))
-                    }.font(.callout)
-                }
-                Divider().overlay(.white.opacity(0.2))
-                Label(message,systemImage:warning ? "exclamationmark.triangle.fill" : ready ? "checkmark.circle":"info.circle")
-                    .font(.callout.weight(.medium)).fixedSize(horizontal:false,vertical:true)
-                    .foregroundStyle(warning ? Color(rgb:0xffce83):Color(rgb:0xa4eaff))
-            }.padding(14).foregroundStyle(.white)
-                .background(LinearGradient(colors:[Color(rgb:0x101e3c),Color(rgb:0x103561),Color(rgb:0x102342)],
-                                           startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:18))
-                .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(.white.opacity(0.14),lineWidth:0.75))
-            VStack(alignment:.leading,spacing:5) {
-                Text("FLOW’s private trackpad helper runs in other apps until you stop, pause or quit.")
-                Text(plan.pin == nil ? "Rules switch with apps. Exclusions still apply." : "Your pin applies across apps except exclusions.")
-                Text("Sound \(plan.sound == nil ? "off":"on") · Pointer stabilization \(plan.stabilize ? "requested":"off")")
-                    .fontWeight(.semibold)
-                if plan.allowsKeyless {
-                    Label("Some gestures can trigger without a key.",systemImage:"exclamationmark.triangle")
-                        .foregroundStyle(caution)
-                }
-            }.font(.callout).fixedSize(horizontal:false,vertical:true)
+    private var ready:Bool { current && plan.hasAction && inventory?.usable == true }
+    var body:some View {
+        VStack(alignment:.leading,spacing:13) {
+            Text("Turn on gestures?").font(.title3.weight(.semibold))
+            Text("FLOW reads your built-in trackpad while you use other apps. Stop gestures here or quit FLOW at any time.")
+                .fixedSize(horizontal:false,vertical:true)
+            if !current {
+                Label("The active app or settings changed. Cancel and try again.",systemImage:"arrow.clockwise")
+            } else if !plan.hasAction {
+                Label("There are no available gestures for this app.",systemImage:"info.circle")
+            } else if let inventory {
+                if inventory.usable {
+                    Text(plan.scope.effectSummary)
+                    if plan.scope.hasStraightSlides {
+                        Label("Straight slides may respond to ordinary pointing.",systemImage:"exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                    }
+                    if plan.stabilize { Label("Pointer stabilization is on",systemImage:"cursorarrow") }
+                } else { Label(inventory.summary,systemImage:"info.circle") }
+            } else { ProgressView("Connecting to your trackpad…").controlSize(.small) }
             HStack {
-                if !warning {
-                    Button("Review controls",action:controls)
-                } else {
-                    Button("Check flagged rules",action:inspect).foregroundStyle(caution)
-                        .help("Review simulation results for this session in Gesture check.")
-                }
+                Button("Controls",action:controls).foregroundStyle(Color.accentColor)
                 Spacer()
-                Button(action:confirm) {
-                    Text(warning ? "Enable anyway":"Enable gestures").font(.callout.weight(.semibold)).foregroundStyle(.white)
-                        .frame(height:34).padding(.horizontal,16)
-                        .background(MenuActionFill())
-                }.disabled(!ready)
-            }.font(.callout.weight(.medium))
-        }
+                Button("Turn on",action:confirm).buttonStyle(PrimaryButton()).disabled(!ready)
+            }
+        }.font(.body).fixedSize(horizontal:false,vertical:true)
+            .padding(16).background(FlowSurface())
     }
 }

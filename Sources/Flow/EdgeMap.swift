@@ -6,7 +6,7 @@ extension LiveRoute {
     /// temporary availability of the player or sound device.
     var movementHint: String {
         if match.action == .off { return match.reason }
-        if match.action == .zoom { return "Zoom is available in preview only." }
+        if match.action == .zoom { return "Zoom is unavailable. Choose another action." }
         let hold = tuning.key.map { tuning.fresh ? "Hold \($0.rawValue) from just before contact. " : "Keep \($0.rawValue) held. " } ?? ""
         if trigger.doubleTap { return hold + "Tap twice in one spot." + (tuning.key == nil ? "" : " Then release.") }
         if tuning.centerTurn { return "From bottom center, move up a little, then left or right. Lift." }
@@ -35,6 +35,7 @@ struct EdgeMap: View {
     let still: Bool
     let compact: Bool
     let canEdit: Bool
+    var embedded = false
     let edit: () -> Void
     @State private var hover: Trigger?
     private var route: LiveRoute { LiveRoute(edge,config:config,app:app,pinned:pin,soundEnabled:true) }
@@ -51,7 +52,7 @@ struct EdgeMap: View {
                         Text(taps ? "Double taps":"Slides")
                             .font(.system(size:12,weight:.medium))
                             .padding(.horizontal,9).frame(height:26)
-                            .background(.white.opacity(edge.doubleTap == taps ? 0.18:0),in:Capsule())
+                            .background(.white.opacity(edge.doubleTap == taps ? 0.17:0),in:RoundedRectangle(cornerRadius:7))
                             .contentShape(Capsule())
                     }.accessibilityAddTraits(edge.doubleTap == taps ? .isSelected : [])
                 }
@@ -60,8 +61,10 @@ struct EdgeMap: View {
                 RoundedRectangle(cornerRadius:17)
                     .fill(LinearGradient(colors:[.white.opacity(0.10),.white.opacity(0.025)],startPoint:.topLeading,endPoint:.bottomTrailing))
                     .overlay(RoundedRectangle(cornerRadius:17).stroke(.white.opacity(0.21)))
-                Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:compact ? 34:54)
-                    .shadow(color:.cyan.opacity(0.5),radius:12).accessibilityHidden(true)
+                FlowStrands().opacity(0.37)
+                    .clipShape(RoundedRectangle(cornerRadius:17))
+                Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:compact ? 31:40)
+                    .accessibilityHidden(true)
                 if edge.doubleTap {
                     VStack(spacing:0) {
                         HStack { Spacer(); target(.corner) }
@@ -93,16 +96,21 @@ struct EdgeMap: View {
             }
         }
         .buttonStyle(.plain)
-        .padding(compact ? 12:18).foregroundStyle(.white)
-        .background(LinearGradient(colors:[Color(rgb:0x10213e),Color(rgb:0x10416e),Color(rgb:0x10213e)],
-                                   startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:20))
+        .padding(embedded ? 0 : compact ? 13:18).foregroundStyle(.white)
+        .background {
+            if !embedded {
+                RoundedRectangle(cornerRadius:16).fill(
+                    LinearGradient(colors:[Color(rgb:0x112342),Color(rgb:0x17395c)],
+                                   startPoint:.topLeading,endPoint:.bottomTrailing))
+            }
+        }
         .animation(still ? nil:.easeInOut(duration:0.18),value:edge)
     }
 
     private func target(_ item:Trigger) -> some View {
         let active = edge == item
         let action = config.resolve(item,app:app,pinned:pin).action
-        let tint = action.tint
+        let tint = Color(rgb:0x7ddfff)
         let title:String = switch action {
         case .tracks: "Tracks"
         case .tools: "Tools"
@@ -112,12 +120,12 @@ struct EdgeMap: View {
             Label(item.doubleTap ? (item == .corner ? "Top right":"Bottom") : title,systemImage:action.icon)
                 .font(.system(size:compact ? 12:13,weight:.semibold))
                 .padding(.vertical,compact ? 7:10).padding(.horizontal,10)
-                .background(tint.opacity(active ? 0.38 : hover == item ? 0.2:0.07),in:Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(active ? 0.6:0),lineWidth:1))
+                .foregroundStyle(active ? Color(rgb:0x0a2544):.white)
+                .background(tint.opacity(active ? 1 : hover == item ? 0.18:0),in:RoundedRectangle(cornerRadius:8))
                 .padding(7)
                 .overlay(alignment:item == .left ? .leading:item == .right ? .trailing:item == .top ? .top:item == .corner ? .topTrailing:.bottom) {
                     Capsule().fill(tint).frame(width:item.vertical ? 4:item == .corner ? 18:60,height:item.vertical ? 34:4)
-                        .shadow(color:tint.opacity(active ? 0.95:0.35),radius:active ? 6:2)
+                        .opacity(active ? 1:0.35)
                         .padding(.trailing,item == .corner ? 16:0)
                 }
                 .contentShape(Rectangle())

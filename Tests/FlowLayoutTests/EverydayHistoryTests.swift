@@ -92,16 +92,16 @@ final class EverydayHistoryTests:XCTestCase {
         }
     }
 
-    @MainActor func testSearchFindsResultsWithoutStartingAndProtectsAnOpenSheet() async throws {
+    @MainActor func testSearchHidesInternalTrialsAndProtectsAnOpenSheet() async throws {
         let m = Workspace(file:folder.appendingPathComponent("settings.json"),appearance:true)
-        let command = try XCTUnwrap(FlowCommand.results("everyday test",in:m).first)
-        XCTAssertEqual(command.id,.page(.audit))
-        command.perform(in:m)
-        XCTAssertEqual(m.page,.audit)
+        XCTAssertTrue(FlowCommand.results("everyday test",in:m).isEmpty)
+        XCTAssertTrue(FlowCommand.results("practice right",in:m).isEmpty)
+        XCTAssertEqual(m.page,.controls)
+        m.page = .audit
         XCTAssertEqual(m.everyday.folder.path,folder.appendingPathComponent("Practice").path)
         XCTAssertFalse(m.everyday.running || m.showingEveryday)
         m.showEveryday()
-        try XCTUnwrap(FlowCommand.results("Practice right",in:m).first).perform(in:m)
+        try XCTUnwrap(FlowCommand.results("edit right",in:m).first).perform(in:m)
         XCTAssertEqual(m.page,.audit)
         XCTAssertFalse(m.live || m.everyday.running || m.sound.enabled || m.stabilize)
     }

@@ -94,66 +94,149 @@ struct SessionRehearsal {
     }
 }
 
+extension SessionScope {
+    /// Include only profiles this session can use. An unavailable action
+    /// must never contribute a promise to the confirmation screen.
+    var enabledActions:[Action] {
+        var actions:[Action] = []
+        for profile in config.profiles where !profile.excluded && (pin == nil || pin == profile.id) {
+            for trigger in MenuSession.triggers {
+                let action = config.resolve(trigger,app:profile.id,pinned:pin).action
+                if issue(action) == nil && !actions.contains(action) { actions.append(action) }
+            }
+        }
+        return actions
+    }
+    /// Inspect configured routes only. Device checks use current hardware.
+    var hasStraightSlides: Bool {
+        config.profiles.contains { profile in
+            guard !profile.excluded, pin == nil || pin == profile.id else { return false }
+            return Studio.edges.contains { edge in
+                let route = LiveRoute(edge,config:config,app:profile.id,pinned:pin,soundEnabled:sound != nil)
+                return issue(route.match.action) == nil && !route.tuning.usesTurn
+            }
+        }
+    }
+    func canActivate(current:SessionScope?, inventory:HardwareInventory?) -> Bool {
+        self == current && inventory?.usable == true && config.error == nil && !enabledActions.isEmpty
+    }
+    var effectSummary:String {
+        let actions = enabledActions
+        var effects:[String] = []
+        if actions.contains(.brightness) { effects.append("adjust brightness") }
+        if actions.contains(.volume) { effects.append("change volume") }
+        if actions.contains(.mute) { effects.append("toggle mute") }
+        if actions.contains(.play) || actions.contains(.tracks) { effects.append("control playback") }
+        if actions.contains(.tools) { effects.append("show Quick Tools") }
+        guard let last = effects.popLast() else { return "No gestures are available with these settings." }
+        let joined = effects.isEmpty ? last : effects.joined(separator:", ") + " and " + last
+        return "Your gestures can " + joined + "."
+    }
+}
+
 struct SessionSummary: View {
     let report:SessionRehearsal
     var body:some View {
         let attention = !report.passed || report.unexpected > 0
         VStack(alignment:.leading,spacing:6) {
-            Label(report.title,systemImage:attention ? "exclamationmark.triangle.fill":"checkmark.circle.fill")
-                .font(.headline).foregroundStyle(attention ? Color.orange : Color.teal)
-            if let flag = report.firstFlag { Text(flag).font(.callout.weight(.medium)) }
-            if report.intended > 0 {
-                Text(report.details).monospacedDigit().font(.callout).foregroundStyle(.secondary)
-            }
-            if report.unexpected > 0 {
-                Text("Open Check all gestures to try a safer activation before turning gestures on.").font(.callout)
+            if attention {
+                Label(report.intended == 0 ? "No gestures available" : report.passed ?
+                      "Normal movement could trigger a gesture" : "Some gestures may not work",
+                      systemImage:"exclamationmark.triangle")
+                    .font(.headline)
+                if let flag = report.firstFlag { Text(flag).lineLimit(2).font(.callout.weight(.medium)) }
+                Text(report.intended == 0 ? "Check your assignments or enable an available control." :
+                      "Choose an inward turn or require a key in Gestures.").font(.callout)
+            } else {
+                Text(report.scope.effectSummary)
             }
         }.fixedSize(horizontal:false,vertical:true)
-            .padding(14).frame(maxWidth:.infinity,alignment:.leading)
-            .background((attention ? Color.orange : Color.teal).opacity(0.08),in:RoundedRectangle(cornerRadius:14))
+            .padding(12).frame(maxWidth:.infinity,alignment:.leading)
+            .background((attention ? Color.orange : Color.flow).opacity(0.09),in:RoundedRectangle(cornerRadius:11))
     }
 }
 
 struct SessionStart: View {
     @EnvironmentObject var m:Workspace
-    @State private var report:SessionRehearsal?
+    @Environment(\.dismiss) private var dismiss
+    @State private var checked:SessionScope?
     @State private var inventory:HardwareInventory?
+    @State private var optedIn = false
+    @State private var confirmed = false
+
     var body:some View {
         let scope = SessionScope.dashboard(m,playback:Playback.available)
-        VStack(alignment:.leading,spacing:10) {
+        let ready = checked?.canActivate(current:scope, inventory:inventory) == true
+        let risk = scope?.hasStraightSlides == true
+        VStack(alignment:.leading,spacing:16) {
+            Text("Turn on trackpad gestures?").font(.title2.bold())
+            Text("FLOW reads touches on your built-in trackpad while you use other apps. Gestures stay on until you stop them in FLOW, pause or quit.")
+                .fixedSize(horizontal:false,vertical:true)
             if let scope {
-                if let report, report.scope == scope {
-                    SessionSummary(report:report)
-                    if let inventory, !inventory.usable {
-                        Label(inventory.summary,systemImage:"info.circle").fixedSize(horizontal:false,vertical:true)
+                if m.sound.enabled && !optedIn {
+                    Label("Volume and mute controls are on",systemImage:"speaker.wave.2")
+                } else {
+                    Toggle("Include volume and mute controls",isOn:Binding(
+                        get:{ m.sound.enabled },
+                        set:{ on in
+                            guard !m.live, !m.sound.pending, !m.menuPresented else { return }
+                            m.sound.enabled = on
+                            optedIn = on && m.sound.enabled
+                        }
+                    ))
+                    if !m.sound.enabled && m.sound.status != "Sound controls off" {
+                        Text(m.sound.status).foregroundStyle(.secondary)
+                    }
+                }
+                if scope.stabilize {
+                    Label("Pointer stabilization is on for level changes.",systemImage:"cursorarrow")
+                }
+                if let inventory, !inventory.usable {
+                    Label(inventory.summary,systemImage:"info.circle").fixedSize(horizontal:false,vertical:true)
+                } else if checked == scope {
+                    Text(scope.effectSummary).fixedSize(horizontal:false,vertical:true)
+                    if risk {
+                        Label("Straight slides can also respond to ordinary pointing. Use an inward turn to avoid this.",systemImage:"exclamationmark.triangle")
+                            .foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
                     }
                 } else {
-                    ProgressView("Simulating your available gestures…").controlSize(.small)
+                    ProgressView("Connecting to your trackpad…").controlSize(.small)
+                }
+                if let pin = scope.config.profiles.first(where:{ $0.id == scope.pin }) {
+                    Label("Pinned to " + pin.name + " except in excluded apps.",systemImage:"pin")
+                        .font(.callout).lineLimit(2)
                 }
             } else {
-                Text("Finish any pending changes and resume FLOW to review gestures.").foregroundStyle(.secondary)
+                Text("Finish any pending changes and resume FLOW first.").foregroundStyle(.secondary)
             }
-            HStack {
-                Button(report?.unexpected ?? 0 > 0 ? "Enable anyway" : "Enable gestures") {
-                    guard report?.canStart(SessionScope.dashboard(m,playback:Playback.available),inventory:inventory) == true,
+            Divider()
+            HStack(spacing:14) {
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                if risk || !ready {
+                    Button("Edit gestures") { dismiss(); m.page = .gestures }.buttonStyle(.link)
+                }
+                Button("Turn on") {
+                    guard checked?.canActivate(current:SessionScope.dashboard(m,playback:Playback.available),inventory:inventory) == true,
                           !m.menuPresented else { return }
+                    confirmed = true
+                    dismiss()
                     m.enableLive()
                 }.buttonStyle(PrimaryButton())
-                    .disabled(report?.canStart(scope,inventory:inventory) != true)
-                Text("For this session").foregroundStyle(.secondary)
-                Spacer()
-                Button("Check all gestures") { m.page = .audit }.controlSize(.large)
+                    .disabled(!ready)
             }
-        }.task(id:scope) {
-            report = nil
+        }.padding(24).frame(width:460)
+        .onDisappear {
+            if optedIn && !confirmed && !m.live { m.sound.enabled = false }
+        }
+        .task(id:scope) {
+            checked = nil
             inventory = nil
             guard let scope else { return }
-            async let simulation = SessionRehearsal.run(scope)
             let devices = await HardwareInventory.check(Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ContactSource"))
-            let result = await simulation
             guard !Task.isCancelled, SessionScope.dashboard(m,playback:Playback.available) == scope else { return }
             inventory = devices
-            report = result
+            checked = scope
         }
     }
 }

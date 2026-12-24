@@ -76,7 +76,7 @@ final class MenuSessionTests: XCTestCase {
         let m = workspace()
         m.config.profiles[0].bindings[.top] = .zoom
         let plan = try XCTUnwrap(MenuSession.snapshot(m,playback:false))
-        XCTAssertEqual(plan.issue(plan.routes[2]),"Preview only")
+        XCTAssertEqual(plan.issue(plan.routes[2]),"Unavailable")
         XCTAssertFalse(plan.hasAction)
         XCTAssertFalse(plan.canStart(m,inventory:.found(1,1),playback:false))
         XCTAssertFalse(m.live)
@@ -110,10 +110,9 @@ final class MenuSessionTests: XCTestCase {
         m.config.update(.bottom,app:"*",tuning:.bottomCenter(from:m.config.tuning(for:.bottom,app:"*")))
         let plan = try XCTUnwrap(MenuSession.snapshot(m,playback:true))
         XCTAssertTrue(plan.allowsKeyless)
-        let report = await SessionRehearsal.run(plan.scope)
         for (name,inventory) in [("Ready",HardwareInventory.found(1,1)),("Unavailable",.found(3,2)),("Stale",.missing)] {
             let root = MenuSessionReview(plan:plan,inventory:inventory,current:name != "Stale",
-                                         controls:{ XCTFail("Opened controls") },inspect:{ XCTFail("Opened audit") },confirm:{ XCTFail("Started gestures") },report:report)
+                                         controls:{ XCTFail("Opened controls") },confirm:{ XCTFail("Started gestures") })
                 .frame(width:334).buttonStyle(.plain).padding(16)
                 .environment(\.colorScheme,.dark).background(Color(rgb:0x121620))
             let view = NSHostingView(rootView:root)

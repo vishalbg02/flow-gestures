@@ -4,14 +4,13 @@ import SwiftUI
 struct FlowSurface: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
-    var radius:CGFloat = 17
+    var radius:CGFloat = 14
     private var dark:Bool { scheme == .dark }
     var body:some View {
         let outline = RoundedRectangle(cornerRadius:radius,style:.continuous)
-        outline.fill(Color(rgb:dark ? 0x181f2b:0xffffff))
+        outline.fill(Color(rgb:dark ? 0x19212d:0xffffff))
             .overlay(outline.strokeBorder(contrast == .increased ? Color.primary.opacity(0.5) :
                 (dark ? .white.opacity(0.085) : Color(rgb:0x123363).opacity(0.11)),lineWidth:1))
-            .shadow(color:Color(rgb:0x091e45).opacity(dark ? 0.09:0.045),radius:6,y:3)
     }
 }
 

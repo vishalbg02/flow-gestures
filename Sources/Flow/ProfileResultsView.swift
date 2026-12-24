@@ -9,6 +9,7 @@ struct ProfileResultsView: View {
     var body: some View {
         let results = search.results(in:m.config,pinned:m.pinned)
         VStack(alignment:.leading,spacing:12) {
+            if m.config.profiles.count > 4 || search != ProfileSearch() {
             HStack {
                 Image(systemName:"magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                 TextField("Find an app, tool, gesture or action",text:$search.query)
@@ -33,6 +34,7 @@ struct ProfileResultsView: View {
                 }
                 Button("Clear filters") { search = ProfileSearch() }
                     .disabled(search == ProfileSearch())
+            }
             }
             if let pin = m.config.profiles.first(where:{ $0.id == m.pinned }) {
                 Label("Showing saved rules. Your \(pin.name) pin overrides them except in excluded apps.",systemImage:"pin")
@@ -75,10 +77,12 @@ struct ProfileResultsView: View {
                     Text("Missing app").foregroundStyle(.orange)
                 }
                 Spacer()
+                if m.config.profiles.count > 1 || pinned {
                 Button(pinned ? "Unpin" : "Pin") {
                     m.pinned = pinned ? nil : profile.id
                 }.disabled(profile.excluded || m.runtime.running || m.live)
                     .accessibilityLabel((pinned ? "Unpin " : "Pin ") + profile.name)
+                }
                 Button("Edit") { m.selected = profile.id; m.edit() }.controlSize(.large)
                     .accessibilityLabel("Edit " + profile.name)
             }
@@ -86,7 +90,7 @@ struct ProfileResultsView: View {
                 Label("Excluded · Gestures and shortcut off",systemImage:"pause.circle")
                     .foregroundStyle(.secondary)
             } else {
-                DisclosureGroup(isExpanded:Binding(get:{ expanded == profile.id },set:{ expanded = $0 ? profile.id : nil })) {
+                DisclosureGroup(isExpanded:Binding(get:{ expanded == profile.id || (m.config.profiles.count == 1 && expanded == nil) },set:{ expanded = $0 ? profile.id : "" })) {
                     ForEach(Trigger.allCases) { trigger in
                         Divider()
                         binding(ProfileSearch.Rule(trigger,profile:profile,config:m.config))
@@ -98,7 +102,7 @@ struct ProfileResultsView: View {
                     if let preview = result.preview, expanded != profile.id {
                         binding(preview)
                     } else {
-                        Text(expanded == profile.id ? "Saved rules" : "Show saved rules")
+                        Text(profile.id == "*" ? "Gestures for all apps" : "Gestures for this app")
                     }
                 }
                 let names = profile.tools.map(\.title).joined(separator:"  ·  ")
@@ -116,11 +120,13 @@ struct ProfileResultsView: View {
             VStack(alignment:.leading,spacing:3) {
                 Text("\(ProfileSearch.Rule.title(rule.trigger)) → \(rule.action.rawValue)").fontWeight(.medium)
                 if !rule.instruction.isEmpty {
-                    Text(rule.instruction).font(.callout).foregroundStyle(.secondary)
+                    Text(rule.instruction.replacingOccurrences(of:"Fresh ",with:"Press ")).font(.callout).foregroundStyle(.secondary)
                 }
             }
             Spacer()
-            Text(rule.origin).font(.callout).foregroundStyle(.secondary)
+            if rule.origin != "Default" {
+                Text(rule.origin).font(.callout).foregroundStyle(.secondary)
+            }
         }.accessibilityElement(children:.combine)
     }
 }

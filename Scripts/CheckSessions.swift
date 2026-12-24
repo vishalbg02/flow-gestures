@@ -9,7 +9,7 @@ import FlowCore
         do {
             let url = CommandLine.arguments.dropFirst().first.map { URL(fileURLWithPath:$0) }
             let original = try url.map { try Data(contentsOf:$0) }
-            let config = try url.map { try Storage.load($0) } ?? Config.factory
+            let config = try url.map { try Storage.load($0) } ?? Config.personal
             let passed = await verify(config)
             if let url, try Data(contentsOf:url) != original {
                 print("FAIL settings changed during the run")

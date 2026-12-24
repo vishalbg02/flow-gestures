@@ -52,6 +52,13 @@ extension Config {
         return config
     }()
 
+    /// Start with one consistent set of gestures. Presets are opt-in.
+    package static let personal: Config = {
+        var config = Config.factory
+        config.profiles = Array(config.profiles.prefix(1))
+        return config
+    }()
+
     package func tuning(for edge: Trigger, app: String) -> Tuning {
         profiles.first { $0.id == app }?.tuning?[edge] ?? profiles[0].tuning?[edge]
             ?? Tuning(key:key, fresh:fresh, gain:sensitivity)

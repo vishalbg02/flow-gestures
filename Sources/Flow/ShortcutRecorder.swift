@@ -69,32 +69,27 @@ struct ShortcutSettings:View {
     @State private var note:String?
     var body:some View {
         Card {
-            HStack {
-                Label("Keyboard shortcut",systemImage:"keyboard").font(.headline)
-                Spacer()
-                Toggle("Enable Quick Tools shortcut",isOn:Binding(get:{ m.config.shortcut },set:{ enabled in
+            PreferenceSwitch(title:"Keyboard shortcut",detail:"Open Quick Tools for the app you’re using.",
+                value:Binding(get:{ m.config.shortcut },set:{ enabled in
                     note = m.changeShortcut(to:enabled ? m.shortcutChord:nil)
-                })).labelsHidden().toggleStyle(.switch)
-                    .accessibilityLabel("Enable Quick Tools shortcut")
-                    .disabled(!m.canUseTools || (m.voiceOverEnabled && !m.config.shortcut))
-            }
-            HStack {
+                }),disabled:!m.canUseTools || m.picker != nil || (m.voiceOverEnabled && !m.config.shortcut))
+            Divider()
+            HStack(spacing:12) {
                 ChordCaps(chord:m.shortcutChord)
-                Text(m.shortcutStatus).foregroundStyle(.secondary).lineLimit(2)
                 Spacer()
                 Button("Change…") { note = nil; m.editingShortcut = true }
-                    .accessibilityLabel("Change Quick Tools shortcut").controlSize(.large)
+                    .accessibilityLabel("Change Quick Tools shortcut")
                     .disabled(!m.canUseTools || m.voiceOverEnabled || m.picker != nil)
             }
-            if let note { Label(note,systemImage:"exclamationmark.triangle").foregroundStyle(.orange) }
-            if m.voiceOverEnabled {
-                Text(QuickToolsShortcutState.voiceOverHelp)
+            if let note {
+                Label(note,systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
+            } else if m.voiceOverEnabled {
+                Text(QuickToolsShortcutState.voiceOverHelp).foregroundStyle(.secondary)
                 if m.config.shortcut {
-                    Text("Turn the shortcut off here to prevent it from returning when VoiceOver stops.")
+                    Text("Turn the shortcut off here to keep it off when VoiceOver stops.")
                 }
-            } else {
-                Text("Opens the picker for the active app. Choose a tool before anything launches.")
-                    .foregroundStyle(.secondary)
+            } else if m.config.shortcut && m.shortcutState != .registered {
+                Text(m.shortcutStatus).foregroundStyle(.secondary)
             }
         }.sheet(isPresented:$m.editingShortcut) {
             ShortcutRecorder(initial:m.shortcutChord).environmentObject(m)

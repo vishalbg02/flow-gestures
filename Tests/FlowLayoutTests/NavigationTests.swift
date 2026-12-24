@@ -74,7 +74,7 @@ final class NavigationTests:XCTestCase {
             let scope = SessionScope(config:config,pin:nil,sound:sound,display:1,playback:true,stabilize:false)
             let summary = OverviewSession(scope:scope,appID:"*",appName:"Test",live:false,lastAction:"")
             XCTAssertEqual(summary.available,canMute ? 5:4)
-            XCTAssertEqual(summary.issues,canMute ? ["Preview only"]:["Preview only","Mute unavailable"])
+            XCTAssertEqual(summary.issues,canMute ? ["Unavailable"]:["Unavailable","Mute unavailable"])
         }
     }
 

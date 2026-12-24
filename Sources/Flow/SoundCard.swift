@@ -16,17 +16,18 @@ struct SoundCard: View {
             return warning + "Stop live gestures before enabling sound."
         }
         if sound.status != "Sound controls off" { return sound.status }
-        return "Enable volume and mute for this session."
+        return "Turn on volume and mute for this session."
     }
 
     var body: some View {
-        Card {
+        VStack(alignment:.leading,spacing:0) {
             HStack(spacing:14) {
                 ControlHeading(title:"Sound",symbol:sound.current?.muted == true ? "speaker.slash.fill":"speaker.wave.2.fill",
                                detail:sound.enabled ? "" : inactiveNote,wrap:true)
+                    .frame(minWidth:130,alignment:.leading)
                 if let output = sound.current, sound.enabled {
                     Text(draft.map { "\(Int(($0*100).rounded()))%" } ?? output.levelText)
-                        .font(.headline.monospacedDigit()).contentTransition(.numericText())
+                        .font(.headline.monospacedDigit()).frame(width:45,alignment:.trailing).contentTransition(.numericText())
                         .animation(reduced || m.reduce || start != nil ? nil:.easeOut(duration:0.16),value:output.value)
                     Slider(value:level(output),in:0...1) { editing in
                         if editing {
@@ -42,8 +43,9 @@ struct SoundCard: View {
                     Button {
                         if !disabled { sound.toggleMute(from:output) }
                     } label: {
-                        Label(output.muted ? "Unmute":"Mute",systemImage:output.muted ? "speaker.wave.2":"speaker.slash")
-                    }
+                        Image(systemName:output.muted ? "speaker.wave.2":"speaker.slash").font(.title3)
+                    }.buttonStyle(FlowIconButton()).accessibilityLabel(output.muted ? "Unmute":"Mute")
+                    .help(output.muted ? "Unmute":"Mute").frame(width:50,alignment:.trailing)
                     .disabled(disabled || !output.canMute || sound.pending)
                 } else {
                     Spacer()
@@ -52,15 +54,15 @@ struct SoundCard: View {
                     .toggleStyle(.switch).labelsHidden()
                     .disabled(!sound.enabled && (disabled || m.live))
                     .help("Enable volume and quick mute for this session")
-            }
+            }.frame(minHeight:62)
             if sound.enabled {
                 HStack {
-                    Text(sound.status)
+                    if sound.current?.summary != sound.status { Text(sound.status) }
+                    else if sound.current?.muted == true { Text("Muted") }
+                    else if sound.current?.canMute == false { Text("Mute unavailable") }
                     Spacer()
                     VolumeStripButton().controlSize(.small)
-                    Text(sound.current?.canMute == false ? "Mute unavailable" :
-                        (m.live ? "Live gestures on" : "Buttons only • Gestures off"))
-                }.font(.callout).foregroundStyle(.secondary)
+                }.font(.callout).foregroundStyle(.secondary).padding(.bottom,10)
             }
         }
         .animation(reduced || m.reduce ? nil : .easeInOut(duration:0.2),value:sound.enabled)

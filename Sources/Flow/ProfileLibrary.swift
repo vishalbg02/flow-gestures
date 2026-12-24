@@ -33,8 +33,10 @@ struct Profiles: View {
         switch section {
         case .apps:
             ProfileResultsView()
-            Text("Apps inherit unassigned gestures from Default. Pin a profile to use its rules across apps.")
-                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            if m.config.profiles.count == 1 {
+                Label("Add an app to give it different gestures, or exclude it from FLOW.",systemImage:"plus.app")
+                    .font(.body).foregroundStyle(.secondary).padding(.horizontal,6)
+            }
         case .presets:
             Card {
                 Label("Start with a preset",systemImage:"square.grid.2x2").font(.headline)
@@ -43,14 +45,10 @@ struct Profiles: View {
         case .copies:
             ProfileSnapshotView(review:{ value in review(value,selected:"*") },expanded:true)
         }
-        Divider()
-        HStack {
-            Text("Share profiles").font(.headline)
-            Spacer()
-            Button("Import…") { m.importFile() }
-            Button("Export…") { m.exportFile() }
+        if section == .copies {
+            Text("Exports include app names, links and shortcuts. Only share them with people you trust.")
+                .foregroundStyle(.secondary)
         }
-        Text("Exports include app identifiers, links and shortcut names. Imported profiles keep the global keyboard shortcut off. Review each target before saving.").foregroundStyle(.secondary)
     }
 
     private var presets: some View {
@@ -216,7 +214,7 @@ struct ProfileReviewView: View {
         case .volumeAndMute: break
         }
         if value.profiles.contains(where:{ !$0.excluded && $0.bindings.values.contains(.zoom) }) {
-            checks.append("Zoom is available in practice only.")
+            checks.append("Zoom is unavailable. Choose another action.")
         }
         if m.stabilize && !AXIsProcessTrusted() { checks.append("Pointer stabilization needs Accessibility access.") }
         if value.shortcut && m.shortcutState == .unavailable {
@@ -235,7 +233,7 @@ struct ProfileReviewView: View {
         VStack(alignment:.leading,spacing:12) {
             DraftComparisonView(impacts:impacts,baseline:m.config,draft:$value,selected:$selected,
                                 tab:$tab,filter:$filter,pinned:m.pinned != nil)
-            Text("Preview only. Saving applies the entire draft, including profiles outside the comparison, and keeps one backup.").foregroundStyle(.secondary)
+            Text("Saving applies all changes. You can undo them in Settings.").foregroundStyle(.secondary)
                 .fixedSize(horizontal:false,vertical:true)
             ExclusionReview(baseline:m.config,value:$value)
             if let last = replacement, last.selection == value {
@@ -274,9 +272,6 @@ struct ProfileReviewView: View {
                     let targets = value.activationTargets(edge,baseline:m.config)
                     if !targets.isEmpty { activationScope(edge,targets:targets) }
                 }
-            }
-            if impacts.contains(where:{ $0.rows.contains { Studio.edges.contains($0.trigger) && $0.changed } }) {
-                Text("Simulated movements use each rule’s intended slides and the same six controls. Sound is simulated.").font(.callout).foregroundStyle(.secondary)
             }
             if value == m.config { Text("No changes to save. Choose a gesture to compare apps.") }
             if !shortcuts.isEmpty {
@@ -372,7 +367,7 @@ struct ProfileReviewView: View {
                     }.disabled(impact.new == nil && value.profiles.count == 100)
                 }
                 if impact.new != nil {
-                    Button("Edit bindings") { selected = profile.id; tab = 0 }.buttonStyle(.link)
+                    Button("Edit gestures") { selected = profile.id; tab = 0 }.buttonStyle(.link)
                 }
             }
             if profile.id != "*" {
@@ -432,21 +427,6 @@ struct ProfileReviewView: View {
         }
     }
 
-    @ViewBuilder private func movementCheck(_ edge: Trigger, app: String) -> some View {
-        let before = ActivationReview.evaluate(m.config,edge:edge,app:app)
-        let after = ActivationReview.evaluate(value,edge:edge,app:app)
-        if let after {
-            let risky = after.intended < 2 || !after.conflicts.isEmpty
-            let summary = before.map { "\($0.intended) → \(after.intended) of 2 slides · \($0.conflicts.count) → \(after.conflicts.count) of 6 unintended matches" }
-                ?? "\(after.intended)/2 slides · \(after.conflicts.count)/6 unintended matches"
-            Label(summary,systemImage:risky ? "exclamationmark.triangle" : "checkmark.circle")
-                .foregroundStyle(risky ? warning : Color.secondary).font(.callout).fixedSize(horizontal:false,vertical:true)
-            if !after.conflicts.isEmpty {
-                Text(after.conflicts.joined(separator:" · ")).foregroundStyle(.secondary).font(.callout)
-            }
-        }
-    }
-
     private func binding(_ row: BindingChange, profile: Profile, device: RuleReadiness) -> some View {
         let options = value.profiles.filter { $0.id != "*" && !$0.excluded && $0.bindings[row.trigger] == nil }
         return VStack(alignment:.leading,spacing:4) {
@@ -480,13 +460,6 @@ struct ProfileReviewView: View {
             ForEach(device.warnings(for:row,in:value),id:\.self) { message in
                 Label(message,systemImage:"exclamationmark.triangle")
                     .font(.callout).foregroundStyle(warning).fixedSize(horizontal:false,vertical:true)
-            }
-            if row.changed && Studio.edges.contains(row.trigger) {
-                if value.profiles.count <= 10 || profile.id == selected {
-                    movementCheck(row.trigger,app:profile.id)
-                } else {
-                    DisclosureGroup("Simulate movements") { movementCheck(row.trigger,app:profile.id) }
-                }
             }
         }.padding(10).background(.primary.opacity(0.035),in:RoundedRectangle(cornerRadius:10))
     }

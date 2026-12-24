@@ -75,7 +75,7 @@ final class SetupTurnTests:XCTestCase {
         let plan = try XCTUnwrap(SetupTurns.check(m.config))
         for dark in [true,false] {
             m.dark = dark
-            let root = SetupTurnPreview(plan:plan,tried:.constant(false))
+            let root = SetupTurnPreview(config:plan.preview)
                 .environmentObject(m).frame(width:498).padding(14)
                 .environment(\.colorScheme,dark ? .dark:.light).background(Color(rgb:dark ? 0x121620:0xf8faff))
             let view = NSHostingView(rootView:root)

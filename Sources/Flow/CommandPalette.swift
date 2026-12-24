@@ -3,7 +3,7 @@ import FlowCore
 
 struct FlowCommand: Identifiable, Equatable {
     enum Destination:Hashable {
-        case page(Page), settings(PreferencePane), practice(Trigger), pin(String?), pause, picker
+        case page(Page), settings(PreferencePane), gesture(Trigger), pin(String?), pause, picker
     }
     let id: Destination
     let title, detail, icon, keywords: String
@@ -14,54 +14,45 @@ struct FlowCommand: Identifiable, Equatable {
             let stopsLive:Bool
             switch id {
             case .page(let page): stopsLive = page.isPracticePage
-            case .practice: stopsLive = true
+            case .gesture: stopsLive = false
             default: stopsLive = false
             }
             let warning = m.live && stopsLive ? "Stops live gestures · " : ""
             commands.append(Self(id:id,title:text,detail:warning + detail,icon:icon,keywords:keywords))
         }
         if !m.paused {
-            add(.page(.setup),"Learn FLOW","Follow a guided setup and preview a gesture","book",
+            add(.page(.setup),"Learn FLOW","See how to move your finger along each edge","book",
                 "help tutorial beginner basics getting started guide how to use flow set up")
             add(.page(.controls),"Controls","Start gestures or adjust volume, brightness and media",Page.controls.icon,
                 "review rules enable disable stop turn on off live sound audio mute music playback play pause skip tracks display windows")
-            add(.page(.audit),"Check all gestures","Simulate rules or review everyday use test results",Page.audit.icon,
-                "audit history accidental activation reliability")
             add(.picker,"Open Quick Tools","Choose a tool for the frontmost app","bolt")
-            add(.page(.gestures),"Gestures","Preview a movement or change your gesture rules",Page.gestures.icon,
+            add(.page(.gestures),"Gestures","Change what each edge does",Page.gestures.icon,
                 "edit configure activation modifier key hold slide inward turn trackpad edge width")
             add(.page(.profiles),"Profiles","Set app rules, exclude apps or import and export profiles",Page.profiles.icon,
                 "per app specific settings disable ignore exclusions presets backup restore")
             add(.page(.tools),"Edit Quick Tools","Manage shortcuts, app links and workflows",Page.tools.icon,
                 "add remove change configure websites")
-            add(.page(.overview),"Overview","See your current profile and gesture assignments",Page.overview.icon,"home dashboard")
-            add(.page(.test),"Test Gesture","Practice one movement at a time",Page.test.icon,"try trackpad")
-            add(.page(.compare),"Compare gestures","See how straight slides and inward turns differ",Page.compare.icon,"activation methods")
         }
-        add(.page(.settings),"Settings","Appearance, login, menu bar and VoiceOver check",Page.settings.icon,
-            "preferences dark light mode theme open at launch startup hide dock icon reduce motion voiceover voice over speech check")
+        add(.page(.settings),"Settings","Appearance, login and menu bar",Page.settings.icon,
+            "preferences dark light mode theme open at launch startup hide dock icon reduce motion accessibility")
         if !m.paused {
             add(.settings(.feedback),"Slide feedback","Haptics, level display and pointer stabilization","waveform.path",
                 "settings fine steps precision hud cursor stabilize haptic ticks")
             add(.settings(.tools),"Quick Tools shortcut","Keyboard shortcut and screen edges","keyboard",
                 "settings control option space shortcuts hotkey")
-            add(.settings(.updates),"Updates","Check the current version and upgrade options","shippingbox",
-                "settings homebrew uninstall remove source archive")
-            add(.settings(.recovery),"Settings recovery","Practice, review backups or restore factory settings","clock.arrow.circlepath",
-                "reset undo previous")
+            add(.settings(.recovery),"Settings recovery","Review backups or restore defaults","clock.arrow.circlepath",
+                "reset undo previous factory")
         }
-        add(.page(.diagnostics),"Diagnostics","Check permissions, device status and practice reports",Page.diagnostics.icon,
-            "accessibility support troubleshoot problems not working hardware")
         if !m.paused {
             for edge in Studio.edges + [.corner,.media] {
                 let route = LiveRoute(edge,config:m.config,app:m.selected,pinned:nil)
-                add(.practice(edge),"Practice " + edge.rawValue.lowercased(),
+                add(.gesture(edge),"Edit " + edge.rawValue.lowercased(),
                     "\(m.profile.name) · \(route.match.action.rawValue) · \(route.instruction)",route.match.action.icon,
                     edge.doubleTap ? "try test doubletap" : "try test slide swipe")
             }
             if m.pinned != nil { add(.pin(nil),"Use automatic profiles","Follow the frontmost app","pin.slash","unpin release pin") }
-            for p in m.config.profiles where !p.excluded && m.pinned != p.id {
-                add(.pin(p.id),"Pin " + p.name,"Use this profile until unpinned · " + (p.id == "*" ? "Default" : p.id),"pin")
+            for p in m.config.profiles where m.config.profiles.count > 1 && !p.excluded && m.pinned != p.id {
+                add(.pin(p.id),"Pin " + p.name,"Use this profile across apps until you unpin it","pin")
             }
         }
         add(.pause,m.paused ? "Resume FLOW":"Pause FLOW",
@@ -99,11 +90,15 @@ struct FlowCommand: Identifiable, Equatable {
             m.page = .settings
         case .page(let p):
             if p == .settings { m.preferencesPane = .general }
-            if p == .test { m.guided = false }
-            if p == .compare && !m.edge.vertical { m.edge = .right }
             m.page = p
-        case .practice(let edge):
-            m.guided = false; m.edge = edge; m.page = .test
+        case .gesture(let edge):
+            if edge.doubleTap {
+                m.page = .profiles
+                m.edit()
+            } else {
+                m.edge = edge
+                m.page = .gestures
+            }
         case .pin(let target):
             m.pinned = target
             m.notice = target.flatMap { id in m.config.profiles.first { $0.id == id }?.name }
@@ -164,7 +159,7 @@ struct CommandPalette: View {
             ScrollViewReader { scroll in
                 ScrollView {
                     if commands.isEmpty {
-                        Text(m.paused ? "FLOW is paused. Search for “resume”, “settings” or “diagnostics”." :
+                        Text(m.paused ? "FLOW is paused. Search for “resume” or “settings”." :
                                 "No matches. Try “help”, “right edge” or “dark mode”.")
                             .foregroundStyle(.secondary).padding(.top,40)
                     }

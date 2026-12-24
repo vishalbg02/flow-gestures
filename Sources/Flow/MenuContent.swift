@@ -66,7 +66,6 @@ struct MenuContent: View {
     @State private var volume = LevelEdit<SoundSnapshot>()
     @State private var brightness = LevelEdit<ScreenLevel>()
     @State private var review:MenuSession?
-    @State private var report:SessionRehearsal?
     @State private var inventory:HardwareInventory?
     private var busy:Bool { m.showingEveryday || m.everyday.running || session.running || session.capturing || m.draft != nil || m.picker != nil }
     private var locked:Bool { busy || m.paused || m.needsRecovery || m.page.isPracticePage || m.volumeStrip.visible }
@@ -90,11 +89,11 @@ struct MenuContent: View {
         return m.liveNote
     }
     private var status:String {
-        if m.showingEveryday { return "Everyday test" }
+        if m.showingEveryday { return "Busy" }
         if m.paused { return m.needsRecovery ? "Recovery" : "Paused" }
         if m.live { return "Stop gestures" }
         if review != nil { return "Cancel" }
-        if session.running || session.capturing { return "Practice" }
+        if session.running || session.capturing { return "Busy" }
         if m.page.isPracticePage { return "Open controls" }
         if m.draft != nil { return "Editing" }
         if m.picker != nil { return "Quick Tools" }
@@ -104,7 +103,7 @@ struct MenuContent: View {
     private func show(_ page:Page? = nil) {
         if let page {
             guard !busy else { return }
-            if page.isPracticePage && m.live { m.endLive("Stopped for practice") }
+            if page.isPracticePage && m.live { m.endLive() }
             if page == .gestures { m.selected = profile.id; m.edge = edge }
             m.page = page
         }
@@ -115,7 +114,6 @@ struct MenuContent: View {
 
     private func cancelReview() {
         review = nil
-        report = nil
         inventory = nil
         clearLevels()
     }
@@ -168,22 +166,17 @@ struct MenuContent: View {
                 .accessibilityValue(profile.excluded ? "Excluded, " + profile.name :
                     (m.pinned == nil ? "Automatic, " : "Pinned, ") + profile.name)
             }.font(.callout).padding(.horizontal,3).frame(height:20)
-            if m.showingEveryday {
-                EverydayMenu(session:m.everyday)
-            } else if let plan = review {
+            if let plan = review {
                 MenuSessionReview(plan:plan,inventory:inventory,current:MenuSession.snapshot(m,playback:Playback.available) == plan,
-                                  controls:{ show(.controls) },inspect:{ show(.audit) },confirm:{
-                    guard review == plan, report?.canStart(plan.scope,inventory:inventory) == true,
+                                  controls:{ show(.controls) },confirm:{
+                    guard review == plan,
                           plan.canStart(m,inventory:inventory,playback:Playback.available) else { return }
                     cancelReview()
                     m.enableLive()
-                },report:report).task(id:plan) {
+                }).task(id:plan) {
                     guard review == plan, plan.hasAction, MenuSession.snapshot(m,playback:Playback.available) == plan else { return }
-                    async let simulation = SessionRehearsal.run(plan.scope)
                     let result = await HardwareInventory.check(Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ContactSource"))
-                    let check = await simulation
                     guard !Task.isCancelled, review == plan else { return }
-                    report = check
                     inventory = result
                 }
             } else {
@@ -232,7 +225,7 @@ struct MenuContent: View {
         if m.paused {
             Label("Paused. Resume to use the controls.",systemImage:"pause.circle").font(.callout).foregroundStyle(secondary)
         } else if m.page.isPracticePage {
-            Label("Live controls are off during practice.",systemImage:"hand.raised").font(.callout).foregroundStyle(secondary)
+            Label("Open Controls to use your gestures.",systemImage:"hand.raised").font(.callout).foregroundStyle(secondary)
         } else if m.live || (!locked && m.liveNote != "Off") {
             Label(sessionNote,
                   systemImage:m.live && !profile.excluded ? "waveform":"info.circle")
@@ -282,13 +275,6 @@ struct MenuContent: View {
             }
             Button("Refresh devices") { if interactive { clearLevels(); m.refreshDevices() } }.disabled(locked || review != nil)
             Button("Controls") { show(.controls) }.disabled(busy)
-            Button("Check all gestures") { show(.audit) }.disabled(busy || m.paused)
-            Button("Guided setup") { show(.setup) }.disabled(busy || m.paused)
-            Button("Diagnostics") { show(.diagnostics) }.disabled(busy)
-            Divider()
-            Text(m.shortcutChord.label + " · " + m.shortcutStatus)
-            Text(AXIsProcessTrusted() ? "Accessibility allowed":"Accessibility optional for stabilization")
-            Text("Setup works without Input Monitoring")
             Divider()
             Button("Quit FLOW") { NSApp.terminate(nil) }.keyboardShortcut("q")
         } label: { Image(systemName:"ellipsis.circle").font(.title3).frame(width:22,height:28) }

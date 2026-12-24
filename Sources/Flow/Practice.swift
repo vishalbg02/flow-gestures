@@ -146,71 +146,76 @@ struct Practice: View {
 
 enum PreferencePane:String,CaseIterable {
     case general = "General", feedback = "Feedback", tools = "Quick Tools", updates = "Updates", recovery = "Recovery"
+
+    static let visible: [Self] = [.general, .feedback, .tools, .recovery]
+    var destination: Self { Self.visible.contains(self) ? self : .general }
 }
 
 struct Preferences: View {
     @EnvironmentObject var m: Workspace
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
     var body: some View {
-        if m.paused { PausedRecoveryView() }
-        Picker("Settings section",selection:$m.preferencesPane) {
-            ForEach(PreferencePane.allCases,id:\.self) { pane in
-                Text(pane.rawValue).tag(pane)
-            }
-        }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
-            .accessibilityLabel("Settings section")
-        PreferenceContent(selection:m.preferencesPane)
+        VStack(alignment:.leading,spacing:18) {
+            if m.paused { PausedRecoveryView() }
+            Picker("Settings section",selection:Binding(
+                get:{ m.preferencesPane.destination },set:{ m.preferencesPane = $0 }
+            )) {
+                ForEach(PreferencePane.visible,id:\.self) { pane in
+                    Text(pane.rawValue).tag(pane)
+                }
+            }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
+                .accessibilityLabel("Settings section")
+                .frame(maxWidth:.infinity,alignment:.center)
+            PreferenceContent(selection:m.preferencesPane.destination)
+                .id(m.preferencesPane.destination)
+                .transition(.opacity)
+        }
+        .animation(reduce || m.reduce ? nil:.easeOut(duration:0.15),value:m.preferencesPane.destination)
+        .frame(maxWidth:704).frame(maxWidth:.infinity)
     }
 }
 
 struct PreferenceContent:View {
     @EnvironmentObject var m:Workspace
     let selection:PreferencePane
+
     var body:some View {
         switch selection {
-        case .general:
+        case .general, .updates:
             MaintenanceView()
-            voiceOver
         case .feedback:
             FeedbackSettings()
         case .tools:
             ShortcutSettings()
             ScreenEdgeSettings()
-        case .updates:
-            MaintenanceView(updates:true)
         case .recovery:
             recovery
         }
     }
 
-    @ViewBuilder private var voiceOver:some View {
-        // Leaving the app to enable VoiceOver must never leave the sample
-        // check running alongside live effects. Swapping branches resets it.
-        if m.live {
-            Card {
-                Label("VoiceOver check",systemImage:"accessibility").font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Stop background gestures before trying the sample slider. This also turns off sound controls and pointer stabilization.")
-                Button("Stop background gestures") { m.endLive() }
+    private var recovery:some View {
+        Card {
+            Text("Restore settings").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("Review the changes before you save. You can cancel and keep your current settings.")
+                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Divider()
+            PreferenceRow(title:"Previous settings",detail:m.canUndo
+                ? "Go back to the version before your last change."
+                : "A backup will appear here after your next change.") {
+                Button("Review…") { m.reviewPreviousSettings() }
+                    .accessibilityLabel("Review previous settings")
+                    .disabled(!m.canUndo || m.paused || m.needsRecovery)
             }
-        } else {
-            VoiceOverGuide(enabled:m.voiceOverEnabled)
+            Divider()
+            PreferenceRow(title:"Original settings",detail:"Restore FLOW’s default gestures, app profiles and tools.") {
+                Button("Review…") {
+                    m.selected = "*"
+                    m.editorTab = 3
+                    m.draft = m.initialConfig
+                }.accessibilityLabel("Review original settings").disabled(m.needsRecovery)
+            }
         }
-    }
-
-    @ViewBuilder private var recovery:some View {
-        Card {
-            Label("Practice",systemImage:"hand.draw").font(.headline)
-            Text("Right edge  ·  \(m.config.tuning(for:.right,app:m.selected).caption)  ·  \(Int((m.config.width*100).rounded()))% edge width")
-            Button("Configure gestures…") { m.edit() }
-            Button("Run guided confirmation") { m.guided = true; m.page = .test }.disabled(m.paused)
-        }
-        Card {
-            Label("Settings recovery",systemImage:"clock.arrow.circlepath").font(.headline)
-            Text("Review a copy before replacing your settings.").foregroundStyle(.secondary)
-            Button("Review previous settings…") { m.reviewPreviousSettings() }.disabled(!m.canUndo || m.paused)
-            Button("Review factory settings…") { m.selected = "*"; m.editorTab = 3; m.draft = Config.factory }.disabled(m.needsRecovery)
-        }
-        Button("Diagnostics") { m.page = .diagnostics }
     }
 }
 struct Diagnostics: View {

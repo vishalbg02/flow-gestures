@@ -96,7 +96,8 @@ final class SetupTests: XCTestCase {
         let m = Workspace(file:url,appearance:true)
         m.reduce = true
         let snapshot = m.config
-        for pane in PreferencePane.allCases.reversed() {
+        XCTAssertFalse(PreferencePane.visible.contains(.updates))
+        for pane in PreferencePane.visible.reversed() {
             let target:FlowCommand.Destination = pane == .general ? .page(.settings) : .settings(pane)
             let command = try XCTUnwrap(FlowCommand.results("",in:m).first { $0.id == target })
             command.perform(in:m)

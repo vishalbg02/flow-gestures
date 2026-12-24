@@ -14,11 +14,10 @@ final class CommandPaletteTests:XCTestCase {
             "edit quick tools":.page(.tools), "open quick tools":.picker,
             "dark mode":.page(.settings), "menu bar":.page(.settings),
             "open at login":.page(.settings), "reduce motion":.page(.settings),
-            "voiceover":.page(.settings), "voice over check":.page(.settings), "control option space":.settings(.tools),
-            "pointer stabilization":.settings(.feedback), "homebrew":.settings(.updates), "factory reset":.settings(.recovery), "accessibility":.page(.diagnostics),
-            "support report":.page(.diagnostics), "not working":.page(.diagnostics),
-            "top-right double-tap":.practice(.corner), "bottom doubletap":.practice(.media),
-            "swipe left":.practice(.left), "pause":.pause
+            "control option space":.settings(.tools), "pointer stabilization":.settings(.feedback),
+            "factory reset":.settings(.recovery), "accessibility":.page(.settings),
+            "top-right double-tap":.gesture(.corner), "bottom doubletap":.gesture(.media),
+            "swipe left":.gesture(.left), "pause":.pause
         ]
         for (text,destination) in searches {
             XCTAssertEqual(FlowCommand.results(text,in:m).first?.id,destination,text)
@@ -26,14 +25,19 @@ final class CommandPaletteTests:XCTestCase {
         XCTAssertTrue(FlowCommand.results("...",in:m).isEmpty)
         let menu = FlowCommand.results("",in:m)
         XCTAssertEqual(Set(menu.map(\.id)).count,menu.count)
-        for page in Page.allCases { XCTAssertTrue(menu.contains { $0.id == .page(page) }) }
+        for page in Page.allCases {
+            XCTAssertEqual(menu.contains { $0.id == .page(page) }, Page.sidebar.contains(page) || page == .setup)
+        }
+        for phrase in ["homebrew","voice over check","support report","diagnostics","test gesture","compare"] {
+            XCTAssertTrue(FlowCommand.results(phrase,in:m).isEmpty,phrase)
+        }
         let learn = try XCTUnwrap(menu.first)
         XCTAssertEqual(learn.title,"Learn FLOW")
         learn.perform(in:m)
         XCTAssertEqual(m.page,.setup)
         m.edge = .bottom
-        try XCTUnwrap(FlowCommand.results("compare",in:m).first).perform(in:m)
-        XCTAssertEqual(m.page,.compare)
+        try XCTUnwrap(FlowCommand.results("edit right",in:m).first).perform(in:m)
+        XCTAssertEqual(m.page,.gestures)
         XCTAssertEqual(m.edge,.right)
         XCTAssertFalse(m.live || m.runtime.running || m.sound.enabled || m.stabilize)
         XCTAssertFalse(FileManager.default.fileExists(atPath:file.path))
@@ -75,7 +79,7 @@ final class CommandPaletteTests:XCTestCase {
         let menu = FlowCommand.results("",in:m)
         for command in menu {
             switch command.id {
-            case .practice: XCTAssertTrue(command.detail.hasPrefix("Stops live gestures"))
+            case .gesture: XCTAssertFalse(command.detail.hasPrefix("Stops live gestures"))
             case .page(let page): XCTAssertEqual(command.detail.hasPrefix("Stops live gestures"),page.isPracticePage)
             default: break
             }
@@ -96,18 +100,18 @@ final class CommandPaletteTests:XCTestCase {
         let m = Workspace(file:file,appearance:true)
         let results = FlowCommand.results("RIGHT vol",in:m)
         let command = try XCTUnwrap(results.first)
-        XCTAssertEqual(command.id,.practice(.right))
+        XCTAssertEqual(command.id,.gesture(.right))
         command.perform(in:m)
-        XCTAssertEqual(m.page,.test)
+        XCTAssertEqual(m.page,.gestures)
         XCTAssertFalse(m.runtime.running)
         XCTAssertFalse(m.live)
         XCTAssertFalse(m.sound.enabled)
-        XCTAssertFalse(m.guided)
         XCTAssertTrue(FlowCommand.results("no such command",in:m).isEmpty)
-        let key = try XCTUnwrap(FlowCommand.results("check gestures",in:m).first)
-        key.perform(in:m)
-        XCTAssertEqual(m.page,.audit)
-        m.enableLive()
+        XCTAssertTrue(FlowCommand.results("check gestures",in:m).isEmpty)
+        let taps = try XCTUnwrap(FlowCommand.results("bottom doubletap",in:m).first)
+        taps.perform(in:m)
+        XCTAssertEqual(m.page,.profiles)
+        XCTAssertEqual(m.draft,m.config)
         XCTAssertFalse(m.live)
         XCTAssertFalse(FileManager.default.fileExists(atPath:file.path))
     }
@@ -131,7 +135,7 @@ final class CommandPaletteTests:XCTestCase {
         try XCTUnwrap(FlowCommand.results("automatic",in:m).first).perform(in:m)
         XCTAssertNil(m.pinned)
         m.paused = true
-        XCTAssertTrue(FlowCommand.results("",in:m).allSatisfy { [.pause,.page(.settings),.page(.diagnostics)].contains($0.id) })
+        XCTAssertTrue(FlowCommand.results("",in:m).allSatisfy { [.pause,.page(.settings)].contains($0.id) })
         cmd.perform(in:m)
         XCTAssertNil(m.pinned)
         XCTAssertFalse(FileManager.default.fileExists(atPath:file.path))

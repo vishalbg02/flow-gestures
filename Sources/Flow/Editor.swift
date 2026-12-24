@@ -35,7 +35,7 @@ struct Editor: View {
                 }.frame(maxWidth:230)
             }
             Picker("Section",selection:$tab) {
-                Text("Bindings").tag(0); Text("Quick Tools").tag(1); Text("Trackpad").tag(2); Text("Check changes").tag(3)
+                Text("Gestures").tag(0); Text("Quick Tools").tag(1); Text("Trackpad").tag(2); Text("Check changes").tag(3)
             }.labelsHidden().pickerStyle(.segmented).controlSize(.large).accessibilityLabel("Editor section")
             ScrollView {
                 VStack(alignment:.leading,spacing:tab == 0 ? 10:15) {
@@ -107,8 +107,8 @@ struct Editor: View {
                         Text(match.action.rawValue).font(.callout).foregroundStyle(.secondary)
                     }
                     Picker(trigger.rawValue,selection:Binding<Action?>(get:{profile.bindings[trigger]},set:{value.profiles[index].bindings[trigger] = $0})) {
-                        if index > 0 { Text("Inherit Default").tag(nil as Action?) }
-                        ForEach(trigger.choices,id:\.self) { a in Text(a.rawValue).tag(Optional(a)) }
+                        if index > 0 { Text("Use default").tag(nil as Action?) }
+                        ForEach(trigger.choices.filter { $0 != .zoom || profile.bindings[trigger] == .zoom },id:\.self) { a in Text(a.rawValue).tag(Optional(a)) }
                     }.labelsHidden().frame(width:205).disabled(profile.excluded)
                 }
             }
@@ -131,10 +131,10 @@ struct Editor: View {
                 }
             }
             Text(index == 0 ?
-                 "Swaps inherited actions across apps. Zones and activation stay on their original sides." :
-                 "Swaps actions for this app only. Undo restores each side’s original binding.")
+                 "Swapping sides changes the actions. The gesture area and movement stay the same." :
+                 "Swapping sides changes only this app.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            Text("Disabled blocks inheritance. The top-right corner takes priority over adjacent slides.")
+            Text("Choose Disabled to turn a gesture off. A double tap in the top-right corner takes priority.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
     }

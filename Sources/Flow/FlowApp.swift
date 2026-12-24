@@ -3,7 +3,7 @@ import FlowCore
 
 @main
 struct FlowApp: App {
-    @StateObject private var model = Workspace()
+    @StateObject private var model = Workspace(initialConfig:.personal)
     @Environment(\.scenePhase) private var phase
     @Environment(\.openWindow) private var openWindow
     var body: some Scene {

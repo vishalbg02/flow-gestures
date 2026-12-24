@@ -48,7 +48,8 @@ struct Dashboard: View {
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
-            let visible = sidebarState.shown(width:width)
+            let welcome = m.page == .setup && !m.paused
+            let visible = !welcome && sidebarState.shown(width:width)
             let sidebarWidth = sidebarState.width(in:width,translation:resize)
             let detailWidth = width - (visible ? sidebarWidth : 0)
             let wide = detailWidth >= 1021
@@ -70,9 +71,10 @@ struct Dashboard: View {
                         .transition(still ? .identity:.move(edge:.leading))
                 }
                 VStack(spacing:0) {
-                    header(width:width,visible:visible,narrow:detailWidth < 675)
-                        .frame(height:geo.size.height < 690 ? 57:69)
-                    Color.primary.opacity(0.075).frame(height:1)
+                    if !welcome {
+                        header(width:width,visible:visible,narrow:detailWidth < 675)
+                            .frame(height:geo.size.height < 690 ? 54:62)
+                    }
                     if !m.notice.isEmpty {
                         HStack { Text(m.notice); Spacer(); Button("Dismiss") { m.notice = "" }.buttonStyle(.link) }
                             .padding(10).background(.quaternary)
@@ -80,26 +82,36 @@ struct Dashboard: View {
                     Group {
                         if m.paused && m.page != .settings && m.page != .diagnostics {
                             PausedRecoveryView().frame(maxWidth:.infinity,maxHeight:.infinity)
+                        } else if welcome {
+                            ScrollView {
+                                SetupView().frame(maxWidth:740)
+                                    .padding(.horizontal,32).padding(.top,40).padding(.bottom,24)
+                                    .frame(maxWidth:.infinity,minHeight:geo.size.height)
+                            }
                         } else if m.page == .gestures {
                             GestureStudio()
                         } else {
                             ScrollView {
                                 VStack(alignment:.leading,spacing:18) {
                                     switch m.page {
+                                    #if DEBUG
                                     case .overview: Home()
-                                    case .controls: Controls(wide:wide)
-                                    case .gestures: EmptyView()
-                                    case .profiles: Profiles()
                                     case .test: Practice(session:m.runtime)
                                     case .compare: Comparison()
                                     case .audit: GestureAuditView()
-                                    case .setup: SetupView()
-                                    case .settings: Preferences()
                                     case .diagnostics: Diagnostics()
+                                    #else
+                                    case .overview, .test, .compare, .audit, .diagnostics: Controls(wide:wide)
+                                    #endif
+                                    case .controls: Controls(wide:wide)
+                                    case .gestures: EmptyView()
+                                    case .profiles: Profiles()
+                                    case .setup: EmptyView()
+                                    case .settings: Preferences()
                                     case .tools: ToolShelf()
                                     }
                                 }.frame(maxWidth:m.page == .controls && wide ? 1230 : wide ? 920 : 780,alignment:.leading)
-                                    .padding(wide ? 32 : 28).frame(maxWidth:.infinity)
+                                    .padding(.horizontal,wide ? 32 : 26).padding(.top,12).padding(.bottom,26).frame(maxWidth:.infinity)
                             }
                         }
                     }
@@ -124,7 +136,7 @@ struct Dashboard: View {
             sidebarState.compactOpen = false
             m.stop()
             if page == .gestures && m.edge.doubleTap { m.edge = .right }
-            if page == .test || page == .compare || page == .audit || page == .setup { m.endLive("Stopped for practice") }
+            if page.isPracticePage { m.endLive() }
         }
         .onChange(of:m.selected) { _,_ in m.stop() }
         .onAppear {
@@ -135,9 +147,11 @@ struct Dashboard: View {
             }
             m.showPicker = { openWindow(id:"picker") }
         }
+        #if DEBUG
         .sheet(isPresented:$m.showingEveryday) {
             EverydayView(session:m.everyday).environmentObject(m)
         }
+        #endif
         .sheet(isPresented:$commands) { CommandPalette().environmentObject(m) }
         .sheet(item:Binding(get:{m.draft.map { DraftBox(value:$0) }},set:{if $0 == nil { m.draft = nil }})) { box in
             Editor(value:box.value,selected:m.selected,tab:m.editorTab).environmentObject(m)
@@ -154,15 +168,14 @@ struct Dashboard: View {
 
     func sidebar(short:Bool) -> some View {
         VStack(alignment:.leading,spacing:5) {
-            Button { sidebarState.compactOpen = false; m.page = .overview } label: { Wordmark().frame(height:40).fixedSize() }
-                .buttonStyle(.plain).accessibilityLabel("FLOW overview").padding(.top,short ? 33:43).padding(.leading,3).padding(.bottom,short ? 6:22)
-            ForEach([Page.controls,.overview,.gestures,.test,.profiles,.tools,.settings],id:\.self) { item in
-                if item == .profiles || item == .settings { Divider().opacity(0.65).padding(.horizontal,10).padding(.vertical,short ? 4:10) }
-                let current = item == m.page || (m.page == .compare && item == .gestures) || (m.page == .audit && item == .test) || (m.page == .diagnostics && item == .settings)
+            Button { sidebarState.compactOpen = false; m.page = .controls } label: { Wordmark().frame(height:32).fixedSize() }
+                .buttonStyle(.plain).accessibilityLabel("FLOW Controls").padding(.top,short ? 38:48).padding(.leading,9).padding(.bottom,short ? 13:24)
+            ForEach(Page.sidebar,id:\.self) { item in
+                if item == .settings { Divider().opacity(0.65).padding(.horizontal,10).padding(.vertical,short ? 4:10) }
+                let current = item == m.page
                 Button {
                     sidebarState.compactOpen = false
                     if m.page != item {
-                        if item == .test { m.guided = false; if m.edge.doubleTap { m.edge = .right } }
                         m.notice = ""; m.page = item
                     }
                 } label: {
@@ -175,12 +188,7 @@ struct Dashboard: View {
                 }.buttonStyle(NavStyle(selected:current,dark:m.dark,navigation:navigation,still:still))
                     .accessibilityAddTraits(current ? .isSelected : [])
             }
-            GeometryReader { gap in
-                if gap.size.height > 70 {
-                    FlowStrands().frame(height:min(155,gap.size.height - 10))
-                        .frame(maxHeight:.infinity,alignment:.bottom)
-                }
-            }.padding(.horizontal,-13)
+            Spacer(minLength:10)
             Button {
                 sidebarState.compactOpen = false
                 m.page = .setup
@@ -206,7 +214,7 @@ struct Dashboard: View {
                     .accessibilityLabel(m.paused ? "Resume FLOW":"Pause FLOW")
             }.padding(.horizontal,9).padding(.vertical,11)
         }.padding(.horizontal,13).padding(.bottom,10)
-            .background(LinearGradient(colors:m.dark ? [Color(rgb:0x161e2c),Color(rgb:0x101929)]:[Color(rgb:0xfafcff),Color(rgb:0xe8effa)],startPoint:.top,endPoint:.bottom))
+            .background(Color(rgb:m.dark ? 0x141c28:0xeaf0f8))
     }
 
     private func header(width:CGFloat,visible:Bool,narrow:Bool) -> some View {
@@ -228,11 +236,6 @@ struct Dashboard: View {
                 }.buttonStyle(FlowIconButton()).help(m.paused ? "Resume FLOW":"Pause FLOW")
                     .accessibilityLabel(m.paused ? "Resume FLOW":"Pause FLOW")
             }
-            if m.page == .test || m.page == .compare || m.page == .audit || m.page == .diagnostics {
-                Button { m.page = m.page == .diagnostics ? .settings : m.page == .audit ? .overview:.gestures } label: {
-                    Image(systemName:"chevron.left").font(.title3).padding(5)
-                }.buttonStyle(.plain).accessibilityLabel("Back")
-            }
             Text(m.page.rawValue).accessibilityAddTraits(.isHeader).font(.system(size:24,weight:.semibold)).tracking(-0.5).lineLimit(1).minimumScaleFactor(0.78)
             Spacer()
             WindowModeButton()
@@ -248,6 +251,7 @@ struct Dashboard: View {
             } label: {
                 Image(systemName:m.dark ? "sun.max":"moon").font(.system(size:18)).frame(width:28,height:30)
             }.buttonStyle(FlowIconButton()).help("Switch appearance").accessibilityLabel("Switch appearance").accessibilityValue(m.dark ? "Dark" : "Light")
+            if (m.page == .tools || m.page == .gestures) && m.config.profiles.count > 1 {
             Divider().frame(height:19).padding(.horizontal,5)
             Menu {
                 ForEach(m.config.profiles) { profile in
@@ -272,7 +276,8 @@ struct Dashboard: View {
                 .disabled(m.page == .test && m.runtime.running)
                 .accessibilityLabel("Preview profile")
                 .accessibilityValue(m.selected == "*" ? "Default profile" : m.profile.name)
-                .help("Preview profile · " + m.profile.name)
+                .help("Choose which app to edit")
+            }
         }.padding(.leading,visible ? 20 : 86).padding(.trailing,24)
     }
 }
@@ -319,13 +324,8 @@ private struct NavStyle: ButtonStyle {
             .foregroundStyle(selected ? Color(rgb:dark ? 0xc1eaff:0x064fc2) : Color.primary.opacity(hover ? 1:0.83))
             .background {
                 if selected {
-                    let shape = RoundedRectangle(cornerRadius:12,style:.continuous)
-                    shape.fill(LinearGradient(colors:dark ? [Color(rgb:0x1b4266),Color(rgb:0x1d3051)] :
-                        [Color(rgb:0xd2e7ff),Color(rgb:0xe1edff)],startPoint:.leading,endPoint:.trailing))
-                        .overlay(shape.strokeBorder(Color.flow.opacity(0.17)))
-                        .overlay(alignment:.leading) {
-                            Capsule().fill(Color(rgb:dark ? 0x42dbff:0x1165ec)).frame(width:3,height:17)
-                        }
+                    RoundedRectangle(cornerRadius:9,style:.continuous)
+                        .fill(Color(rgb:dark ? 0x233b59:0xdbeaff))
                         .matchedGeometryEffect(id:"selected",in:navigation)
                 } else {
                     RoundedRectangle(cornerRadius:12,style:.continuous).fill(.primary.opacity(hover ? 0.055:0))
@@ -342,9 +342,8 @@ struct PrimaryButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(size:14,weight:.semibold)).foregroundStyle(.white)
             .padding(.horizontal,17).frame(height:40)
-            .background(LinearGradient(colors:[Color(rgb:0x1469e6),Color(rgb:0x204dde)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:11,style:.continuous))
+            .background(Color(rgb:0x125fe0),in:RoundedRectangle(cornerRadius:10,style:.continuous))
             .overlay(RoundedRectangle(cornerRadius:11,style:.continuous).strokeBorder(.white.opacity(0.13)))
-            .shadow(color:Color(rgb:0x125ace).opacity(enabled ? 0.19:0),radius:4,y:2)
             .brightness(hover && enabled ? 0.05:0)
             .scaleEffect(configuration.isPressed && !reduced ? 0.975:1)
             .animation(reduced ? nil:.easeOut(duration:0.14),value:configuration.isPressed)
@@ -400,57 +399,62 @@ struct Home: View {
 
 struct ToolShelf: View {
     @EnvironmentObject var m: Workspace
-    @State private var preview:Tool?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        HStack {
-            Heading(m.profile.name + " tools","Select a tool to preview it without opening it.")
-            Spacer()
-            Button("Edit tools…") { m.edit(tools:true) }.controlSize(.large)
-        }
-        LazyVGrid(columns:[GridItem(.adaptive(minimum:135,maximum:220),spacing:12)],alignment:.leading,spacing:12) {
-            ForEach(m.profile.tools) { tool in
-                let chosen = preview == tool
-                Button {
-                    withAnimation(reduceMotion || m.reduce ? nil:.easeOut(duration:0.17)) { preview = tool }
-                } label: {
-                    VStack(spacing:10) {
-                        if let url = m.target(tool), tool.url == nil, tool.shortcutName == nil {
-                            Image(nsImage:NSWorkspace.shared.icon(forFile:url.path)).resizable().frame(width:54,height:54)
-                        } else { Image(systemName:tool.shortcutName != nil ? "square.stack.3d.up.fill" : "globe").font(.largeTitle).frame(height:54) }
-                        Text(tool.title).font(.headline).lineLimit(1)
-                    }.frame(maxWidth:.infinity,minHeight:115).background { FlowSurface() }
-                        .overlay {
-                            if chosen {
-                                RoundedRectangle(cornerRadius:17,style:.continuous).strokeBorder(Color.flow,lineWidth:2)
-                                Image(systemName:"checkmark.circle.fill").foregroundStyle(Color.flow)
-                                    .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topTrailing)
-                                    .padding(11).accessibilityHidden(true)
-                            }
-                        }
-                }.buttonStyle(.plain).accessibilityAddTraits(chosen ? .isSelected:[]).help(tool.target).disabled(m.target(tool) == nil || m.profile.excluded)
-            }
-        }
-        Card {
-            if let preview {
-                Label("Would open " + preview.title,systemImage:"eye").font(.headline)
-                Text(preview.target).textSelection(.enabled).lineLimit(2).foregroundStyle(.secondary)
-            } else {
-                Label("Live picker",systemImage:"square.grid.2x2.fill").font(.headline)
-            }
-            Divider()
-            Picker("Live profile",selection:$m.pinned) {
-                Text("Automatic").tag(nil as String?)
-                ForEach(m.config.profiles.filter { !$0.excluded }) { Text($0.name).tag(Optional($0.id)) }
-            }
-            HStack {
-                Text("Choose a tool in the picker to launch it.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        let active = OverviewSession(m).profile
+        let rule = m.config.resolve(.shortcut,app:m.front,pinned:m.pinned)
+        let available = rule.action == .tools && m.canUseTools && m.picker == nil
+        VStack(alignment:.leading,spacing:16) {
+            HStack(spacing:14) {
+                VStack(alignment:.leading,spacing:4) {
+                    Text(m.profile.id == "*" ? "Your tools" : m.profile.name)
+                        .font(.title2.weight(.semibold)).lineLimit(1)
+                    Text(m.profile.excluded ? "FLOW is off for this app." :
+                        m.selected != active.id ? "These tools are available when this profile is active." :
+                        rule.action != .tools ? "Enable Quick Tools for this profile to open its apps." :
+                        "Choose a tool to open it.").foregroundStyle(.secondary)
+                        .fixedSize(horizontal:false,vertical:true)
+                }
                 Spacer()
-                Button("Open live picker") { m.openTools() }.buttonStyle(PrimaryButton())
+                Button("Edit tools…") { m.edit(tools:true) }.controlSize(.large)
             }
-        }.onChange(of:m.selected) { _,_ in preview = nil }
-            .onChange(of:m.config) { _,_ in preview = nil }
-        WindowPairsView()
-        WorkflowRehearsalView()
+            VStack(spacing:0) {
+                ForEach(m.profile.tools) { tool in
+                    let url = m.target(tool)
+                    let usable = available && m.selected == active.id && rule.tools.contains(tool) && url != nil
+                    Button { m.openShortcutItem(tool) } label: {
+                        HStack(spacing:14) {
+                            if let url, tool.url == nil, tool.shortcutName == nil {
+                                Image(nsImage:NSWorkspace.shared.icon(forFile:url.path)).resizable().frame(width:40,height:40)
+                            } else {
+                                Image(systemName:tool.shortcutName != nil ? "square.stack.3d.up.fill" : tool.url == nil ? "app.dashed":"globe")
+                                    .font(.title).foregroundStyle(Color.flow).frame(width:40,height:40)
+                            }
+                            Text(tool.title).font(.system(size:15,weight:.medium)).lineLimit(1)
+                            Spacer()
+                            Text(url == nil ? "Unavailable" : tool.shortcutName != nil ? "Apple Shortcut" : tool.url?.host ?? "Application")
+                                .foregroundStyle(.secondary).lineLimit(1)
+                            Image(systemName:"arrow.up.right").foregroundStyle(.secondary)
+                        }.padding(.vertical,9).contentShape(Rectangle())
+                    }.buttonStyle(.plain).disabled(!usable).help(tool.target)
+                    if tool != m.profile.tools.last { Divider().padding(.leading,54) }
+                }
+                Divider()
+                HStack {
+                    Button {
+                        m.preferencesPane = .tools
+                        m.page = .settings
+                    } label: {
+                        Label(m.config.shortcut ? m.shortcutChord.label : "Set keyboard shortcut",systemImage:"keyboard")
+                    }.buttonStyle(.link)
+                    Spacer()
+                    Button("Open picker") { m.openTools() }.buttonStyle(PrimaryButton())
+                        .disabled(!available || m.selected != active.id)
+                }.padding(.vertical,12)
+            }.padding(.horizontal,18).padding(.top,4).background(FlowSurface())
+            WindowPairsView()
+            DisclosureGroup("Workflows") { WorkflowRehearsalView().padding(.top,10) }
+                .font(.headline).padding(.horizontal,7)
+        }
     }
 }

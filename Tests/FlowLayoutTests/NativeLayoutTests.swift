@@ -9,7 +9,7 @@ final class NativeLayoutTests: XCTestCase {
     private func render(_ page: Page, dark: Bool, size: CGSize, suffix: String = "") throws {
         _ = NSApplication.shared
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let model = Workspace(file:temp,appearance:dark)
+        let model = Workspace(file:temp,appearance:dark,initialConfig:suffix.hasPrefix("Clean") ? .personal : .factory)
         #if DEBUG
         model.simulatedFront = "com.apple.finder"
         #endif
@@ -78,6 +78,13 @@ final class NativeLayoutTests: XCTestCase {
             try data.write(to:export)
         }
         window.contentView = nil
+    }
+
+    @MainActor func testPersonalScreens() async throws {
+        for page in Page.sidebar + [.setup] {
+            try render(page,dark:true,size:CGSize(width:1112,height:758),suffix:"Clean")
+            try render(page,dark:false,size:CGSize(width:790,height:565),suffix:"CleanSmall")
+        }
     }
 
     func testFullScreenSizesAndReducedMotion() async throws {
