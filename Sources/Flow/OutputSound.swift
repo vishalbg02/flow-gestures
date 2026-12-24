@@ -160,8 +160,15 @@ private struct SystemSoundDriver: SoundDriver {
 
     @discardableResult
     func apply(_ level: Double, from snapshot: SoundSnapshot, onDeferredResult: ((OutputSound) -> Void)? = nil) -> String {
+        apply(level,from:snapshot,verified:nil,onDeferredResult:onDeferredResult)
+    }
+
+    // Only a matching readback may become the expected source of another
+    // write in this stroke. A refresh can also return an external change.
+    func apply(_ level: Double, from snapshot: SoundSnapshot, verified: ((SoundSnapshot) -> Void)?,
+               onDeferredResult: ((OutputSound) -> Void)?) -> String {
         guard level.isFinite else { return "Invalid volume" }
-        return commit(.level(min(1,max(0,level))),from:snapshot,onDeferredResult:onDeferredResult)
+        return commit(.level(min(1,max(0,level))),from:snapshot,verified:verified,onDeferredResult:onDeferredResult)
     }
 
     @discardableResult
@@ -169,7 +176,7 @@ private struct SystemSoundDriver: SoundDriver {
         commit(.mute(!snapshot.muted),from:snapshot,onDeferredResult:onDeferredResult)
     }
 
-    private func commit(_ change: SoundChange, from original: SoundSnapshot,
+    private func commit(_ change: SoundChange, from original: SoundSnapshot, verified: ((SoundSnapshot) -> Void)? = nil,
                         onDeferredResult: ((OutputSound) -> Void)?) -> String {
         guard let fresh = snapshot() else { return status }
         guard fresh.sameRoute(original) else { return fail(SoundFailure.route) }
@@ -180,7 +187,7 @@ private struct SystemSoundDriver: SoundDriver {
         switch change {
         case .level(let level):
             guard !fresh.muted else { status = "Muted • Unmute to adjust"; return status }
-            guard abs(fresh.value-level) > 0.0001 else { status = fresh.summary; return status }
+            guard abs(fresh.value-level) > 0.0001 else { status = fresh.summary; verified?(fresh); return status }
         case .mute:
             guard fresh.canMute else { status = "Mute unavailable on this output"; return status }
         }
@@ -189,14 +196,14 @@ private struct SystemSoundDriver: SoundDriver {
         } catch { return fail(error) }
         pending = true
         status = "Checking output…"
-        if !verify(change,from:fresh) {
+        if !verify(change,from:fresh,verified:verified) {
             // Some drivers apply the property later. Poll for confirmation without
             // repeating the write or reverting a change made outside FLOW.
             verification = Task { @MainActor [weak self] in
                 for _ in 0..<8 {
                     do { try await Task.sleep(for:.milliseconds(40)) } catch { return }
                     guard let self, self.enabled, self.pending else { return }
-                    if self.verify(change,from:fresh) {
+                    if self.verify(change,from:fresh,verified:verified) {
                         onDeferredResult?(self)
                         return
                     }
@@ -209,7 +216,7 @@ private struct SystemSoundDriver: SoundDriver {
         return status
     }
 
-    private func verify(_ change: SoundChange, from original: SoundSnapshot) -> Bool {
+    private func verify(_ change: SoundChange, from original: SoundSnapshot, verified: ((SoundSnapshot) -> Void)?) -> Bool {
         do {
             let actual = try driver.read()
             guard actual.sameRoute(original) else { throw SoundFailure.route }
@@ -226,6 +233,7 @@ private struct SystemSoundDriver: SoundDriver {
             current = actual
             status = actual.summary
             pending = false
+            verified?(actual)
         } catch { fail(error) }
         return true
     }

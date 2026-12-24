@@ -10,13 +10,32 @@ struct FeedbackSettings: View {
     private func style(_ key: WritableKeyPath<Config,String?>, _ fallback:String) -> Binding<String> {
         Binding(get:{m.config[keyPath:key] ?? fallback},set:{ value in var c = m.config; c[keyPath:key] = value; m.commit(c) })
     }
+    private var onLift: Binding<Bool> {
+        Binding(get:{ m.config.applyOnLift == true },set:{ value in
+            var next = m.config
+            next.applyOnLift = value
+            m.commit(next)
+        })
+    }
     var body: some View {
         if m.live {
             Label("Changing gesture settings stops gestures. Restart them in Controls.",systemImage:"info.circle")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
         Card {
-            PreferenceSwitch(title:"Show levels on screen",detail:"See volume or brightness as you slide. Lift your finger to apply it.",value:toggle(\.hud))
+            let timing = m.config.applyOnLift == true
+                ? "Lift your finger to apply the new level. An interrupted slide leaves the level unchanged."
+                : "Adjust as you slide. If interrupted, the last level stays in place."
+            PreferenceRow(title:"Volume and brightness",detail:timing) {
+                Picker("Apply volume and brightness changes",selection:onLift) {
+                    Text("Live").tag(false)
+                    Text("On lift").tag(true)
+                }.labelsHidden().pickerStyle(.segmented)
+                    .accessibilityLabel("Apply volume and brightness changes")
+                    .accessibilityHint(timing)
+            }
+            Divider()
+            PreferenceSwitch(title:"Show levels on screen",detail:"See the percentage as you slide.",value:toggle(\.hud))
             if m.config.hud {
                 Divider()
                 PreferenceRow(title:"Appearance") {
@@ -32,22 +51,25 @@ struct FeedbackSettings: View {
                     }.labelsHidden().pickerStyle(.segmented)
                 }
                 Button("Preview display") {
-                    m.feedback.show("Brightness 68% on lift",icon:"sun.max.fill",still:m.reduce,style:m.config.hudStyle)
+                    m.feedback.show(m.config.applyOnLift == true ? "Brightness 68% on lift" : "Brightness 68%",
+                                    icon:"sun.max.fill",still:m.reduce,style:m.config.hudStyle)
                 }.help("Show an example without changing brightness")
             }
         }
         Card {
-            PreferenceSwitch(title:"Haptic feedback",detail:"Feel turns and level changes. In practice, feel the first tap of a pair and a confirmation when you finish.",value:toggle(\.haptics))
+            PreferenceSwitch(title:"Haptic feedback",detail:"Feel turns and level changes on supported trackpads. Practice also confirms the first tap and successful gestures.",value:toggle(\.haptics))
             if m.config.haptics {
                 HStack {
-                    Button("Try pattern") { Feedback.tick(m.config) }
-                        .accessibilityLabel("Preview the selected level feedback pattern")
+                    Button("Try pattern") { m.feedback.tick(m.config,cue:m.config.effectiveHapticStyle == "strong" ? .confirmed : .step) }
+                        .accessibilityLabel("Try the selected haptic pattern")
+                        .help("Feel the selected pattern without changing a level")
                     Spacer()
-                    Picker("Level feedback pattern",selection:style(\.hapticStyle,"standard")) {
-                        Text("Alignment").tag("light")
-                        Text("Step").tag("standard")
-                        Text("Tap").tag("strong")
+                    Picker("Haptic pattern",selection:style(\.hapticStyle,Config.defaultHapticStyle)) {
+                        Text("Light").tag("light")
+                        Text("Standard").tag("standard")
+                        Text("Strong").tag("strong")
                     }.labelsHidden().pickerStyle(.segmented)
+                        .accessibilityLabel("Haptic pattern")
                 }
             }
         }

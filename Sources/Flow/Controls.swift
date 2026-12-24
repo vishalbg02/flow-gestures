@@ -1,16 +1,34 @@
 import SwiftUI
 import FlowCore
 
-/// Drag edits commit once on release. Keyboard or accessibility edits can
-/// arrive without drag callbacks and commit directly against their snapshot.
+/// On-lift drags keep a draft. Live drags advance only on verified readbacks.
+/// Keyboard and accessibility edits without drag callbacks commit directly.
 struct LevelEdit<Snapshot:Equatable> {
+    private final class Drag {
+        var expected: Snapshot?
+        init(_ source: Snapshot) { expected = source }
+    }
+    private var live: Drag?
     private var source:Snapshot?
     private(set) var draft:Double?
     var editing:Bool { source != nil }
 
-    mutating func begin(_ snapshot:Snapshot) {
+    mutating func begin(_ snapshot:Snapshot, live:Bool = false) {
         source = snapshot
+        self.live = live ? Drag(snapshot) : nil
         draft = nil
+    }
+
+    mutating func update(_ value:Double, current:Snapshot,
+                         apply:(Double,Snapshot,@escaping (Snapshot) -> Void) -> Void) {
+        guard let live else {
+            if let level = change(value) { apply(level,current,{ _ in }) }
+            return
+        }
+        guard value.isFinite, let expected = live.expected else { return }
+        live.expected = nil
+        guard current == expected else { return }
+        apply(value,expected) { [weak live] actual in live?.expected = actual }
     }
 
     mutating func change(_ value:Double) -> Double? {
@@ -26,8 +44,27 @@ struct LevelEdit<Snapshot:Equatable> {
     }
 
     mutating func cancel() {
+        live = nil
         source = nil
         draft = nil
+    }
+}
+
+extension LevelEdit where Snapshot == SoundSnapshot {
+    @MainActor mutating func setVolume(_ value:Double, from output:SoundSnapshot, sound:OutputSound) {
+        guard sound.enabled, !sound.pending, !output.muted, output == sound.current else { return }
+        update(value,current:output) { level,source,verified in
+            _ = sound.apply(level,from:source,verified:verified,onDeferredResult:nil)
+        }
+    }
+}
+
+extension LevelEdit where Snapshot == ScreenLevel {
+    @MainActor mutating func setBrightness(_ value:Double, from screen:ScreenLevel, owner:Workspace) {
+        guard screen == owner.light else { return }
+        update(value,current:screen) { level,source,verified in
+            if let actual = owner.brightness(level,from:source) { verified(actual) }
+        }
     }
 }
 
@@ -253,10 +290,10 @@ struct Controls: View {
                     .contentTransition(.numericText())
                     .animation(still || brightness.editing ? nil:.easeOut(duration:0.18),value:value)
                 Slider(value:Binding(get:{ max(0.05,value) },set:{ target in
-                    guard !blocked, light == m.light else { return }
-                    if let level = brightness.change(target) { m.brightness(level,from:light) }
+                    guard !blocked else { return }
+                    brightness.setBrightness(target,from:light,owner:m)
                 }),in:0.05...1) { active in
-                    if active && !blocked { brightness.begin(light) }
+                    if active && !blocked { brightness.begin(light,live:m.config.applyOnLift != true) }
                     else if let target = brightness.end(m.light), !blocked, light == m.light {
                         m.brightness(target,from:light)
                     }

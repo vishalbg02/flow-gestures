@@ -15,6 +15,7 @@ final class CommandPaletteTests:XCTestCase {
             "dark mode":.page(.settings), "menu bar":.page(.settings),
             "open at login":.page(.settings), "reduce motion":.page(.settings),
             "control option space":.settings(.tools), "pointer stabilization":.settings(.feedback),
+            "live brightness":.settings(.feedback), "apply on lift":.settings(.feedback),
             "factory reset":.settings(.recovery), "accessibility":.page(.settings),
             "top-right double-tap":.gesture(.corner), "bottom doubletap":.gesture(.media),
             "swipe left":.gesture(.left), "pause":.pause

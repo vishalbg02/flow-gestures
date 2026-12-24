@@ -115,8 +115,13 @@ package struct Config: Codable, Equatable {
     package var shortcut = false
     package var excludeCorners: Bool?
     package var precisionChord: Bool?
+    // Earlier profiles have no timing setting. Only an explicit on-lift
+    // selection should defer volume and brightness changes.
+    package var applyOnLift: Bool?
     package var hudStyle: String?
     package var hapticStyle: String?
+    package static let defaultHapticStyle = "strong"
+    package var effectiveHapticStyle: String { hapticStyle ?? Self.defaultHapticStyle }
 
     package init() {
         let notes = Tool("Notes","com.apple.Notes"), calculator = Tool("Calculator","com.apple.calculator")
@@ -157,7 +162,7 @@ package struct Config: Codable, Equatable {
             return "The excluded corners cover this side zone. Extend the selected segment."
         }
         guard ["system","light","dark"].contains(hudStyle ?? "system"),
-              ["light","standard","strong"].contains(hapticStyle ?? "standard") else { return "Unknown feedback style." }
+              ["light","standard","strong"].contains(effectiveHapticStyle) else { return "Unknown feedback style." }
         for p in profiles {
             for (edge,tune) in p.tuning ?? [:] {
                 if tune.centerTurn && (edge != .bottom || !tune.usesTurn || tune.key != nil || tune.fresh || tune.holdMS != nil) {

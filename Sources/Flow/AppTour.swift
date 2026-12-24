@@ -33,7 +33,7 @@ struct AppTour: Equatable {
             case .gestures: return "Choose an edge to change its action or how it starts. Select Double taps to edit mute and playback."
             case .profiles: return "Add an app to give it different gestures or exclude it. Other apps keep your default controls."
             case .tools: return "Choose apps, websites or shortcuts to open from the top edge. You can keep a different set for each profile."
-            case .settings: return "Open Feedback to change haptics and the on-screen level display. General has appearance and startup options."
+            case .settings: return "Open Feedback to choose haptics and when volume and brightness change. General has appearance and startup options."
             case .menu: return "Click FLOW at the top of your Mac to pause or resume. Come back to Controls for App tour or choose Learn FLOW to practice."
             }
         }

@@ -210,7 +210,7 @@ struct Editor: View {
             Toggle("Use 64 steps instead of 16",isOn:$value.precise)
             Toggle("Flip vertical direction",isOn:$value.flip)
             Toggle("Reverse track swipes",isOn:$value.reverse)
-            Toggle("Haptic ticks during live slides",isOn:$value.haptics)
+            Toggle("Haptic feedback in gestures and practice",isOn:$value.haptics)
             Toggle("Show level on screen",isOn:$value.hud)
         }
     }

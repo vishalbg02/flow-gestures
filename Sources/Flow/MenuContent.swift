@@ -318,10 +318,10 @@ struct MenuContent: View {
             Image(systemName:"sun.max.fill").foregroundStyle(Color(rgb:dark ? 0xffc46e:0xb96000)).frame(width:21)
             if let screen = m.light {
                 Slider(value:Binding(get:{ max(0.05,brightness.draft ?? screen.value) },set:{ value in
-                    guard interactive, screen == m.light else { return }
-                    if let level = brightness.change(value) { m.brightness(level,from:screen) }
+                    guard interactive else { return }
+                    brightness.setBrightness(value,from:screen,owner:m)
                 }),in:0.05...1,onEditingChanged:{ editing in
-                    if editing && interactive { brightness.begin(screen) }
+                    if editing && interactive { brightness.begin(screen,live:m.config.applyOnLift != true) }
                     else if let level = brightness.end(m.light), interactive, screen == m.light {
                         m.brightness(level,from:screen)
                     }
@@ -347,11 +347,10 @@ struct MenuContent: View {
                         .foregroundStyle(accent).frame(width:21,height:23)
                 }.accessibilityLabel(current.muted ? "Unmute":"Mute").disabled(locked || m.sound.pending || !current.canMute)
                 Slider(value:Binding(get:{volume.draft ?? current.value},set:{ value in
-                    guard interactive, m.sound.enabled, !m.sound.pending, !current.muted,
-                          current == m.sound.current else { return }
-                    if let level = volume.change(value) { m.sound.apply(level,from:current) }
+                    guard interactive else { return }
+                    volume.setVolume(value,from:current,sound:m.sound)
                 }),in:0...1,onEditingChanged:{ editing in
-                    if editing && interactive { volume.begin(current) }
+                    if editing && interactive { volume.begin(current,live:m.config.applyOnLift != true) }
                     else if let level = volume.end(m.sound.current), interactive, m.sound.enabled,
                             !m.sound.pending, !current.muted, current == m.sound.current {
                         m.sound.apply(level,from:current)

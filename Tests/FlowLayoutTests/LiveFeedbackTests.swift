@@ -1,4 +1,5 @@
 import XCTest
+import AppKit
 import FlowCore
 @testable import Flow
 
@@ -17,6 +18,28 @@ private final class FeedbackOutput: SoundDriver {
 }
 
 final class LiveFeedbackTests: XCTestCase {
+    @MainActor func testStrongConfirmationAndImmediateCancellation() async throws {
+        var events = [NSHapticFeedbackManager.FeedbackPattern]()
+        let feedback = Feedback { events.append($0) }
+        var config = Config.personal
+        config.hapticStyle = nil // Older profiles with no explicit preference.
+        feedback.tick(config,cue:.bend)
+        feedback.tick(config,cue:.confirmed)
+        XCTAssertEqual(events,[.generic,.generic])
+        try await Task.sleep(for:.milliseconds(160))
+        XCTAssertEqual(events,[.generic,.generic,.generic])
+        feedback.tick(config,cue:.confirmed)
+        feedback.cancelTicks()
+        config.haptics = false
+        feedback.tick(config,cue:.step)
+        try await Task.sleep(for:.milliseconds(160))
+        XCTAssertEqual(events.count,4)
+        config.haptics = true
+        config.hapticStyle = "light"
+        feedback.tick(config,cue:.step)
+        XCTAssertEqual(events.last,.alignment)
+    }
+
     func testTickFollowsActualStepAtClampEvenWhenPercentDoesNotChange() {
         for precise in [false,true] {
             let step = 1.0 / (precise ? 64 : 16)

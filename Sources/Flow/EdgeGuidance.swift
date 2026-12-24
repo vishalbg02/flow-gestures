@@ -4,14 +4,16 @@ import FlowCore
 struct EdgeGuidance {
     private let route: LiveRoute
     private let tap: LiveRoute?
+    private let applyOnLift: Bool
 
     init?(_ frame: Frame, config: Config, app: String, pin: String?, sound: Bool) {
         guard frame.count == 1, let edge = Recognizer().zone(frame,config) else { return nil }
         route = LiveRoute(edge,config:config,app:app,pinned:pin,soundEnabled:sound)
+        applyOnLift = config.applyOnLift == true
         tap = edge == .bottom ? LiveRoute(.media,config:config,app:app,pinned:pin,soundEnabled:sound) : nil
     }
 
-    func hint(router: LiveRouter, down: Bool, matched: Bool) -> String? {
+    func hint(router: LiveRouter, down: Bool, matched: Bool, adjusting: Bool = false) -> String? {
         if matched { return nil }
         let edge = route.trigger
         let along = edge.vertical ? "up or down" : "left or right"
@@ -48,11 +50,14 @@ struct EdgeGuidance {
             return route.movementHint
         }
         if edge.doubleTap { return route.movementHint }
-        if route.tuning.reachedSlide(router.travel) {
+        if adjusting || route.tuning.reachedSlide(router.travel) {
             switch route.match.action {
             case .tools: return "Lift to open Quick Tools."
             case .tracks: return "Lift to change tracks."
-            default: return "Lift to apply the new \(route.match.action.rawValue.lowercased())."
+            case .volume, .brightness:
+                let level = route.match.action.rawValue.lowercased()
+                return applyOnLift ? "Lift to apply the new \(level)." : "Slide to adjust \(level). Lift to finish."
+            default: return route.movementHint
             }
         }
         if router.turnReady { return "Turn now. Slide \(along) about \(route.tuning.centerTurn ? 3 : 2) cm." }

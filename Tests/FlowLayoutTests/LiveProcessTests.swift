@@ -5,14 +5,16 @@ import FlowCore
 
 private final class LoopSound: SoundDriver {
     var level = 0.44
+    var delayed = false
+    var muted = false
     var writes = [Double]()
     func read() throws -> SoundSnapshot {
-        SoundSnapshot(device:1,property:2,value:level,muted:false,canMute:true)
+        SoundSnapshot(device:1,property:2,value:level,muted:muted,canMute:true)
     }
     func write(_ change:SoundChange, on output:SoundSnapshot) throws {
         guard case .level(let value) = change else { return XCTFail("Unexpected mute change") }
         writes.append(value)
-        level = value
+        if !delayed { level = value }
     }
 }
 
@@ -160,14 +162,15 @@ private final class LoopSound: SoundDriver {
         try h.send("F 6 101.97 1 9 4 0.88 0.50 0")
         try h.send("F 7 101.98 1 9 4 0.88 0.70 0")
         try await h.wait { cues == [.bend,.step] }
-        XCTAssertTrue(output.writes.isEmpty)
+        XCTAssertEqual(output.writes.count,1)
+        XCTAssertEqual(output.level,0.44 + 4.0/16.0,accuracy:0.00001)
         // A slower change earns another tick. Several level changes delivered
         // together share one tick, while the final position still wins.
         h.now = 102.08
         try h.send("F 8 102.04 1 9 4 0.88 0.76 0")
         try h.send("F 9 102.05 1 9 4 0.88 0.81 0")
         try h.send("F 10 102.06 0 0 0 0 0 0")
-        try await h.wait { output.writes.count == 1 }
+        try await h.wait { output.writes.count == 3 }
         XCTAssertEqual(cues,[.bend,.step,.step])
         XCTAssertEqual(output.level,0.44 + 7.0/16.0,accuracy:0.00001)
 
@@ -177,8 +180,120 @@ private final class LoopSound: SoundDriver {
         try h.send("F 12 102.97 1 9 4 0.88 0.50 0")
         try h.send("F 13 102.98 1 9 4 0.88 0.30 0")
         try h.send("F 14 102.99 0 0 0 0 0 0")
-        try await h.wait { output.writes.count == 2 }
+        try await h.wait { output.writes.count == 4 }
         XCTAssertEqual(cues,[.bend,.step,.step])
+    }
+
+    func testLiveVolumeTracksOriginalLevelAcrossReversalAndClamps() async throws {
+        let output = LoopSound()
+        let h = Harness(sound:OutputSound(driver:output))
+        defer { h.owner.endLive() }
+        try await h.connected(1)
+        h.owner.sound.enabled = true
+        h.owner.input.testTarget = { [external] in external }
+        h.now = 101
+        try h.send("F 1 100.92 1 9 3 0.96 0.50 0")
+        try h.send("F 2 100.93 1 9 4 0.88 0.50 0")
+        try h.send("F 3 100.94 1 9 4 0.88 0.60 0")
+        try h.send("F 4 100.95 1 9 4 0.88 0.70 0")
+        try await h.wait { output.writes.count == 1 }
+        XCTAssertEqual(output.level,0.69,accuracy:0.0001)
+        try h.send("F 5 100.96 1 9 4 0.88 0.71 0")
+        try h.send("F 6 100.97 1 9 4 0.88 0.97 0")
+        try h.send("F 7 100.98 1 9 4 0.88 0.99 0")
+        try h.send("F 8 100.99 1 9 4 0.88 0.53 0")
+        try h.send("F 9 101.00 1 9 4 0.88 0.50 0")
+        try await h.wait { output.level == 0.44 }
+        XCTAssertEqual(output.writes,[0.44+0.25,1,0.44+0.0625,0.44])
+        h.now = 101.08
+        try h.send("F 10 101.03 1 9 4 0.88 0.30 0")
+        try await h.wait { output.writes.count == 5 }
+        XCTAssertEqual(output.level,0.19,accuracy:0.0001)
+        try h.send("F 11 101.04 0 0 0 0 0 0")
+        try h.send("malformed")
+        try await h.wait { !h.owner.live }
+        XCTAssertEqual(output.writes.count,5)
+    }
+
+    func testLiveBrightnessAndOnLiftUseTheSameFinalTarget() async throws {
+        for onLift in [true,false] {
+            let h = Harness()
+            defer { h.owner.endLive() }
+            try await h.connected(1)
+            h.owner.config.applyOnLift = onLift
+            var panel = ScreenLevel(display:5,value:0.5)
+            var writes = [Double]()
+            h.owner.input.displayDriver = BrightnessDriver(read:{ panel },write:{ level,id in
+                panel = ScreenLevel(display:id,value:level)
+                writes.append(level)
+                return true
+            })
+            h.owner.input.testTarget = { [controls] in controls }
+            h.now = 101
+            try h.send("F 1 100.93 1 9 3 0.04 0.50 0")
+            try h.send("F 2 100.94 1 9 4 0.12 0.50 0")
+            try h.send("F 3 100.95 1 9 4 0.12 0.70 0")
+            try await h.wait { h.owner.gestureHint?.contains(onLift ? "Lift to apply":"Slide to adjust") == true }
+            XCTAssertEqual(writes,onLift ? [] : [0.75])
+            try h.send("F 4 100.96 1 9 4 0.12 0.71 0")
+            try h.send("F 5 100.97 1 9 4 0.12 0.02 0")
+            try h.send("F 6 100.98 0 0 0 0 0 0")
+            try await h.wait { h.owner.gestureHint == nil && panel.value == 0.05 }
+            XCTAssertEqual(writes,onLift ? [0.05] : [0.75,0.05])
+            XCTAssertEqual(h.owner.light,panel)
+        }
+    }
+
+    func testLiveSoundDoesNotOverrideExternalAdjustmentsMuteOrChangedFocus() async throws {
+        for scenario in 0...3 {
+            let output = LoopSound()
+            let h = Harness(sound:OutputSound(driver:output))
+            defer { h.owner.endLive() }
+            try await h.connected(1)
+            h.owner.sound.enabled = true
+            h.owner.input.testTarget = { [controls] in controls }
+            h.now = 101
+            try h.send("F 1 100.93 1 9 3 0.96 0.50 0")
+            try h.send("F 2 100.94 1 9 4 0.88 0.50 0")
+            try h.send("F 3 100.95 1 9 4 0.88 0.70 0")
+            try await h.wait { output.writes.count == 1 }
+            switch scenario {
+            case 0: output.level = 0.39
+            case 1: output.muted = true
+            case 2: h.owner.input.testTarget = { [external] in external }
+            default: h.owner.input.testButton = true
+            }
+            try h.send("F 4 100.96 1 9 4 0.88 0.80 0")
+            try h.send("F 5 100.97 1 9 4 0.88 0.90 0")
+            try h.send("F 6 100.98 0 0 0 0 0 0")
+            try h.send("malformed")
+            try await h.wait { !h.owner.live }
+            XCTAssertEqual(output.writes.count,1)
+            XCTAssertEqual(output.level,scenario == 0 ? 0.39 : 0.69,accuracy:0.00001)
+            XCTAssertEqual(output.muted,scenario == 1)
+        }
+    }
+
+    func testDeferredReadbackNeverReplaysQueuedMovementAfterLift() async throws {
+        let output = LoopSound()
+        output.delayed = true
+        let h = Harness(sound:OutputSound(driver:output))
+        defer { h.owner.endLive() }
+        try await h.connected(1)
+        h.owner.sound.enabled = true
+        h.owner.input.testTarget = { [controls] in controls }
+        h.now = 101
+        try h.send("F 1 100.93 1 9 3 0.96 0.50 0")
+        try h.send("F 2 100.94 1 9 4 0.88 0.50 0")
+        try h.send("F 3 100.95 1 9 4 0.88 0.70 0")
+        try h.send("F 4 100.96 1 9 4 0.88 0.90 0")
+        try h.send("F 5 100.97 0 0 0 0 0 0")
+        try await h.wait { h.owner.sound.pending && h.owner.gestureHint == nil }
+        XCTAssertEqual(output.writes.count,1)
+        output.level = try XCTUnwrap(output.writes.last)
+        try await h.wait { !h.owner.sound.pending }
+        XCTAssertEqual(output.writes.count,1)
+        XCTAssertTrue(h.owner.lastAction.contains("69%"))
     }
 
     func testRightTurnCommitsOnceOnLiftInControlsAndOutside() async throws {
@@ -186,6 +301,7 @@ private final class LoopSound: SoundDriver {
         let h = Harness(sound:OutputSound(driver:output))
         defer { h.owner.endLive() }
         try await h.connected(1)
+        h.owner.config.applyOnLift = true
         h.owner.sound.enabled = true
         h.owner.input.testTarget = { [controls] in controls }
         h.now = 101
@@ -217,6 +333,7 @@ private final class LoopSound: SoundDriver {
         let h = Harness(sound:OutputSound(driver:output))
         defer { h.owner.endLive() }
         try await h.connected(1)
+        h.owner.config.applyOnLift = true
         h.owner.sound.enabled = true
         h.owner.input.testTarget = { [controls] in controls }
         h.now = 101
@@ -242,6 +359,7 @@ private final class LoopSound: SoundDriver {
         let h = Harness(sound:OutputSound(driver:output))
         defer { h.owner.endLive() }
         try await h.connected(1)
+        h.owner.config.applyOnLift = true
         h.owner.sound.enabled = true
         h.owner.input.testTarget = { [controls] in controls }
         h.now = 101

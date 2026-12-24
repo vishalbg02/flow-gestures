@@ -46,6 +46,18 @@ extension Workspace {
     }
 }
 
+/// Targets always use the level at touchdown. Only verified hardware
+/// readbacks can authorize the next step. Discard the whole object on lift.
+@MainActor final class LevelStroke {
+    var sound: SoundSnapshot?
+    var screen: ScreenLevel?
+    var requested: Double?
+    init(sound: SoundSnapshot?,screen: ScreenLevel?) {
+        self.sound = sound
+        self.screen = screen
+    }
+}
+
 /// Independent of the foreground practice session. Only one helper can be active.
 @MainActor final class LiveInput {
     nonisolated static let connectedNote = "Trackpad connected"
@@ -64,6 +76,8 @@ extension Workspace {
     private var watch = StabilizationWatch()
     private var soundBase: SoundSnapshot?
     private var baseline: ScreenLevel?
+    private var stroke: LevelStroke?
+    var displayDriver = DisplayLight.driver
     private var lastHUD: LevelPreview?
     private var lastStepPulse: Double?
     private var source: LiveTarget?
@@ -85,13 +99,13 @@ extension Workspace {
             // Fine adjustments can cross several steps in one input burst.
             // Use delivery time so buffered frames cannot buzz in quick succession.
             let now = time
-            if let lastStepPulse, now - lastStepPulse < 0.07 { return }
+            if let lastStepPulse, now - lastStepPulse < (config.effectiveHapticStyle == "strong" ? 0.055 : 0.07) { return }
             lastStepPulse = now
         }
         #if DEBUG
         if let testPulse { testPulse(cue); return }
         #endif
-        Feedback.tick(config,cue:cue)
+        feedback?.tick(config,cue:cue)
     }
 
     private var keys:Press {
@@ -120,7 +134,7 @@ extension Workspace {
         if lastHUD != nil { feedback?.closePreview() }
         router = LiveRouter()
         motion.release(); soundBase = nil
-        baseline = nil; lastHUD = nil; source = nil
+        baseline = nil; lastHUD = nil; source = nil; stroke = nil
         lastStepPulse = nil
     }
     func stop() {
@@ -197,7 +211,7 @@ extension Workspace {
                 self.checkStabilization(owner,now:now,committing:false)
                 if self.contacting && now-self.lastFrame > 0.12 { self.invalidate() }
                 self.router.sample(self.keys,at:now,button:self.clicking)
-                if self.router.preview == nil || !owner.stabilize { self.motion.release() }
+                if !owner.stabilize || (self.router.preview == nil && (self.stroke == nil || self.router.continuedLevelChange == nil)) { self.motion.release() }
                 if self.router.preview == nil && self.lastHUD != nil {
                     owner.feedback.closePreview()
                     self.lastHUD = nil
@@ -294,7 +308,7 @@ extension Workspace {
             if contacting { invalidate() }
             return
         }
-        if contacting && frame.count == 0 && router.preview != nil {
+        if contacting && frame.count == 0 && (router.preview != nil || stroke != nil) {
             checkStabilization(owner,now:now,committing:true)
         }
         let wasDown = contacting
@@ -306,7 +320,7 @@ extension Workspace {
                 // the lift and dispatch. Never leave a preview behind.
                 if lastHUD != nil { owner.feedback.closePreview() }
                 motion.release(); soundBase = nil; baseline = nil; lastHUD = nil; source = nil; guidance = nil
-                lastStepPulse = nil
+                lastStepPulse = nil; stroke = nil
             }
         }
         let recovering = stream.recovering
@@ -359,17 +373,54 @@ extension Workspace {
             pulse(.bend,config:owner.config)
         }
         if let guidance {
-            let tip = guidance.hint(router:router,down:contacting,matched:effect != nil)
+            let adjusting = stroke != nil && router.continuedLevelChange != nil
+            let tip = guidance.hint(router:router,down:contacting,
+                                    matched:effect != nil || (stroke != nil && !contacting),
+                                    adjusting:adjusting)
             if tip != owner.gestureHint { owner.gestureHint = tip }
         }
         if !wasDown && contacting {
-            if router.action == .brightness { baseline = DisplayLight.read() }
+            if router.action == .brightness { baseline = displayDriver.read() }
             if owner.sound.enabled && (router.action == .volume || router.action == .mute || router.zone == .bottom) {
                 soundBase = owner.sound.snapshot()
             }
         }
         let volume = router.action == .volume
         let base = volume ? soundBase?.value : baseline?.value
+        if stroke != nil && !contacting {
+            // The final proposal describes the same movement we already applied.
+            // Never write again on release, including during delayed readback.
+            return
+        }
+        if owner.config.applyOnLift != true, contacting, let edge = router.zone,
+           let change = stroke == nil ? router.preview : router.continuedLevelChange,
+           let base, !volume || (owner.sound.enabled && soundBase?.muted == false) {
+            if owner.stabilize {
+                checkStabilization(owner,now:now,committing:true)
+                guard source == target else { return }
+                motion.renew(now)
+            }
+            let level = LiveRoute.level(base:base,change:change,precise:router.precise,minimum:volume ? 0:0.05)
+            let active = stroke ?? LevelStroke(sound:volume ? soundBase:nil,screen:volume ? nil:baseline)
+            stroke = active
+            guard active.requested != level, owner.liveTarget == target else { return }
+            // While an audio write is settling, subsequent contact frames
+            // coalesce. Only a new, valid frame may issue another write.
+            guard volume ? (active.sound != nil && !owner.sound.pending) : active.screen != nil else { return }
+            let previous = active.requested ?? base
+            active.requested = level
+            owner.perform(volume ? .volume(change) : .brightness(change),from:target,trigger:edge,
+                          baseline:active.screen,soundBase:active.sound,stroke:active,display:displayDriver)
+            if volume ? (active.sound == nil && !owner.sound.pending) : active.screen == nil {
+                invalidate()
+                if target.inControls { owner.gestureHint = volume ? owner.sound.status : owner.controlNote }
+                return
+            }
+            if (volume ? active.sound != nil : active.screen != nil) && abs(level-previous) > 0.0001 {
+                pulse(.step,config:owner.config)
+            }
+            return
+        }
         if let change = router.preview, let base, !volume || (owner.sound.enabled && soundBase?.muted == false) {
             if owner.stabilize { motion.renew(now) }
             let level = LiveRoute.level(base:base,change:change,precise:router.precise,minimum:volume ? 0:0.05)
@@ -387,7 +438,7 @@ extension Workspace {
             if lastHUD != nil && effect == nil { owner.feedback.closePreview(); lastHUD = nil }
         }
         guard let effect, let trigger = router.matched, !contacting else { return }
-        owner.perform(effect,from:target,trigger:trigger,baseline:baseline,soundBase:soundBase,precise:router.precise)
+        owner.perform(effect,from:target,trigger:trigger,baseline:baseline,soundBase:soundBase,precise:router.precise,display:displayDriver)
     }
 }
 
@@ -424,19 +475,36 @@ enum TouchCue: Equatable {
     case bend, firstTap, confirmed, step
 
     func pattern(style: String?) -> NSHapticFeedbackManager.FeedbackPattern {
+        if style == "strong" { return .generic }
+        if style == "light" { return .alignment }
         switch self {
-        case .bend, .firstTap: .alignment
-        case .confirmed: .generic
-        case .step: style == "light" ? .alignment : style == "strong" ? .generic : .levelChange
+        case .bend, .firstTap: return .alignment
+        case .confirmed: return .generic
+        case .step: return .levelChange
         }
     }
 }
 
 @MainActor final class Feedback {
-    static func tick(_ config: Config, cue: TouchCue = .step) {
-        guard config.haptics else { return }
-        NSHapticFeedbackManager.defaultPerformer.perform(cue.pattern(style:config.hapticStyle),performanceTime:.now)
+    private var followup: Task<Void,Never>?
+    private let emit: (NSHapticFeedbackManager.FeedbackPattern) -> Void
+    init(emit: @escaping (NSHapticFeedbackManager.FeedbackPattern) -> Void = {
+        NSHapticFeedbackManager.defaultPerformer.perform($0,performanceTime:.now)
+    }) {
+        self.emit = emit
     }
+    func tick(_ config: Config, cue: TouchCue = .step) {
+        followup?.cancel()
+        guard config.haptics else { return }
+        emit(cue.pattern(style:config.effectiveHapticStyle))
+        if cue == .confirmed && config.effectiveHapticStyle == "strong" {
+            followup = Task { @MainActor [weak self] in
+                do { try await Task.sleep(for:.milliseconds(85)) } catch { return }
+                self?.emit(.generic)
+            }
+        }
+    }
+    func cancelTicks() { followup?.cancel(); followup = nil }
     private var panel: NSPanel?
     private var hide: Task<Void,Never>?
     var timeline = FeedbackTimeline()

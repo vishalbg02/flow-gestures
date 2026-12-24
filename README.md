@@ -18,7 +18,9 @@ open .build/FLOW.app
 
 On first launch, select **Try right edge** to practice on your own trackpad without changing your Mac. Choose **Turn on gestures…** when ready. You can also select **Open Controls → Turn on gestures**. Include volume and mute for sound control. Close the menu and use your built-in trackpad in Controls or in another app. You can pause from the menu bar. Pointer stabilization is optional and off by default.
 
-With the default profile, touch the middle of the **right edge** lightly with one finger. Move left about 1 cm, turn up or down about 2 cm, then lift to change volume. Use the **left edge** and move right first for brightness. Keep your finger down through the turn. A straight slide is ignored.
+With the default profile, touch the middle of the **right edge** lightly with one finger. Move left about 1 cm, then turn up or down about 2 cm. Volume changes as you slide. Reverse direction to fine-tune the level and lift to finish. Use the **left edge** and move right first for brightness. A straight slide is ignored.
+
+In **Settings → Feedback → Volume and brightness**, choose **Live** (default) or **On lift**. Live keeps the last applied level if the slide is interrupted. On lift lets you preview a change and applies it only when you finish. The timing also applies to slider drags and the floating volume strip. Practice never changes device levels.
 
 From 0.13.1, **hold Option** before touching the top or bottom edge. Take your time. Move about 1 cm inward, turn left or right, then lift. Keep Option down to repeat. For mute or playback, hold Option through two quick taps in the top-right corner or at the bottom center. Saved timed rules stay timed. To switch an existing turn, select its edge in **Gestures → How to start → Hold Option and turn inward**.
 
@@ -27,6 +29,8 @@ Starting in [0.12.1](Documentation/Native-Preview/Controls-0.12.1/README.md), Co
 Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native renders, packaging and a read-only device inventory. The first replay downloads pinned public recordings. The session checks run against factory defaults. Pass a local settings file as a single argument to also test saved rules without changing them. Misses, unintended matches, failed recoveries and a configuration with no testable actions fail the session check. Temporary data and test outputs stay under `.build/`. The [source inventory](Documentation/Native-Preview/Turn-0.4/Corpus/README.md) explains the limits of the recordings.
 
 ## Current interface
+
+FLOW 0.14.0 makes level adjustments live by default. **Settings → Feedback** also lets you try **Light**, **Standard** or **Strong** haptics. Strong uses a more frequent tick during level changes and two pulses when a practice gesture succeeds. Existing explicit choices are preserved.
 
 [FLOW 0.13.1](Documentation/Native-Preview/Hold-0.13.1/README.md) adds an optional walkthrough of the actual app pages. Use **Back**, **Next** or **Skip tour** after the welcome lesson. Reopen **App tour** from Controls at any time. When practicing with a held key, the on-screen key shows a checkmark while FLOW detects it. Haptics mark turns, level changes, the first tap in a pair and a successful finish.
 

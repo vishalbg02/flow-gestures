@@ -72,6 +72,7 @@ extension Config {
             config.update(edge,app:"*",tuning:mode)
         }
         config.haptics = true
+        config.hapticStyle = Config.defaultHapticStyle
         return config
     }()
 

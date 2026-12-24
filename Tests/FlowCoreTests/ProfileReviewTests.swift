@@ -281,9 +281,31 @@ final class ProfileReviewTests: XCTestCase {
         draft.precisionChord = true
         draft.excludeCorners = true
         draft.hudStyle = "dark"
-        draft.hapticStyle = "strong"
+        draft.hapticStyle = "light"
         XCTAssertEqual(draft.globalChanges(comparedTo:saved).count,4)
         XCTAssertEqual(draft.globalChanges(comparedTo:draft),[])
+    }
+
+    func testLevelTimingDefaultsToLiveAndSurvivesSettingsAndBackup() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let store = Storage(dir.appendingPathComponent("settings.json"))
+        XCTAssertNil(Config().hapticStyle)
+        XCTAssertEqual(Config.personal.hapticStyle,"strong")
+        let old = try JSONDecoder().decode(Config.self,from:JSONEncoder().encode(Config()))
+        XCTAssertNil(old.applyOnLift)
+        XCTAssertEqual(old.effectiveHapticStyle,"strong")
+        var live = old
+        live.applyOnLift = false
+        XCTAssertTrue(live.globalChanges(comparedTo:old).isEmpty)
+        var deferred = Config.personal
+        XCTAssertNotEqual(deferred.applyOnLift,true)
+        deferred.applyOnLift = true
+        XCTAssertEqual(deferred.globalChanges(comparedTo:.personal),["Volume and brightness  ·  Live → On lift"])
+        try store.save(deferred,previous:live)
+        XCTAssertEqual(try Storage.load(store.file),deferred)
+        XCTAssertEqual(try Storage.reviewImport(store.file).applyOnLift,true)
+        XCTAssertEqual(try Storage.load(store.backup),live)
     }
 
     func testUnguardedEdgeWarnsUnlessTurnRequired() throws {

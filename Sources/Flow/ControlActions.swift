@@ -27,11 +27,13 @@ extension Workspace {
             self.isPlaying = name == nil ? nil : playing
         }
     }
-    func brightness(_ target: Double, from source: ScreenLevel, driver: BrightnessDriver = DisplayLight.driver) {
-        guard !showingEveryday, !paused, !needsRecovery, !runtime.running, !runtime.capturing else { return }
+    @discardableResult
+    func brightness(_ target: Double, from source: ScreenLevel, driver: BrightnessDriver = DisplayLight.driver) -> ScreenLevel? {
+        guard !showingEveryday, !paused, !needsRecovery, !runtime.running, !runtime.capturing else { return nil }
         let result = driver.apply(target,from:source)
         light = result.level
         controlNote = result.note
+        return result.verified ? result.level : nil
     }
     @discardableResult func media(_ command: MediaCommand) -> Bool {
         guard !showingEveryday, !paused, !needsRecovery, !runtime.running, !runtime.capturing else { return false }
@@ -55,11 +57,13 @@ extension Workspace {
         if lesson.running {
             lesson = LessonFeedback(phase:.stopped,text:reason == "Off" ? "Practice stopped." : reason)
         }
-        input.stop(); feedback.close(); volumeStrip.close()
+        input.stop(); feedback.close(); feedback.cancelTicks(); volumeStrip.close()
         sound.enabled = false; stabilize = false; screenEdge.stop()
         live = false; liveNote = reason; gestureHint = nil
     }
-    func perform(_ effect: LiveEffect, from target: LiveTarget, trigger: Trigger, baseline: ScreenLevel?, soundBase: SoundSnapshot? = nil, precise: Bool? = nil) {
+    func perform(_ effect: LiveEffect, from target: LiveTarget, trigger: Trigger, baseline: ScreenLevel?,
+                 soundBase: SoundSnapshot? = nil, precise: Bool? = nil, stroke: LevelStroke? = nil,
+                 display: BrightnessDriver = DisplayLight.driver) {
         guard live, liveTarget == target else { return }
         let app = target.foreground
         let origin = NSRunningApplication.runningApplications(withBundleIdentifier:app).first?.localizedName ?? "App"
@@ -82,8 +86,11 @@ extension Workspace {
                 lastAction = prefix + (sound.enabled ? "Sound is busy. Try again." : sound.status)
                 return
             }
-            label = sound.apply(LiveRoute.level(base:base.value,change:change,precise:precise ?? config.precise,minimum:0),
-                                from:base,onDeferredResult:settled)
+            let level = stroke?.requested ?? LiveRoute.level(base:base.value,change:change,precise:precise ?? config.precise,minimum:0)
+            stroke?.sound = nil
+            label = sound.apply(level,from:base,verified:{ [weak stroke] actual in
+                stroke?.sound = actual
+            },onDeferredResult:settled)
             symbol = sound.feedbackSymbol
         case .mute:
             guard sound.enabled, let base = soundBase else {
@@ -99,7 +106,9 @@ extension Workspace {
                 symbol = "exclamationmark.triangle"
                 break
             }
-            brightness(LiveRoute.level(base:base.value,change:delta,precise:precise ?? config.precise),from:base)
+            let level = stroke?.requested ?? LiveRoute.level(base:base.value,change:delta,precise:precise ?? config.precise)
+            let verified = brightness(level,from:base,driver:display)
+            stroke?.screen = verified
             label = controlNote; symbol = "sun.max.fill"
         case .media(let command):
             media(command)

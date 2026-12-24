@@ -19,9 +19,11 @@ The build script compiles the app and contact helper and gives this local build 
 
 1. Select **Try right edge** in the welcome screen. Touch the middle of the right edge with one finger. Move left about 1 cm, turn up or down about 2 cm without lifting, then lift. Practice leaves volume, brightness and playback unchanged.
 2. Choose another gesture to see its path. With the default profile, hold **Option** before touching the top or bottom edge for a turn, or before a double tap. Start whenever you’re ready. Keep Option down until you lift after the turn or second tap. Side turns need no key. Saved profiles may use different rules.
-3. On supported trackpads, a light tap marks the turn and another confirms a successful gesture. Switch **Haptics** off in the lesson or adjust feedback in **Settings → Feedback**.
+3. On supported trackpads, a tick marks the turn. The default **Strong** pattern confirms a successful practice gesture with two pulses. Switch **Haptics** off in the lesson or adjust the pattern in **Settings → Feedback**.
 
 Choose **Open Controls** after practice. Take the optional **App tour** or skip it. Select **Turn on gestures** and review which actions to enable. Include sound for volume and mute. Pointer stabilization is optional. Pause from the menu bar or return to **Learn FLOW** to practice again.
+
+**Settings → Feedback → Volume and brightness** controls how edge gestures and slider drags work. **Live** adjusts the level as you move and leaves the last change in place if interrupted. **On lift** waits for a completed gesture or drag. Changing this setting during a gesture session stops the session. Return to Controls to restart it.
 
 ## Upgrade or remove FLOW
 

@@ -5,8 +5,8 @@ struct SoundCard: View {
     @EnvironmentObject private var m: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduced
     @ObservedObject var sound: OutputSound
-    @State private var start: SoundSnapshot?
-    @State private var draft: Double?
+    @State private var volume = LevelEdit<SoundSnapshot>()
+    private var draft: Double? { volume.draft }
     @State private var confirmSound = false
     private var disabled: Bool { m.paused || m.runtime.running }
 
@@ -30,7 +30,8 @@ struct SoundCard: View {
                 return route.match.action == .volume && !route.tuning.usesTurn
             }
         }
-        return explanation + (hasStraightVolume ? " Straight slides can respond to everyday pointer movement." : "")
+        let timing = m.config.applyOnLift == true ? " Volume changes on lift." : " Volume changes as you slide."
+        return explanation + timing + (hasStraightVolume ? " Straight slides can respond to everyday pointer movement." : "")
     }
 
     private var soundToggle: Binding<Bool> {
@@ -58,18 +59,18 @@ struct SoundCard: View {
                 if let output = sound.current, sound.enabled {
                     Text(draft.map { "\(Int(($0*100).rounded()))%" } ?? output.levelText)
                         .font(.headline.monospacedDigit()).frame(width:45,alignment:.trailing).contentTransition(.numericText())
-                        .animation(reduced || m.reduce || start != nil ? nil:.easeOut(duration:0.16),value:output.value)
+                        .animation(reduced || m.reduce || volume.editing ? nil:.easeOut(duration:0.16),value:output.value)
                     Slider(value:level(output),in:0...1) { editing in
                         if editing {
-                            start = output
-                        } else {
-                            if let start, let draft, !disabled { sound.apply(draft,from:start) }
-                            start = nil; draft = nil
+                            volume.begin(output,live:m.config.applyOnLift != true)
+                        } else if let target = volume.end(sound.current), !disabled, output == sound.current {
+                            sound.apply(target,from:output)
                         }
                     }
                     .tint(.flow).accessibilityLabel("Output volume")
                     .accessibilityValue(LevelReadout.volume(draft ?? output.value,muted:output.muted))
                     .disabled(disabled || output.muted || sound.pending)
+                    .onDisappear { volume.cancel() }
                     Button {
                         if !disabled { sound.toggleMute(from:output) }
                     } label: {
@@ -108,26 +109,25 @@ struct SoundCard: View {
             Text(soundConsent)
         }
         .onChange(of:m.live) { _,live in if !live { confirmSound = false } }
-        .onChange(of:sound.enabled) { _,_ in start = nil; draft = nil; confirmSound = false }
+        .onChange(of:sound.enabled) { _,_ in volume.cancel(); confirmSound = false }
         .onChange(of:disabled) { _,blocked in
             if blocked {
-                start = nil; draft = nil
+                volume.cancel()
                 if sound.enabled { sound.enabled = false }
             }
         }
         .task(id:sound.enabled) {
             while sound.enabled && !Task.isCancelled {
                 do { try await Task.sleep(for:.seconds(2)) } catch { return }
-                if NSApp.isActive && start == nil { sound.refresh() }
+                if NSApp.isActive && !volume.editing { sound.refresh() }
             }
         }
     }
 
     private func level(_ output: SoundSnapshot) -> Binding<Double> {
         Binding(get:{draft ?? output.value},set:{ value in
-            guard !disabled, sound.enabled, !sound.pending, !output.muted else { return }
-            if start != nil { draft = value }
-            else { sound.apply(value,from:output) } // keyboard and accessibility adjustments
+            guard !disabled else { return }
+            volume.setVolume(value,from:output,sound:sound)
         })
     }
 }

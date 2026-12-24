@@ -96,6 +96,34 @@ final class DisplayLevelTests:XCTestCase {
         XCTAssertNil(edit.change(.nan))
     }
 
+    func testLiveSliderFollowsVerifiedReadbacksAndIgnoresLateCallbacks() {
+        var edit = LevelEdit<ScreenLevel>()
+        edit.begin(initial,live:true)
+        let actual = ScreenLevel(display:11,value:0.611)
+        var confirm: ((ScreenLevel) -> Void)?
+        edit.update(0.61,current:initial) { level,source,verified in
+            XCTAssertEqual(level,0.61)
+            XCTAssertEqual(source,self.initial)
+            confirm = verified
+        }
+        edit.update(0.7,current:initial) { _,_,_ in XCTFail("Wrote while unverified") }
+        confirm?(actual)
+        edit.update(0.8,current:actual) { _,source,verified in
+            XCTAssertEqual(source,actual)
+            confirm = verified
+        }
+        XCTAssertNil(edit.end(actual))
+        edit.begin(initial,live:true)
+        confirm?(actual)
+        edit.update(0.62,current:initial) { _,_,verified in verified(actual) }
+        edit.update(0.83,current:self.initial) { _,_,_ in XCTFail("Changed outside FLOW") }
+        edit.update(0.84,current:actual) { _,_,_ in XCTFail("Rearmed cancelled drag") }
+        XCTAssertNil(edit.end(actual))
+        edit.begin(initial,live:false)
+        edit.update(0.85,current:initial) { _,_,_ in XCTFail("Expected a draft") }
+        XCTAssertEqual(edit.end(initial),0.85)
+    }
+
     func testSoundDragRejectsChangedMuteAndSupportsNonDragEdits() {
         let audible = SoundSnapshot(device:7,property:1,value:0.5,muted:false,canMute:true)
         let muted = SoundSnapshot(device:7,property:1,value:0.5,muted:true,canMute:true)

@@ -7,6 +7,8 @@ private final class StripDriver: SoundDriver {
     var device: UInt32 = 7
     var writes = [SoundChange]()
     var muted = false
+    var delayed = false
+    var rounding = 0.0
     func read() throws -> SoundSnapshot {
         SoundSnapshot(device:device,property:1,value:value,muted:muted,canMute:true)
     }
@@ -14,7 +16,8 @@ private final class StripDriver: SoundDriver {
         guard !muted, output.device == device, case .level(let level) = change else {
             XCTFail("Unexpected command"); return
         }
-        value = level; writes.append(change)
+        if !delayed { value = level + rounding }
+        writes.append(change)
     }
 }
 
@@ -49,7 +52,7 @@ final class VolumeStripTests: XCTestCase {
         XCTAssertTrue(m.acceptsBackgroundGestures)
         XCTAssertFalse(strip.visible)
         sound.enabled = true
-        XCTAssertTrue(strip.begin(sound,permitted:{true}))
+        XCTAssertTrue(strip.begin(sound,applyOnLift:true,permitted:{true}))
         XCTAssertFalse(m.acceptsBackgroundGestures)
         strip.arrow(126,focused:false,modified:false,repeating:false)
         strip.arrow(126,focused:true,modified:true,repeating:false)
@@ -69,13 +72,84 @@ final class VolumeStripTests: XCTestCase {
         XCTAssertEqual(driver.writes.count,1)
     }
 
-    @MainActor func testSessionStartAndPreviewNeverWrite() async {
+    @MainActor func testLiveDragUsesOriginalPositionAndVerifiedReadbackWithoutRepeatingOnRelease() async {
+        let driver = StripDriver(), strip = VolumeStrip()
+        let sound = OutputSound(driver:driver)
+        driver.rounding = 0.001
+        sound.enabled = true
+        XCTAssertTrue(strip.begin(sound,permitted:{true}))
+        strip.beginDrag()
+        XCTAssertTrue(driver.writes.isEmpty)
+        strip.drag(-20,height:200,finished:false)
+        XCTAssertEqual(driver.writes,[.level(0.6)])
+        strip.nudge(-1)
+        strip.drag(-20,height:200,finished:false)
+        strip.drag(-50,height:200,finished:false)
+        strip.drag(25,height:200,finished:false)
+        XCTAssertEqual(driver.writes,[.level(0.6),.level(0.75),.level(0.375)])
+        strip.drag(25,height:200,finished:true)
+        XCTAssertNil(strip.draft)
+        XCTAssertEqual(driver.writes.count,3)
+    }
+
+    @MainActor func testLiveDragKeepsLastLevelAndRequiresANewPressAfterCancellation() async {
+        for scenario in 0...5 {
+            let driver = StripDriver(), strip = VolumeStrip()
+            let sound = OutputSound(driver:driver)
+            var allowed = true
+            sound.enabled = true
+            XCTAssertTrue(strip.begin(sound,permitted:{allowed}))
+            strip.beginDrag()
+            strip.drag(-20,height:200,finished:false)
+            switch scenario {
+            case 0: strip.cancelDrag()
+            case 1: driver.device = 8
+            case 2: driver.muted = true
+            case 3: driver.value = 0.61
+            case 4: allowed = false
+            default:
+                driver.value = 0.4
+                sound.refresh()
+                driver.value = 0.6
+                sound.refresh()
+            }
+            strip.drag(-40,height:200,finished:false)
+            XCTAssertNil(strip.draft)
+            allowed = true
+            strip.drag(-50,height:200,finished:true)
+            XCTAssertEqual(driver.writes,[.level(0.6)])
+            XCTAssertEqual(driver.value,scenario == 3 ? 0.61 : 0.6)
+        }
+    }
+
+    @MainActor func testSlowReadbackCannotQueueAWriteOrReviveAFinishedDrag() async throws {
+        for finish in [false,true] {
+            let driver = StripDriver(), strip = VolumeStrip()
+            let sound = OutputSound(driver:driver)
+            driver.delayed = true
+            sound.enabled = true
+            XCTAssertTrue(strip.begin(sound,permitted:{true}))
+            strip.beginDrag()
+            strip.drag(-20,height:200,finished:false)
+            XCTAssertTrue(sound.pending)
+            strip.drag(-30,height:200,finished:finish)
+            driver.value = 0.6
+            driver.delayed = false
+            for _ in 0..<100 where sound.pending { try await Task.sleep(for:.milliseconds(10)) }
+            XCTAssertFalse(sound.pending)
+            XCTAssertEqual(driver.writes,[.level(0.6)])
+            strip.drag(-50,height:200,finished:true)
+            XCTAssertEqual(driver.writes,finish ? [.level(0.6)] : [.level(0.6),.level(0.75)])
+        }
+    }
+
+    @MainActor func testSessionStartAndOnLiftPreviewNeverWrite() async {
         let driver = StripDriver(), strip = VolumeStrip()
         let sound = OutputSound(driver:driver)
         XCTAssertFalse(strip.begin(sound,permitted:{true}))
         sound.enabled = true
         XCTAssertFalse(strip.begin(sound,permitted:{false}))
-        XCTAssertTrue(strip.begin(sound,permitted:{true}))
+        XCTAssertTrue(strip.begin(sound,applyOnLift:true,permitted:{true}))
         strip.beginDrag()
         strip.drag(-50,height:200,finished:false)
         XCTAssertEqual(strip.draft,0.75)
@@ -97,7 +171,7 @@ final class VolumeStripTests: XCTestCase {
             let driver = StripDriver(), strip = VolumeStrip()
             let sound = OutputSound(driver:driver)
             sound.enabled = true
-            XCTAssertTrue(strip.begin(sound,permitted:{true}))
+            XCTAssertTrue(strip.begin(sound,applyOnLift:true,permitted:{true}))
             strip.beginDrag()
             strip.drag(-20,height:200,finished:false)
             XCTAssertNotNil(strip.draft)
@@ -111,7 +185,7 @@ final class VolumeStripTests: XCTestCase {
                 sound.refresh()
             default:
                 strip.close()
-                XCTAssertTrue(strip.begin(sound,permitted:{true}))
+                XCTAssertTrue(strip.begin(sound,applyOnLift:true,permitted:{true}))
             }
             XCTAssertNil(strip.draft)
             strip.drag(-30,height:200,finished:false)
@@ -140,7 +214,7 @@ final class VolumeStripTests: XCTestCase {
             let sound = OutputSound(driver:driver)
             var allowed = true
             sound.enabled = true
-            XCTAssertTrue(strip.begin(sound,permitted:{allowed}))
+            XCTAssertTrue(strip.begin(sound,applyOnLift:true,permitted:{allowed}))
             strip.beginDrag()
             strip.drag(-20,height:200,finished:false)
             switch scenario {

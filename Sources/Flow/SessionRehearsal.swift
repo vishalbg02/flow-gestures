@@ -130,7 +130,10 @@ extension SessionScope {
         if actions.contains(.tools) { effects.append("show Quick Tools") }
         guard let last = effects.popLast() else { return "No gestures are available with these settings." }
         let joined = effects.isEmpty ? last : effects.joined(separator:", ") + " and " + last
-        return "Your gestures can " + joined + "."
+        let summary = "Your gestures can " + joined + "."
+        guard actions.contains(.brightness) || actions.contains(.volume) else { return summary }
+        return summary + (config.applyOnLift == true ? " Levels change when you lift." :
+            " Levels change as you slide and stay where you stop.")
     }
 }
 

@@ -36,4 +36,25 @@ final class EdgeGuidanceTests: XCTestCase {
             XCTAssertTrue(try XCTUnwrap(hint(Frame(1,0.5,y),key:.one(.option))).contains(y < 0.5 ? "Move up" : "Move down"))
         }
     }
+
+    func testTimingMatchesLevelHintsAndActivationSummary() throws {
+        for onLift in [nil,false,true] as [Bool?] {
+            var config = Config.personal
+            config.applyOnLift = onLift
+            let scope = SessionScope(config:config,pin:nil,sound:nil,display:1,playback:false,stabilize:false)
+            XCTAssertTrue(scope.effectSummary.contains(onLift == true ? "when you lift" : "as you slide"))
+            let toolsOnly = SessionScope(config:config,pin:nil,sound:nil,display:nil,playback:false,stabilize:false)
+            XCTAssertFalse(toolsOnly.effectSummary.contains("Levels change"))
+            for (start,bend,name) in [(0.96,0.88,"volume"),(0.04,0.12,"brightness")] {
+                let first = Frame(1,start,0.5)
+                let guide = try XCTUnwrap(EdgeGuidance(first,config:config,app:"*",pin:nil,sound:true))
+                var router = LiveRouter()
+                for frame in [first, Frame(1.03,bend,0.5), Frame(1.06,bend,0.7)] {
+                    _ = router.receive(frame,config:config,app:"*",current:.clear,soundEnabled:true)
+                }
+                let hint = try XCTUnwrap(guide.hint(router:router,down:true,matched:false))
+                XCTAssertEqual(hint,onLift == true ? "Lift to apply the new \(name)." : "Slide to adjust \(name). Lift to finish.")
+            }
+        }
+    }
 }

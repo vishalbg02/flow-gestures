@@ -36,8 +36,8 @@ struct FlowCommand: Identifiable, Equatable {
         add(.page(.settings),"Settings","Appearance, login and menu bar",Page.settings.icon,
             "preferences dark light mode theme open at launch startup hide dock icon reduce motion accessibility")
         if !m.paused {
-            add(.settings(.feedback),"Slide feedback","Haptics, level display and pointer stabilization","waveform.path",
-                "settings fine steps precision hud cursor stabilize haptic ticks")
+            add(.settings(.feedback),"Slide feedback","Level timing, haptics, display and pointer stabilization","waveform.path",
+                "settings fine steps precision hud cursor stabilize haptic ticks strong live volume brightness on lift apply")
             add(.settings(.tools),"Quick Tools shortcut","Keyboard shortcut and screen edges","keyboard",
                 "settings control option space shortcuts hotkey")
             add(.settings(.recovery),"Settings recovery","Review backups or restore defaults","clock.arrow.circlepath",

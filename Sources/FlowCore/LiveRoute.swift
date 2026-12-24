@@ -94,6 +94,13 @@ package struct LiveRouter {
     package private(set) var reason = "Start on an edge."
     package private(set) var travel = 0.0
     package private(set) var preview: Double?
+    /// Only used after a valid level preview has crossed the activation
+    /// threshold. Continue tracking back through the origin on reversal.
+    package var continuedLevelChange: Double? {
+        guard !cancelled, let active, active.supported, let displacement,
+              active.match.action == .volume || active.match.action == .brightness else { return nil }
+        return LiveRoute.scaledChange(displacement,gain:active.tuning.gain)
+    }
     package var action: Action? { active?.match.action }
     package var pendingTap: Trigger? { detector.pendingTap }
     package var activeSupported: Bool { active?.supported == true }

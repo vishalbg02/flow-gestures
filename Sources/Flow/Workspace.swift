@@ -522,6 +522,7 @@ enum Page: String, CaseIterable, Identifiable {
             if usingDefaults { usingDefaults = false; completeStartup() }
             if live { endLive("Rules changed • enable again after review") }
             previous = config; canUndo = value != config
+            feedback.cancelTicks()
             config = value; draft = nil; picker = nil
             if !value.profiles.contains(where:{ $0.id == selected }) { selected = "*" }
             if let pinned, !value.profiles.contains(where:{ $0.id == pinned && !$0.excluded }) { self.pinned = nil }

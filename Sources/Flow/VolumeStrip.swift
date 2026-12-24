@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import FlowCore
 
 /// Wheel events must start in this window. Ignore inertia and consume a
 /// precise gesture which began elsewhere until its next genuine start.
@@ -30,7 +31,15 @@ struct StripWheel {
     private var monitor: Task<Void,Never>?
     private weak var sound: OutputSound?
     private var permitted: () -> Bool = { false }
-    private var start: SoundSnapshot?
+    private struct Drag {
+        let id = UUID()
+        let origin: Double
+        var source: SoundSnapshot
+        var requested: Double?
+        var awaiting = false
+    }
+    private var active: Drag?
+    private var applyOnLift = false
 
     func close() {
         monitor?.cancel(); monitor = nil
@@ -39,17 +48,20 @@ struct StripWheel {
         panel?.contentView = nil
         panel = nil
         visible = false
-        draft = nil; start = nil; sound = nil; permitted = { false }
+        cancelDrag(); sound = nil; permitted = { false }
     }
 
     // Establish a session without moving the output. Also used by driver tests.
-    func begin(_ output: OutputSound, permitted: @escaping () -> Bool) -> Bool {
+    func begin(_ output: OutputSound, applyOnLift: Bool = false, permitted: @escaping () -> Bool) -> Bool {
         close()
         guard permitted(), output.snapshot() != nil else { return false }
-        sound = output; self.permitted = permitted
+        sound = output; self.permitted = permitted; self.applyOnLift = applyOnLift
         output.$enabled.dropFirst().sink { [weak self] on in if !on { self?.close() } }.store(in:&watch)
         output.$current.dropFirst().sink { [weak self] current in
-            if let start = self?.start, current != start { self?.cancelDrag() }
+            guard let self, let drag = self.active, current != drag.source else { return }
+            // Our readback is published while pending, just before verified.
+            // A refresh before the write or any unrelated edit cancels the drag.
+            if !drag.awaiting || self.sound?.pending != true { self.cancelDrag() }
         }.store(in:&watch)
         visible = true
         return true
@@ -67,13 +79,18 @@ struct StripWheel {
         guard m.canUseTools, m.picker == nil,
               let visibleFrame = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame,
               let rect = Self.placement(in:visibleFrame),
-              begin(m.sound,permitted:{ [weak m] in
+              begin(m.sound,applyOnLift:m.config.applyOnLift == true,permitted:{ [weak m] in
                   guard let m else { return false }
                   return !m.paused && !m.needsRecovery && !m.showingEveryday && !m.everyday.running &&
                       !m.runtime.running && !m.runtime.capturing && m.draft == nil && m.picker == nil
               }) else { return }
         m.input.invalidate()
         m.feedback.close()
+        m.$config.sink { [weak self] config in
+            guard let self, self.applyOnLift != (config.applyOnLift == true) else { return }
+            self.cancelDrag()
+            self.applyOnLift = config.applyOnLift == true
+        }.store(in:&watch)
         m.$paused.merge(with:m.runtime.$running).sink { [weak self] blocked in
             if blocked { self?.close() }
         }.store(in:&watch)
@@ -105,10 +122,10 @@ struct StripWheel {
         nudge(code == 126 ? 1 : -1)
     }
 
-    func cancelDrag() { start = nil; draft = nil }
+    func cancelDrag() { active = nil; draft = nil }
 
     func nudge(_ direction: Int) {
-        guard visible, permitted(), start == nil, direction == 1 || direction == -1,
+        guard visible, permitted(), active == nil, direction == 1 || direction == -1,
               let sound, !sound.pending, let baseline = sound.current, !baseline.muted else { return }
         sound.apply(baseline.value + Double(direction)/64,from:baseline)
     }
@@ -117,20 +134,31 @@ struct StripWheel {
     func beginDrag() {
         cancelDrag()
         guard visible, permitted(), let output = sound?.snapshot(), !output.muted else { return }
-        start = output
+        active = Drag(origin:output.value,source:output)
     }
 
     func drag(_ translation: Double, height: Double, finished: Bool) {
         guard visible, permitted(), height > 0, height.isFinite, translation.isFinite,
-              let start, let sound, !sound.pending, sound.current == start else {
+              let drag = active, let sound, sound.current == drag.source else {
             cancelDrag()
             return
         }
-        let next = min(1,max(0,start.value - translation/height))
-        if finished {
-            self.start = nil; draft = nil
-            sound.apply(next,from:start)
-        } else { draft = next }
+        defer { if finished { cancelDrag() } }
+        if drag.awaiting { return }
+        guard !sound.pending else { cancelDrag(); return }
+        let next = min(1,max(0,drag.origin - translation/height))
+        if !finished { draft = next }
+        guard (!applyOnLift || finished), next != drag.requested else { return }
+        active?.requested = next
+        active?.awaiting = true
+        _ = sound.apply(next,from:drag.source,verified:{ [weak self] snapshot in
+            // A slow driver may finish after release, cancellation or a new
+            // session. Only a new drag event can request another write.
+            guard let self, self.active?.id == drag.id else { return }
+            self.active?.source = snapshot
+            self.active?.awaiting = false
+        },onDeferredResult:nil)
+        if !sound.pending, active?.awaiting == true { cancelDrag() }
     }
 }
 
@@ -166,7 +194,7 @@ struct StripWheel {
 }
 
 /// Only a fresh press on the volume control can begin a drag. Leaving
-/// the panel, including crossing to another display, cancels the preview.
+/// the panel, including crossing to another display, ends the drag.
 private struct StripDragSurface: NSViewRepresentable {
     let strip: VolumeStrip
 
