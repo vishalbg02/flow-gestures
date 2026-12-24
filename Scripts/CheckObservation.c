@@ -2,6 +2,7 @@
 // No MultitouchSupport symbols are loaded and no contact data is collected.
 #include <CoreFoundation/CoreFoundation.h>
 #include <dlfcn.h>
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -22,7 +23,28 @@ static uint64_t simulatedTime(clockid_t clock) {
     }
     return secondsElapsed*1000000000ULL;
 }
-static void advance(void) { ++secondsElapsed; }
+static void advance(void);
+static const char *fault;
+static bool injected;
+
+// Inject once at the pipe boundary. Success after EINTR must retry the same
+// packet, whereas congestion and partial writes must terminate the helper.
+static ssize_t fixtureWrite(int fd,const void *bytes,size_t len) {
+    if (fault && !injected && fd == STDOUT_FILENO &&
+        (((const char *)bytes)[0]=='R') == (!strncmp(fault,"ready-",6))) {
+        injected = true;
+        if (strstr(fault,"short")) {
+            errno = EAGAIN; // stale errno cannot classify a partial write
+            return len-1;
+        }
+        if (strstr(fault,"eintr")) errno = EINTR;
+        else if (strstr(fault,"full")) errno = EAGAIN;
+        else if (strstr(fault,"blocked")) errno = EWOULDBLOCK;
+        else errno = EPIPE;
+        return -1;
+    }
+    return write(fd,bytes,len);
+}
 static CFArrayRef devices(void) {
     const void *fake = CFSTR("internal");
     return CFArrayCreate(NULL,&fake,1,&kCFTypeArrayCallBacks);
@@ -47,13 +69,21 @@ static void *resolve(const char *name) {
 #define dlsym(handle,name) ((void)(handle),resolve(name))
 #define clock_gettime_nsec_np simulatedTime
 #define CFRunLoopRunInMode(mode,seconds,once) advance()
+#define write fixtureWrite
 #include "../TrackpadLab/Sources/ContactSource.c"
+#undef write
 #undef main
 
 static void *emitContact(void *unused) {
     EllipsePrefix finger = {.prefix = {.id=9, .phase=4, .x=0.5, .y=0.9}};
     contact(NULL,&finger,1,0,1);
     return NULL;
+}
+
+static void advance(void) {
+    ++secondsElapsed;
+    // A failed final frame must not look like normal 615-second rotation.
+    if (fault && secondsElapsed == 615) emitContact(NULL);
 }
 
 int main(int argc,char **argv) {
@@ -66,7 +96,9 @@ int main(int argc,char **argv) {
         contact(NULL,NULL,0,0,2);
         return pthread_join(thread,NULL);
     }
+    if (argc == 3) { fault = argv[2]; --argc; }
     int status = helperMain(argc,argv);
+    if (fault && !injected) return 99;
     fprintf(stderr,"%llu %u %u\n",(unsigned long long)secondsElapsed,starts,stops);
     return status;
 }

@@ -68,6 +68,7 @@ extension Workspace {
     private var worker: Task<Void,Never>?
     private var timer: Timer?
     private var token = UUID()
+    private var retriedCongestion = false
     private var router = LiveRouter()
     private var stream = LiveStream(start:0,wall:Date())
     private weak var feedback: Feedback?
@@ -151,6 +152,11 @@ extension Workspace {
         feedback = nil
     }
     func begin(_ owner: Workspace, waitForLift: Bool = false, practice: GuidedLesson? = nil) {
+        retriedCongestion = false
+        startHelper(owner,waitForLift:waitForLift,practice:practice)
+    }
+
+    private func startHelper(_ owner: Workspace, waitForLift: Bool, practice: GuidedLesson? = nil) {
         stop()
         self.practice = practice
         feedback = owner.feedback
@@ -209,7 +215,7 @@ extension Workspace {
                     return
                 }
                 self.checkStabilization(owner,now:now,committing:false)
-                if self.contacting && now-self.lastFrame > 0.12 { self.invalidate() }
+                if self.contacting && now-self.lastFrame > 0.12 && !self.stream.waitForLift { self.invalidate() }
                 self.router.sample(self.keys,at:now,button:self.clicking)
                 if !owner.stabilize || (self.router.preview == nil && (self.stroke == nil || self.router.continuedLevelChange == nil)) { self.motion.release() }
                 if self.router.preview == nil && self.lastHUD != nil {
@@ -253,7 +259,8 @@ extension Workspace {
             }
         }
         guard owner.live || practice != nil, let child else { return false }
-        let status = child.isRunning ? nil : child.terminationStatus
+        // A process killed by signal 8 is not a helper reporting exit 8.
+        let status: Int32? = child.isRunning ? nil : (child.terminationReason == .exit ? child.terminationStatus : -1)
         switch stream.health(now:now,wall:Date(),exitStatus:status) {
         case .reading: return true
         case .finishing:
@@ -262,7 +269,19 @@ extension Workspace {
             invalidate()
         case .rotate:
             owner.liveNote = "Reconnecting…"
-            begin(owner,waitForLift:stream.waitForLift)
+            startHelper(owner,waitForLift:stream.waitForLift)
+        case .congested:
+            // Only an active live session can recover once from pipe pressure.
+            // Drop all old state, including an in-flight level or pending tap.
+            guard owner.live, practice == nil, !owner.paused, !owner.needsRecovery,
+                  !retriedCongestion, !stream.recovering else {
+                owner.endLive("Trackpad input fell behind. Start again when ready.")
+                return false
+            }
+            retriedCongestion = true
+            owner.gestureHint = nil
+            owner.liveNote = "Reconnecting…"
+            startHelper(owner,waitForLift:true)
         case .disconnected: owner.endLive("Gesture input ended. Enable it again to reconnect.")
         case .interrupted: owner.endLive("Session interrupted. Enable gestures again when ready.")
         case .timeout: owner.endLive("Trackpad did not respond. Enable gestures again to retry.")
@@ -291,7 +310,7 @@ extension Workspace {
             else { owner.liveNote = Self.connectedNote }
             return
         }
-        guard let frame = stream.parse(line) else {
+        guard let frame = stream.parse(line,now:now) else {
             guard stream.discardInterruptedPacket(line,now:now) else {
                 owner.endLive("Incomplete trackpad data. Turn on gestures again to reconnect.")
                 return
@@ -324,6 +343,7 @@ extension Workspace {
             }
         }
         let recovering = stream.recovering
+        let waiting = stream.waitForLift
         let accepted = stream.accepts(frame,now:now)
         if recovering {
             if !stream.recovering {
@@ -332,6 +352,9 @@ extension Workspace {
             }
             return
         }
+        // The stroke was already invalidated. Moving the cutoff forward
+        // for every buffered sample would also reject its genuine lift.
+        if waiting { return }
         // Practice has no live target, system readback or action dispatch.
         if practice != nil {
             guard accepted else {

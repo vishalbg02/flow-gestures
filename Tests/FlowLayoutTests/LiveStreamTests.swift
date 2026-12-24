@@ -67,6 +67,59 @@ final class LiveStreamTests: XCTestCase {
         XCTAssertFalse(observation.discardInterruptedPacket("F 1 2.0",now:2))
     }
 
+    func testSingleInversionDropsBothFramesAndCannotRearmWithBufferedLift() throws {
+        var stream = ready()
+        XCTAssertNotNil(stream.parse("F 1 1.95 1 9 3 0.95 0.5 0",now:2))
+        let lift = "F 3 1.98 0 0 0 0 0 0"
+        let late = "F 2 1.97 1 9 4 0.81 0.5 0"
+        XCTAssertNil(stream.parse(lift,now:2))
+        XCTAssertTrue(stream.discardInterruptedPacket(lift,now:2))
+        var invalid = stream
+        XCTAssertFalse(invalid.discardInterruptedPacket("F 2 1.97 0 7 2 0 0 0",now:2))
+        XCTAssertFalse(invalid.discardInterruptedPacket(late,now:2.2))
+        XCTAssertTrue(stream.discardInterruptedPacket(late,now:2.01))
+        XCTAssertFalse(stream.discardInterruptedPacket(late,now:2.02))
+        for (n,time) in [(4,2.0),(5,2.03)] {
+            let f = try XCTUnwrap(stream.parse("F \(n) \(time) 0 0 0 0 0 0",now:2.04))
+            XCTAssertFalse(stream.accepts(f,now:2.04))
+            XCTAssertEqual(stream.recovering,n == 4)
+        }
+        XCTAssertTrue(stream.accepts(Frame(2.05,0.95,0.5),now:2.06))
+    }
+
+    func testBadTimestampCannotPoisonRemainingSession() throws {
+        var stream = ready()
+        let bad = "F 1 800 1 9 3 0.95 0.5 0"
+        XCTAssertNil(stream.parse(bad,now:2))
+        XCTAssertTrue(stream.discardInterruptedPacket(bad,now:2))
+        let release = try XCTUnwrap(stream.parse("F 2 2.01 0 0 0 0 0 0",now:2.02))
+        XCTAssertFalse(stream.accepts(release,now:2.02))
+        XCTAssertFalse(stream.recovering)
+        XCTAssertNotNil(stream.parse("F 3 2.04 1 9 3 0.95 0.5 0",now:2.05))
+    }
+
+    func testPipePressureRequiresReadyExitAndEOFInEitherOrder() {
+        for exitFirst in [true,false] {
+            var stream = ready()
+            if !exitFirst { stream.finish(at:2) }
+            XCTAssertEqual(stream.health(now:2,wall:wall,exitStatus:exitFirst ? 8:nil),.finishing)
+            if exitFirst { stream.finish(at:2.1) }
+            XCTAssertEqual(stream.health(now:2.1,wall:wall,exitStatus:8),.congested)
+            var next = ready(waitForLift:true)
+            XCTAssertFalse(next.accepts(Frame(1.3,0,0,count:0),now:2))
+            XCTAssertFalse(next.accepts(Frame(2,0.94,0.5),now:2))
+            XCTAssertFalse(next.accepts(Frame(2.01,0,0,count:0),now:2.02))
+            XCTAssertTrue(next.accepts(Frame(2.03,0.96,0.5),now:2.04))
+        }
+        var cold = LiveStream(start:1,wall:wall)
+        cold.finish(at:2)
+        XCTAssertEqual(cold.health(now:2,wall:wall,exitStatus:8),.disconnected)
+        var observer = LiveStream(start:1,wall:wall,purpose:.everyday)
+        XCTAssertTrue(observer.handshake())
+        observer.finish(at:2)
+        XCTAssertEqual(observer.health(now:2,wall:wall,exitStatus:8),.disconnected)
+    }
+
     func testWarmupStartsAtReadyAndUsesSampleAndDeliveryTimes() {
         for delay in [0.0,0.6,2.8] {
             let armed = 1 + delay

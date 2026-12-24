@@ -42,6 +42,7 @@ private final class LoopSound: SoundDriver {
                             F*) echo "$command" ;;
                             rotate) exit 0 ;;
                             failure) exit 7 ;;
+                            congested) exit 8 ;;
                             malformed) echo invalid ;;
                         esac
                     done
@@ -446,6 +447,77 @@ private final class LoopSound: SoundDriver {
         try await h.wait { h.processes.allSatisfy { !$0.isRunning } }
         XCTAssertEqual(h.processes.count, 4)
         XCTAssertEqual(h.owner.liveNote, "Off")
+    }
+
+    func testPipePressureDropsOldContactAndOnlyRestartsOnce() async throws {
+        let audio = LoopSound()
+        let h = Harness(sound:OutputSound(driver:audio))
+        defer { h.owner.endLive() }
+        try await h.connected(1)
+        h.owner.config.applyOnLift = true
+        h.owner.sound.enabled = true
+        h.owner.input.testTarget = { [controls] in controls }
+        h.now = 101
+        try h.send("F 1 100.96 1 9 3 0.96 0.50 0")
+        try h.send("F 2 100.97 1 9 4 0.79 0.50 0")
+        try h.send("F 3 100.98 1 9 4 0.79 0.70 0")
+        try await h.wait { h.owner.gestureHint?.contains("Lift to apply") == true }
+        try h.send("congested")
+        try await h.wait { h.processes.count == 2 && h.owner.liveNote == LiveInput.connectedNote }
+        XCTAssertTrue(h.owner.live && h.owner.sound.enabled)
+        XCTAssertNil(h.owner.gestureHint)
+        h.now = 102
+        // A full stroke queued before the first fresh release cannot apply.
+        try h.send("F 1 101.92 1 9 3 0.96 0.50 0")
+        try h.send("F 2 101.93 1 9 4 0.79 0.50 0")
+        try h.send("F 3 101.94 1 9 4 0.79 0.70 0")
+        try h.send("F 4 101.95 0 0 0 0 0 0")
+        try h.send("F 5 101.96 1 9 3 0.96 0.50 0")
+        try h.send("F 6 101.97 1 9 4 0.79 0.50 0")
+        try h.send("F 7 101.98 1 9 4 0.79 0.30 0")
+        try h.send("F 8 101.99 0 0 0 0 0 0")
+        try await h.wait { audio.writes.count == 1 }
+        XCTAssertLessThan(audio.level,0.44)
+        try h.send("congested")
+        try await h.wait { !h.owner.live }
+        XCTAssertEqual(h.processes.count,2)
+        XCTAssertTrue(h.owner.liveNote.contains("fell behind"))
+        XCTAssertFalse(h.owner.sound.enabled)
+    }
+
+    func testReorderedPairCannotApplyPreviewAndNextStrokeWorksAfterDashboardCloses() async throws {
+        let audio = LoopSound()
+        let h = Harness(sound:OutputSound(driver:audio))
+        defer { h.owner.endLive() }
+        try await h.connected(1)
+        h.owner.config.applyOnLift = true
+        h.owner.sound.enabled = true
+        h.owner.input.testTarget = { [controls] in controls }
+        h.now = 101
+        try h.send("F 1 100.96 1 9 3 0.96 0.50 0")
+        try h.send("F 2 100.97 1 9 4 0.79 0.50 0")
+        try h.send("F 3 100.98 1 9 4 0.79 0.70 0")
+        try await h.wait { h.owner.gestureHint?.contains("Lift to apply") == true }
+        try h.send("F 5 101.00 0 0 0 0 0 0")
+        try h.send("F 4 100.99 1 9 4 0.79 0.80 0")
+        try await h.wait { h.owner.liveNote.hasPrefix("Touch interrupted") }
+        h.now = 102
+        try h.send("F 6 101.98 0 0 0 0 0 0")
+        try await h.wait { h.owner.liveNote == LiveInput.connectedNote }
+        XCTAssertTrue(audio.writes.isEmpty)
+        h.owner.stop() // Dashboard.onDisappear
+        h.owner.input.testTarget = { [external] in external }
+        XCTAssertTrue(h.owner.live && h.owner.acceptsBackgroundGestures)
+        h.now = 103
+        try h.send("F 7 102.96 1 9 3 0.96 0.50 0")
+        try h.send("F 8 102.97 1 9 4 0.79 0.50 0")
+        try h.send("F 9 102.98 1 9 4 0.79 0.70 0")
+        try h.send("F 10 102.99 0 0 0 0 0 0")
+        try await h.wait { audio.writes.count == 1 }
+        XCTAssertEqual(h.processes.count,1)
+        h.owner.endLive("Stopped on lock")
+        try await h.wait { !h.processes[0].isRunning }
+        XCTAssertFalse(h.owner.live)
     }
 
     func testUnexpectedExitAndBadInputCannotReconnect() async throws {

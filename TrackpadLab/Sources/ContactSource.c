@@ -2,6 +2,7 @@
 // Reference for the leading fields: Kyome22/OpenMultitouchSupport, OpenMTInternal.h.
 #include <CoreFoundation/CoreFoundation.h>
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <math.h>
 #include <pthread.h>
@@ -26,6 +27,19 @@ _Static_assert(offsetof(Prefix, x) == 32 && sizeof(Prefix) == 40, "Unsupported A
 
 static atomic_bool active;
 static atomic_uint frames, singles, multi, invalid;
+static atomic_int outputError;
+
+// Packets fit in a single atomic pipe write. Never resume a partial frame or
+// queue a stale contact. Only explicit backpressure permits a fresh helper.
+static int writePacket(const char *bytes, size_t length) {
+    ssize_t sent;
+    do {
+        sent = write(STDOUT_FILENO,bytes,length);
+    } while (sent < 0 && errno == EINTR);
+    if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return 8;
+    return sent == (ssize_t)length ? 0 : 7;
+}
+
 // Only the speed trial uses the additional contact ellipse fields from the
 // documented reference layout. Never index past the first contact.
 typedef struct {
@@ -67,8 +81,11 @@ static void emitFrame(const void *data, int count) {
     char buf[180];
     int len = snprintf(buf,sizeof(buf),speedTrial ? "F %u %.6f %d %d %d %.6f %.6f %.8g\n" : "F %u %.6f %d %d %d %.6f %.6f\n",
         seq, clock_gettime_nsec_np(CLOCK_UPTIME_RAW)/1e9, count,p.id,p.phase,p.x,p.y,area);
-    if (len <= 0 || (size_t)len >= sizeof(buf) || write(STDOUT_FILENO,buf,len)!=len)
-        atomic_store(&active,false); // Never buffer a backlog or silently drop a lift.
+    int error = len <= 0 || (size_t)len >= sizeof(buf) ? 7 : writePacket(buf,(size_t)len);
+    if (error) {
+        atomic_store(&outputError,error);
+        atomic_store(&active,false);
+    }
 }
 
 // A sequence number alone cannot keep a concurrent lift from overtaking
@@ -133,9 +150,9 @@ int main(int argc,char **argv) {
     int status=MTDeviceStart(pad,0);
     bool running=MTDeviceIsRunning(pad);
     if (streaming && running && !status) {
-        if (write(1,"READY\n",6)!=6) return 6;
+        atomic_store(&outputError,writePacket("READY\n",6));
     }
-    atomic_store(&active,running && status==0);
+    atomic_store(&active,running && status==0 && !atomic_load(&outputError));
     uint64_t deadline=clock_gettime_nsec_np(CLOCK_UPTIME_RAW)+seconds*1000000000ULL;
     while (atomic_load(&active) && clock_gettime_nsec_np(CLOCK_UPTIME_RAW)<deadline) {
         char c;
@@ -144,9 +161,13 @@ int main(int argc,char **argv) {
     }
     atomic_store(&active,false);
     MTUnregisterContactFrameCallback(pad,contact);
+    // Let a callback already inside emitFrame publish any last write failure.
+    pthread_mutex_lock(&outputLock);
+    int outputStatus=atomic_load(&outputError);
+    pthread_mutex_unlock(&outputLock);
     int stop=MTDeviceStop(pad);
     if (!streaming) printf("start=%d running=%d stop=%d frames=%u single=%u multi=%u invalid=%u\n",
         status,running,stop,atomic_load(&frames),atomic_load(&singles),atomic_load(&multi),atomic_load(&invalid));
     CFRelease(list);
-    return status || !running || stop || atomic_load(&invalid) ? 7 : 0;
+    return status || !running || stop || atomic_load(&invalid) ? 7 : outputStatus;
 }

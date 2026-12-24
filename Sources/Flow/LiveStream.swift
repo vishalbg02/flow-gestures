@@ -5,7 +5,7 @@ import FlowCore
 /// starts a new numbered stream. Never splice an incomplete stroke across runs.
 struct LiveStream {
     enum Health: Equatable {
-        case reading, finishing, rotate, disconnected, interrupted, timeout
+        case reading, finishing, rotate, congested, disconnected, interrupted, timeout
     }
 
     enum Purpose { case live, everyday }
@@ -15,6 +15,8 @@ struct LiveStream {
     private var lastSample: Double?
     private var sequence: UInt32 = 0
     private var discardedAt: Double?
+    private var latePacket: UInt32?
+    private var congested = false
     private(set) var recovering = false
     private var ended: Double?
     private var exited: Double?
@@ -64,21 +66,35 @@ struct LiveStream {
         // Exit and EOF can arrive in either order. Stop routing immediately on
         // the first signal and allow at most half a second for its counterpart.
         if let status = exitStatus {
-            guard status == 0 else { return .disconnected }
-            if exited == nil { exited = now }
+            // Exit 8 is reserved for a full output pipe, never a device
+            // failure. Both signals are required before starting a new helper.
+            guard status == 0 || status == 8 else { return .disconnected }
+            if exited == nil { exited = now; congested = status == 8 }
         }
         guard ended != nil || exited != nil else { return .reading }
         let first = min(ended ?? now,exited ?? now)
-        guard ready, first - start >= 614, (0..<0.5).contains(now - first) else { return .disconnected }
-        return ended != nil && exited != nil ? .rotate : .finishing
+        guard ready, (0..<0.5).contains(now - first) else { return .disconnected }
+        guard ended != nil && exited != nil else { return .finishing }
+        if congested { return .congested }
+        return first - start >= 614 ? .rotate : .disconnected
     }
 
-    mutating func parse(_ line: String) -> Frame? {
-        guard ready, ended == nil, exited == nil else { return nil }
+    mutating func parse(_ line: String, now: Double = .infinity) -> Frame? {
+        guard ready, ended == nil, exited == nil,
+              let frame = validated(line,number:sequence &+ 1,now:now) else { return nil }
+        lastSample = frame.time
+        sequence &+= 1
+        latePacket = nil
+        return frame
+    }
+
+    // Check the timestamp before advancing the watermark. A single packet
+    // dated in the future must not poison all subsequent sequence checks.
+    private func validated(_ line:String,number:UInt32,now:Double) -> Frame? {
         let prefix = line.split(separator:" ",maxSplits:6)
-        guard prefix.count == 7, let next = UInt32(prefix[1]), next == sequence &+ 1,
+        guard prefix.count == 7, let next = UInt32(prefix[1]), next == number,
               let contacts = Int(prefix[3]), let frame = Frame(line:line), frame.count <= 32,
-              frame.time >= (lastSample ?? start - 0.002) else { return nil }
+              frame.time >= (lastSample ?? start - 0.002), frame.time <= now + 0.002 else { return nil }
         // Match ContactSource --speed before treating a packet as a lift.
         // Frame normalizes single-finger approach and release to count zero.
         if contacts != 1 {
@@ -89,8 +105,6 @@ struct LiveStream {
         } else {
             guard (0...1).contains(frame.x), (0...1).contains(frame.y), frame.area == 0 else { return nil }
         }
-        lastSample = frame.time
-        sequence = next
         return frame
     }
 
@@ -98,18 +112,17 @@ struct LiveStream {
     /// A release following any rejected segment cannot commit its old preview.
     mutating func accepts(_ frame: Frame, now: Double) -> Bool {
         guard let readyAt, ended == nil, exited == nil, !frame.approaching else { return false }
-        if recovering {
-            // Even a syntactically valid buffered release must not re-arm us.
-            if frame.count == 0, frame.time > cutoff, (-0.002...0.10).contains(now - frame.time) {
+        if recovering || waitForLift {
+            // Do not let a stale release re-arm after a reconnect or change of focus.
+            if frame.count == 0, frame.time > cutoff, (-0.002...0.10).contains(now-frame.time) {
                 recovering = false
                 waitForLift = false
             }
             return false
         }
-        defer { if frame.count == 0 { waitForLift = false } }
         // A queued touch sampled during warmup cannot become a new stroke
         // merely because the reader delivered it after the guard expired.
-        guard !waitForLift, frame.time > readyAt + 0.45, now > readyAt + 0.45, frame.time > cutoff,
+        guard frame.time > readyAt + 0.45, now > readyAt + 0.45, frame.time > cutoff,
               (-0.002...0.10).contains(now - frame.time) else {
             if frame.count > 0 { waitForLift = true }
             return false
@@ -121,11 +134,21 @@ struct LiveStream {
     /// without ending the session. Never parse its payload as a lift. Keep
     /// handshake, helper failure, repeat corruption and observation checks strict.
     mutating func discardInterruptedPacket(_ line: String, now: Double) -> Bool {
-        guard purpose == .live, ready, ended == nil, exited == nil, !recovering,
-              discardedAt.map({ now - $0 >= 10 }) ?? true else { return false }
+        guard purpose == .live, ready, ended == nil, exited == nil else { return false }
+        if recovering {
+            // The one missing neighbour of an adjacent swap may arrive
+            // immediately afterwards. Neither half can end a contact.
+            guard let latePacket, let discardedAt, (0...0.1).contains(now-discardedAt),
+                  validated(line,number:latePacket,now:now) != nil else { return false }
+            self.latePacket = nil
+            invalidate(at:now,touching:true)
+            return true
+        }
+        guard discardedAt.map({ now - $0 >= 10 }) ?? true else { return false }
         let header = line.split(separator:" ",maxSplits:2)
         guard header.count == 3, header[0] == "F", let number = UInt32(header[1]),
               number > 0, number >= sequence, number - sequence <= 2 else { return false }
+        latePacket = number - sequence == 2 && validated(line,number:number,now:now) != nil ? sequence + 1 : nil
         sequence = number
         discardedAt = now
         recovering = true
