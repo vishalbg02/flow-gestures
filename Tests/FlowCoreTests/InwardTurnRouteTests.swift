@@ -34,6 +34,44 @@ final class InwardTurnRouteTests: XCTestCase {
         }
     }
 
+    func testMinimumInwardDepthIsIndependentOfStartPosition() {
+        // The helper emits each coordinate independently with six decimals.
+        // Generating end = start + depth would mask subtraction errors.
+        for edge in [Trigger.left,.right] {
+            let config = turned(edge)
+            for inset in 2...120 {
+                for sign in [-1,1] {
+                    for rounded in [false,true] {
+                        for depth in [54_999,55_000,55_001] {
+                            func point(_ dx:Int, _ dy:Int, _ tick:Int) -> Frame {
+                                let x = inset * 1_000 + dx
+                                let fromLeft = edge == .right ? 1_000_000 - x : x
+                                return Frame(Double(tick) * 0.008, Double(fromLeft) / 1_000_000,
+                                             Double(500 + sign * dy) / 1_000)
+                            }
+                            var path = [point(0,0,0)]
+                            if rounded { path += [point(35_000,7,1),point(50_000,30,2)] }
+                            path += [point(depth,rounded ? 49 : 0,3),point(depth,75,4),point(depth,160,5),
+                                     Frame(0.048,0,0,count:0)]
+                            let actions = run(path,config)
+                            let context = "\(edge) inset \(inset), depth \(depth), rounded \(rounded), sign \(sign)"
+                            if depth < 55_000 {
+                                XCTAssertTrue(actions.isEmpty,context)
+                            } else {
+                                XCTAssertEqual(actions.count,1,context)
+                                switch (edge, actions.first) {
+                                case (.right,.volume(let delta)),(.left,.brightness(let delta)):
+                                    XCTAssertEqual(delta > 0, sign > 0,context)
+                                default: XCTFail(context)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     func testNoisyShortAndLongApproachesBothDirections() {
         var cases = 0
         for edge in [Trigger.right,.left] {

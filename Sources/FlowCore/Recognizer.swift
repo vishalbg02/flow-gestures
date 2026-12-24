@@ -70,6 +70,7 @@ package struct Recognizer {
     private var blocked = false
     private var fresh = false
     private var fired = false
+    var pendingTap: Trigger? { pending?.0 }
     private var pending: (Trigger,Frame,Bool)?
     private var maxTravel = 0.0
     package private(set) var message = "Lift your finger to begin."
@@ -142,6 +143,10 @@ package struct Recognizer {
                 cancel("Start at the very bottom, near the center.")
                 return nil
             }
+            // ContactSource prints positions to six decimals. As with reachedSlide,
+            // absorb subtraction roundoff without admitting a shallower sample.
+            // Use the same boundary for the end of the lead and the start of a turn.
+            let minimumInward = 0.055 - 1e-12
             let limitInward = centerTurn ? 0.20 : 0.14
             // Keep the whole bottom strip available for a stationary tap pair.
             if !Self.insideTurn(start,edge:edge) {
@@ -186,9 +191,9 @@ package struct Recognizer {
                 // lower the minimum inward distance needed to arm.
                 // Preserve the early tangent, even at a low sample rate. The
                 // allowance covers position noise at the beginning of the bend.
-                if (0.025..<0.055).contains(inward), abs(dy) <= inward * 0.4 + 0.002 {
+                if (0.025..<minimumInward).contains(inward), abs(dy) <= inward * 0.4 + 0.002 {
                     lead = f
-                } else if edge.vertical, lead == nil, (0.025..<0.055).contains(inward),
+                } else if edge.vertical, lead == nil, (0.025..<minimumInward).contains(inward),
                           let previous, previous.count == 1, previous.id == f.id {
                     // A short sampling gap can skip the 2.5% lead mark.
                     // Interpolate only between two measured inward samples.
@@ -208,15 +213,15 @@ package struct Recognizer {
                 // Two successive samples can straddle both limits. Require a
                 // measured approach and interpolate the depth at the boundary.
                 var crossedInTime = (0.04...0.065).contains(abs(dy))
-                if edge.vertical, !crossedInTime, abs(dy) > 0.065, inward >= 0.055,
+                if edge.vertical, !crossedInTime, abs(dy) > 0.065, inward >= minimumInward,
                    let previous, previous.count == 1, previous.id == f.id {
                     let prior = reverse ? start.x-previous.x : previous.x-start.x
                     let along = previous.y-start.y
                     let step = abs(f.y-previous.y)
-                    if (0.04..<0.055).contains(prior), (0.02..<0.065).contains(abs(along)),
+                    if (0.04..<minimumInward).contains(prior), (0.02..<0.065).contains(abs(along)),
                        along*dy > 0, step <= 0.045, inward-prior <= step {
                         let depth = prior + (inward-prior)*(0.065-abs(along))/step
-                        crossedInTime = depth >= 0.055
+                        crossedInTime = depth >= minimumInward
                     }
                 }
                 if crossedInTime, inward >= 0.046,
@@ -225,7 +230,7 @@ package struct Recognizer {
                    (reverse ? f.x <= lead.x : f.x >= lead.x) {
                     let shortfall = abs(f.x-lead.x) - abs(f.y-lead.y)
                     if shortfall <= 0 {
-                        if inward >= 0.055 {
+                        if inward >= minimumInward {
                             turnAnchor = Frame(f.time,f.x,lead.y,id:f.id)
                             verticalLeg = true
                             message = "Ready. Slide \(path)."
@@ -235,10 +240,10 @@ package struct Recognizer {
                     // Within the same 0.2% noise allowance as the lead, a sampled
                     // side approach can cross both depth and heading boundaries
                     // together. Defer arming until we see a distinct vertical step.
-                    if edge.vertical, !retreated, shortfall <= 0.002, inward >= 0.055, abs(dy) < 0.05,
+                    if edge.vertical, !retreated, shortfall <= 0.002, inward >= minimumInward, abs(dy) < 0.05,
                        let previous, (previous.y-start.y)*dy > 0,
                        (0.02..<0.04).contains(abs(previous.y-start.y)),
-                       (0.04..<0.055).contains(abs(previous.x-start.x)),
+                       (0.04..<minimumInward).contains(abs(previous.x-start.x)),
                        abs(f.x-previous.x) <= 0.025 {
                         confirmingBend = true
                         message = "Keep sliding \(path)."
@@ -250,7 +255,7 @@ package struct Recognizer {
                     cancel("Lift and try again. Move inward before sliding \(path).")
                     return nil
                 }
-                if inward >= 0.055 {
+                if inward >= minimumInward {
                     turnAnchor = f
                     message = "Ready. Slide \(path)."
                 } else { message = "Move a little farther toward the center." }

@@ -95,6 +95,8 @@ package struct LiveRouter {
     package private(set) var travel = 0.0
     package private(set) var preview: Double?
     package var action: Action? { active?.match.action }
+    package var pendingTap: Trigger? { detector.pendingTap }
+    package var activeSupported: Bool { active?.supported == true }
     package var turnReady: Bool { detector.turnReady && !blocked }
     package var cancelled: Bool { blocked || detector.cancelled }
     package var zone: Trigger? { active?.trigger }
