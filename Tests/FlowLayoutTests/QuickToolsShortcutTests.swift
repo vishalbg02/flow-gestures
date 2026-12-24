@@ -14,7 +14,7 @@ import XCTest
         voiceOverEnabled = enabled
         changed?()
     }
-    func reserve(_ pressed: @escaping @MainActor () -> Void) -> Bool {
+    func reserve(_ chord:QuickToolsChord, pressed: @escaping @MainActor () -> Void) -> Bool {
         XCTAssertNil(self.pressed)
         XCTAssertFalse(voiceOverEnabled)
         reservations += 1

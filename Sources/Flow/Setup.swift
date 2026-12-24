@@ -137,8 +137,8 @@ struct SetupView: View {
                             } else if m.voiceOverEnabled || m.config.shortcut || unavailable {
                                 Button("See Quick Tools") { finish(.tools) }.buttonStyle(PrimaryButton())
                             } else {
-                                Button("Enable ⌃⌥Space") { enableShortcut() }
-                                    .accessibilityLabel("Enable Control Option Space for Quick Tools")
+                                Button("Enable \(m.shortcutChord.label)") { enableShortcut() }
+                                    .accessibilityLabel("Enable \(m.shortcutChord.spoken) for Quick Tools")
                                     .buttonStyle(PrimaryButton()).disabled(!tried || m.paused)
                             }
                         } else {
@@ -277,7 +277,7 @@ struct SetupView: View {
                         } else if unavailable {
                             Text("Shortcut unavailable here. It stays off. You can use the menu in an app where Quick Tools is enabled.").foregroundStyle(.orange)
                         } else {
-                            Text("Control + Option + Space is optional. It opens the picker without launching a tool.")
+                            Text("\(m.shortcutChord.spoken) is optional. It opens the picker without launching a tool.")
                         }
                     }
                 } else {

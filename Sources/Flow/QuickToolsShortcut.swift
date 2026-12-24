@@ -7,20 +7,22 @@ enum QuickToolsShortcutState: String {
     case unavailable = "Unavailable · use the menu bar"
     case voiceOver = "Reserved for VoiceOver"
 
-    static let voiceOverHelp = "FLOW leaves Control Option Space free for VoiceOver. Open Quick Tools from the FLOW menu bar icon."
+    static let voiceOverHelp = "FLOW releases its keyboard shortcut while VoiceOver is on. Open Quick Tools from the FLOW menu bar icon."
 }
 
 /// Keep global keyboard registration out of setup previews and simulated tests.
 @MainActor protocol QuickToolsShortcut: AnyObject {
     var voiceOverEnabled: Bool { get }
     func observeVoiceOver(_ changed: @escaping @MainActor () -> Void)
-    func reserve(_ pressed: @escaping @MainActor () -> Void) -> Bool
+    func reserve(_ chord:QuickToolsChord, pressed: @escaping @MainActor () -> Void) -> Bool
     func release()
 }
 
 @MainActor final class SystemQuickToolsShortcut: QuickToolsShortcut {
     private var observation: NSKeyValueObservation?
     private var key: EventHotKeyRef?
+    private var current:QuickToolsChord?
+    private var generation:UInt32 = 0
     private var handler: EventHandlerRef?
     private var onPress: (@MainActor () -> Void)?
 
@@ -33,18 +35,23 @@ enum QuickToolsShortcutState: String {
         }
     }
 
-    func reserve(_ pressed: @escaping @MainActor () -> Void) -> Bool {
-        guard key == nil, !voiceOverEnabled else { return false }
+    func reserve(_ chord:QuickToolsChord, pressed: @escaping @MainActor () -> Void) -> Bool {
+        guard !voiceOverEnabled, chord.problem == nil else { return false }
+        if let current, key != nil, current.keyCode == chord.keyCode, current.mask == chord.mask {
+            self.current = chord
+            onPress = pressed
+            return true
+        }
         if handler == nil {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),eventKind: UInt32(kEventHotKeyPressed))
             let result = InstallEventHandler(GetApplicationEventTarget(), { _, event, ptr in
                 guard let event, let ptr else { return OSStatus(eventNotHandledErr) }
                 var id = EventHotKeyID()
                 guard GetEventParameter(event,EventParamName(kEventParamDirectObject),EventParamType(typeEventHotKeyID),nil,MemoryLayout<EventHotKeyID>.size,nil,&id) == noErr,
-                      id.signature == 0x464C4F57, id.id == 1 else { return OSStatus(eventNotHandledErr) }
+                      id.signature == 0x464C4F57 else { return OSStatus(eventNotHandledErr) }
                 return MainActor.assumeIsolated {
                     let driver = Unmanaged<SystemQuickToolsShortcut>.fromOpaque(ptr).takeUnretainedValue()
-                    guard let onPress = driver.onPress, !driver.voiceOverEnabled else {
+                    guard id.id == driver.generation, let onPress = driver.onPress, !driver.voiceOverEnabled else {
                         return OSStatus(eventNotHandledErr)
                     }
                     onPress()
@@ -53,15 +60,26 @@ enum QuickToolsShortcutState: String {
             },1,&spec,Unmanaged.passUnretained(self).toOpaque(),&handler)
             guard result == noErr else { return false }
         }
-        let status = RegisterEventHotKey(UInt32(kVK_Space),UInt32(controlKey | optionKey),
-                    EventHotKeyID(signature:0x464C4F57,id:1),GetApplicationEventTarget(),0,&key)
-        guard status == noErr, key != nil else { return false }
+        // Keep the working binding until the candidate is actually reserved.
+        var candidate:EventHotKeyRef?
+        let next = generation &+ 1
+        let status = RegisterEventHotKey(UInt32(chord.keyCode),chord.carbonModifiers,
+                    EventHotKeyID(signature:0x464C4F57,id:next),GetApplicationEventTarget(),0,&candidate)
+        guard status == noErr, let candidate else { return false }
+        if let key, UnregisterEventHotKey(key) != noErr {
+            UnregisterEventHotKey(candidate)
+            return false
+        }
+        generation = next
+        key = candidate
+        current = chord
         onPress = pressed
         return true
     }
 
     func release() {
         onPress = nil
+        current = nil
         if let key { UnregisterEventHotKey(key) }
         key = nil
     }

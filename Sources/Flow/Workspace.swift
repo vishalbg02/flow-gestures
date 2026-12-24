@@ -89,9 +89,11 @@ enum Page: String, CaseIterable, Identifiable {
     // Identical matches can reopen in the same SwiftUI update. Invalidate the
     // previous pad selection and any delayed input even when the tools match.
     private(set) var pickerID: UUID?
+    private(set) var pickerPoint: CGPoint?
     @Published var picker: Match? {
         didSet {
             pickerID = picker == nil ? nil : UUID()
+            pickerPoint = picker == nil || showPicker == nil ? nil : NSEvent.mouseLocation
             toolReview = nil
             pickerOrigin = picker == nil ? nil : front
             pickerConfig = picker == nil ? nil : config
@@ -100,6 +102,8 @@ enum Page: String, CaseIterable, Identifiable {
     @Published var toolReview: ToolReview?
     var openDestination: (URL) -> Bool = { NSWorkspace.shared.open($0) }
     @Published var context = ""
+    @Published private(set) var shortcutChord: QuickToolsChord
+    @Published var editingShortcut = false { didSet { if editingShortcut != oldValue { input.invalidate() } } }
     @Published private(set) var shortcutState: QuickToolsShortcutState = .off
     var shortcutStatus: String { shortcutState.rawValue }
     @Published var runtime = Session()
@@ -121,6 +125,7 @@ enum Page: String, CaseIterable, Identifiable {
         self.voiceOverEnabled = key.voiceOverEnabled
         let preferences: UserDefaults? = file == nil ? .standard : nil
         self.preferences = preferences
+        self.shortcutChord = QuickToolsChord.load(preferences)
         self._dark = Published(initialValue:appearance ?? (preferences?.object(forKey:"dark") as? Bool) ?? true)
         self._reduce = Published(initialValue:preferences?.bool(forKey:"reduce") ?? false)
         store = Storage(file ?? URL.applicationSupportDirectory.appending(path:"local.flow.studio/settings.json"))
@@ -275,19 +280,68 @@ enum Page: String, CaseIterable, Identifiable {
         guard config.resolve(.shortcut,app:front,pinned:pinned).action == .tools else {
             shortcutState = .excluded; return
         }
-        let registered = quickToolsKey.reserve { [weak self] in
-            guard let self, !self.quickToolsKey.voiceOverEnabled,
+        let registered = reserveShortcut(shortcutChord)
+        shortcutState = registered ? .registered : .unavailable
+    }
+
+    private func reserveShortcut(_ chord:QuickToolsChord) -> Bool {
+        quickToolsKey.reserve(chord) { [weak self] in
+            guard let self, !self.quickToolsKey.voiceOverEnabled, !self.editingShortcut,
+                  self.shortcutChord == chord,
                   self.config.shortcut, self.shortcutState == .registered else { return }
             self.openTools()
         }
-        shortcutState = registered ? .registered : .unavailable
+    }
+
+    /// Called only from the explicit shortcut controls. Never overwrite a
+    /// working shortcut if macOS refuses a different registration.
+    func changeShortcut(to candidate:QuickToolsChord?, reset:Bool = false) -> String? {
+        guard page == .settings, preferencesPane == .tools, canConfigureShortcut, picker == nil else {
+            return "Finish the current task and return to Quick Tools settings."
+        }
+        if let candidate {
+            if let issue = candidate.problem { return issue }
+            guard !quickToolsKey.voiceOverEnabled else { return QuickToolsShortcutState.voiceOverHelp }
+            guard config.resolve(.shortcut,app:front,pinned:pinned).action == .tools else {
+                return "Quick Tools is off for this app or pin. Choose an enabled profile."
+            }
+            guard reserveShortcut(candidate) else {
+                return "macOS couldn’t register that shortcut. Your previous settings are unchanged."
+            }
+            if !config.shortcut {
+                var next = config
+                next.shortcut = true
+                commit(next,quietly:true)
+                guard config.shortcut else {
+                    releaseKey()
+                    return "Couldn’t save the shortcut. It stays off."
+                }
+            }
+            shortcutChord = candidate
+            candidate.persist(preferences)
+            shortcutState = .registered
+        } else {
+            if config.shortcut {
+                var next = config
+                next.shortcut = false
+                commit(next,quietly:true)
+                guard !config.shortcut else { return "Couldn’t save the change. Your shortcut is unchanged." }
+            }
+            releaseKey()
+            if reset {
+                shortcutChord = .standard
+                shortcutChord.persist(preferences)
+            }
+        }
+        return nil
     }
 
     // The floating strip owns its scroll and drag until it closes.
     var menuPresented = false {
         didSet { if menuPresented != oldValue { input.invalidate(); everyday.interrupt() } }
     }
-    var canUseTools:Bool {
+    var canUseTools:Bool { !editingShortcut && canConfigureShortcut }
+    var canConfigureShortcut:Bool {
         !showingEveryday && !everyday.running && !paused && !needsRecovery &&
             !runtime.running && !runtime.capturing && draft == nil && !volumeStrip.visible
     }

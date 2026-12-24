@@ -286,7 +286,7 @@ struct MenuContent: View {
             Button("Guided setup") { show(.setup) }.disabled(busy || m.paused)
             Button("Diagnostics") { show(.diagnostics) }.disabled(busy)
             Divider()
-            Text("Shortcut · " + m.shortcutStatus)
+            Text(m.shortcutChord.label + " · " + m.shortcutStatus)
             Text(AXIsProcessTrusted() ? "Accessibility allowed":"Accessibility optional for stabilization")
             Text("Setup works without Input Monitoring")
             Divider()
