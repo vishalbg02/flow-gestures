@@ -1,6 +1,6 @@
-# FLOW 0.10.0 source inventory
+# FLOW 0.11.0 source inventory
 
-Reviewed against the source tree at `1eb2ac3`. Use this inventory when deciding what can be distributed and when investigating missing functionality on another Mac. The root license and artwork permissions remain open. This inventory does not grant redistribution rights.
+Reviewed against the source tree at `8c8f2c9`. Use this inventory when deciding what can be distributed and when investigating missing functionality on another Mac. The root license and artwork permissions remain open. This inventory does not grant redistribution rights.
 
 ## What ships
 
@@ -28,7 +28,7 @@ FLOW uses SwiftUI, AppKit, Foundation, Combine, UniformTypeIdentifiers, CoreGrap
 ## Data and external services
 
 - **Testing** uses a [pinned public trace manifest](../../Scripts/TraceSources.tsv). Downloaded input stays under the ignored build directory. The [corpus report](../Native-Preview/Turn-0.4/Corpus/README.md) distinguishes hardware recordings, synthetic examples and uncertain sources. Keep raw recordings out of releases and review their individual licenses before any redistribution.
-- **Settings and practice** stay local. Profiles may include app names, identifiers, links or Shortcut names. Both recipe formats share app IDs, triggers and delays. Version 2 also shares expected action names. Treat configuration, backups, exported workflows and practice reports as personal data. Use fictional fixtures for bug reports.
+- **Settings and practice** stay local. The shortcut recorder only captures a key combination while its field has focus. The chosen physical keys stay in this Mac’s preferences and are excluded from profile exports. Profiles may include app names, identifiers, links or Shortcut names. Both recipe formats share app IDs, triggers and delays. Version 2 also shares expected action names. Treat configuration, backups, exported workflows and practice reports as personal data. Use fictional fixtures for bug reports.
 - **Updates** use the public GitHub Releases API on request or by explicit opt-in. GitHub receives the network request. A local checksum comparison cannot establish authorship. See the [source guide](Source-Release.md).
 - **Actions** can open websites, other apps and Apple Shortcuts. Inspect the selected destinations and any external actions performed by a Shortcut. A local FLOW rule can still invoke a service that uses the network.
 

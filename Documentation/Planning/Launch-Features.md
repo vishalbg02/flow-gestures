@@ -1,6 +1,8 @@
 # FLOW launch feature checklist
 
-Updated 22 December 2026 · [Product plan](../../FLOW-PLAN.md) · [P0 results](../../TrackpadLab/Evidence/RESULTS.md) · [SlideSense source review](SlideSense-Comparison.md)
+Updated 24 December 2026 · [Product plan](../../FLOW-PLAN.md) · [P0 results](../../TrackpadLab/Evidence/RESULTS.md) · [SlideSense source review](SlideSense-Comparison.md)
+
+[FLOW 0.11.0](../Native-Preview/Studio-0.11.0/README.md) adds saved and draft comparisons by app, single-assignment editing, custom keyboard shortcuts, display-edge ranges and level display placement. The session simulation passed for the five saved profiles. Global shortcut delivery, physical multi-display behavior and extended everyday use remain open. Checkboxes below include release qualification as well as implementation.
 
 [FLOW 0.10.0](../Native-Preview/Readiness-0.10.0/README.md) adds pre-session rehearsal, factory turns, profile search, updated level feedback, display-edge checks and a common visual treatment across the window and menu. Simulations passed for the saved rules and new defaults across 72 sessions each. The physical and VoiceOver checks remain deferred.
 
