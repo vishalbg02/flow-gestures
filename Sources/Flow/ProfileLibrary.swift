@@ -232,19 +232,10 @@ struct ProfileReviewView: View {
         let changes = value.globalChanges(comparedTo:m.config)
         let shortcuts = value.addedShortcuts(comparedTo:m.config)
         let choices = ProfileSelection(draft:value,local:m.config)
-        let count = impacts.filter(\.changed).count
         VStack(alignment:.leading,spacing:12) {
-            HStack {
-                Text(count == 1 ? "1 affected profile" : "\(count) affected profiles").font(.headline)
-                Spacer()
-                Picker("Compare",selection:$filter) {
-                    Text("Changes").tag(nil as Trigger?)
-                    ForEach(Trigger.allCases) { trigger in
-                        Text(trigger.rawValue).tag(Optional(trigger))
-                    }
-                }.frame(maxWidth:245)
-            }
-            Text("Automatic app selection · No actions run here. Saving replaces all profiles and keeps one backup.").foregroundStyle(.secondary)
+            DraftComparisonView(impacts:impacts,baseline:m.config,draft:$value,selected:$selected,
+                                tab:$tab,filter:$filter,pinned:m.pinned != nil)
+            Text("Preview only. Saving applies the entire draft, including profiles outside the comparison, and keeps one backup.").foregroundStyle(.secondary)
                 .fixedSize(horizontal:false,vertical:true)
             ExclusionReview(baseline:m.config,value:$value)
             if let last = replacement, last.selection == value {
@@ -305,9 +296,16 @@ struct ProfileReviewView: View {
                     Label(text,systemImage:"info.circle").font(.callout)
                 }
             }
+            HStack {
+                Text(filter.map { $0.rawValue + " details" } ?? "All changes").font(.headline)
+                Spacer()
+                if filter != nil { Button("Show all changes") { filter = nil } }
+            }
             let ordered = impacts.filter { $0.id == selected } + impacts.filter { $0.id != selected }
-            ForEach(ordered) { impact in
-                review(impact,device:device)
+            LazyVStack(alignment:.leading,spacing:12) {
+                ForEach(ordered) { impact in
+                    review(impact,device:device)
+                }
             }
         }
         .alert("Couldn’t replace app",isPresented:Binding(get:{ repairError != nil },set:{ if !$0 { repairError = nil } })) {

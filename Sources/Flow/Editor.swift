@@ -11,16 +11,24 @@ struct Editor: View {
     @State private var shortcut = ""
     @State private var toolMessage = ""
     @State private var sideSwaps: [String:SideSwap] = [:]
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var initial:Config?
     @State private var reviewedShortcuts = false
     @State private var reviewedExclusions = false
     private var lostExclusions:Int { value.removedExclusions(from:m.config).count }
     private var needsReview: Bool { !value.addedShortcuts(comparedTo:m.config).isEmpty }
     var index: Int { value.profiles.firstIndex { $0.id == selected } ?? 0 }
     var profile: Profile { value.profiles[index] }
+    private var stale:Bool { initial.map { $0 != m.config } ?? false }
+    private var canSave:Bool {
+        !stale && !m.needsRecovery && value.error == nil && value != m.config &&
+            (!needsReview || reviewedShortcuts) && (lostExclusions == 0 || reviewedExclusions)
+    }
     var body: some View {
-        VStack(spacing:14) {
-            HStack {
-                Text("Edit settings").font(.title2.bold())
+        VStack(spacing:11) {
+            HStack(spacing:10) {
+                Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:29,height:29).accessibilityHidden(true)
+                Text(tab == 3 ? "Check changes":"Edit profile").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Picker("Profile",selection:$selected) {
                     ForEach(value.profiles) { Text($0.name).tag($0.id) }
@@ -28,7 +36,7 @@ struct Editor: View {
             }
             Picker("Section",selection:$tab) {
                 Text("Bindings").tag(0); Text("Quick Tools").tag(1); Text("Trackpad").tag(2); Text("Check changes").tag(3)
-            }.labelsHidden().pickerStyle(.segmented)
+            }.labelsHidden().pickerStyle(.segmented).controlSize(.large).accessibilityLabel("Editor section")
             ScrollView {
                 VStack(alignment:.leading,spacing:tab == 0 ? 10:15) {
                     switch tab {
@@ -39,6 +47,7 @@ struct Editor: View {
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading).padding(6)
             }
+            .id(tab)
             Divider()
             if tab == 3 && lostExclusions > 0 {
                 Toggle(lostExclusions == 1 ? "Allow FLOW in the previously excluded app" :
@@ -53,14 +62,26 @@ struct Editor: View {
                     m.draft = nil
                 }.keyboardShortcut(.cancelAction)
                 Spacer()
-                if let error = value.error { Text(error).foregroundStyle(.red).lineLimit(3) }
+                if stale {
+                    Text("Saved settings changed. Cancel and reopen this draft.").foregroundStyle(.orange)
+                } else if let error = value.error {
+                    Text(error).foregroundStyle(.red).lineLimit(3)
+                } else {
+                    Label(value == m.config ? "No changes" : "Draft only",systemImage:value == m.config ? "checkmark.circle" : "pencil")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
                 if tab == 3 {
-                    Button("Save settings") { m.commit(value) }.buttonStyle(.borderedProminent)
-                        .keyboardShortcut("s").disabled(value.error != nil || value == m.config || (needsReview && !reviewedShortcuts) || (lostExclusions > 0 && !reviewedExclusions))
-                } else { Button("Review changes") { tab = 3 }.buttonStyle(.borderedProminent).keyboardShortcut("s") }
+                    Button("Save settings") { if canSave { m.commit(value) } }.buttonStyle(PrimaryButton())
+                        .keyboardShortcut("s").disabled(!canSave)
+                } else {
+                    Button("Review changes") { tab = 3 }.buttonStyle(PrimaryButton()).keyboardShortcut("s")
+                }
             }
-        }.padding(22).frame(width:630,height:545)
-        .background(Color(rgb:m.dark ? 0x121620 : 0xf8faff))
+        }.padding(18).frame(width:630,height:545)
+        .background(Color(rgb:m.dark ? 0x0e141e : 0xf3f6fb))
+        .animation(reduced || m.reduce ? nil:.easeOut(duration:0.16),value:tab)
+        .onAppear { if initial == nil { initial = m.config } }
         .interactiveDismissDisabled()
         .onChange(of:value) { _,draft in
             reviewedShortcuts = false; reviewedExclusions = false
@@ -75,9 +96,16 @@ struct Editor: View {
         Group {
             if index > 0 { Toggle("Exclude \(profile.name) from FLOW",isOn:$value.profiles[index].excluded) }
             ForEach(Trigger.allCases) { trigger in
-                HStack {
-                    Text(trigger.rawValue)
+                let match = value.resolve(trigger,app:profile.id)
+                HStack(spacing:9) {
+                    Image(systemName:match.action.icon).font(.body.weight(.semibold)).foregroundStyle(match.action.tint)
+                        .frame(width:23,height:23).background(match.action.tint.opacity(0.11),in:RoundedRectangle(cornerRadius:7))
+                        .accessibilityHidden(true)
+                    Text(trigger == .shortcut ? "Keyboard shortcut" : trigger.rawValue)
                     Spacer()
+                    if index > 0 && profile.bindings[trigger] == nil && !profile.excluded {
+                        Text(match.action.rawValue).font(.callout).foregroundStyle(.secondary)
+                    }
                     Picker(trigger.rawValue,selection:Binding<Action?>(get:{profile.bindings[trigger]},set:{value.profiles[index].bindings[trigger] = $0})) {
                         if index > 0 { Text("Inherit Default").tag(nil as Action?) }
                         ForEach(trigger.choices,id:\.self) { a in Text(a.rawValue).tag(Optional(a)) }
@@ -116,7 +144,7 @@ struct Editor: View {
             ForEach(profile.tools.indices,id:\.self) { i in
                 let item = profile.tools[i]
                 HStack {
-                    Image(systemName:item.shortcutName != nil ? "square.stack.3d.up" : item.url == nil ? "app" : "globe")
+                    ToolIcon(item:item,size:30).frame(width:30,height:30).accessibilityHidden(true)
                     VStack(alignment:.leading) {
                         Text(item.title).bold()
                         Text(item.shortcutName == nil ? item.target : "Apple Shortcut · asks before running").foregroundStyle(.secondary).textSelection(.enabled)
