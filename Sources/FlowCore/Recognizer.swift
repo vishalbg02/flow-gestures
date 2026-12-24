@@ -57,7 +57,7 @@ package struct Recognizer {
     private var lead: Frame?
     private var turnColumn: Double?
     private var bendSampled = false
-    private var confirmingBend = false
+    private var confirmationSlope: Double?
     private var peakApproach = 0.0
     private var retreated = false
     private(set) var turnMiss: TurnMiss?
@@ -109,7 +109,7 @@ package struct Recognizer {
         }
         if f.count == 0 {
             if let start = origin, let released = f.releasedID, released != start.id { cancel("Finger changed at lift.") }
-            defer { origin = nil; turnAnchor = nil; lead = nil; turnColumn = nil; bendSampled = false; confirmingBend = false; peakApproach = 0; retreated = false; turnMiss = nil; verticalLeg = false; edge = nil; blocked = false; fired = false; maxTravel = 0 }
+            defer { origin = nil; turnAnchor = nil; lead = nil; turnColumn = nil; bendSampled = false; confirmationSlope = nil; peakApproach = 0; retreated = false; turnMiss = nil; verticalLeg = false; edge = nil; blocked = false; fired = false; maxTravel = 0 }
             guard allowTap, !centerTurn, !blocked, held, !button, let start = origin, let edge, !fired,
                   f.time - start.time < 0.4, maxTravel < 0.03, edge == .corner || edge == .bottom
             else { if origin != nil { pending = nil }; return nil }
@@ -163,15 +163,15 @@ package struct Recognizer {
             let f = edge.vertical ? f : Frame(f.time,f.y,f.x,id:f.id)
             let dy = f.y-start.y
             let inward = reverse ? start.x-f.x : f.x-start.x
-            if confirmingBend {
-                confirmingBend = false
+            if let requiredSlope = confirmationSlope {
+                confirmationSlope = nil
                 // Only the very next sample can confirm a borderline side bend.
                 // Keep the column of the original bend and the original travel baseline.
                 guard let previous, let lead, f.time > previous.time,
                       (previous.y-start.y)*(f.y-previous.y) > 0,
                       (0.010...0.045).contains(abs(f.y-previous.y)),
                       (reverse ? f.x <= previous.x : f.x >= previous.x),
-                      abs(f.y-previous.y) >= 2 * abs(f.x-previous.x),
+                      abs(f.y-previous.y) >= requiredSlope * abs(f.x-previous.x),
                       abs(f.y-lead.y) >= abs(f.x-lead.x) else {
                     turnMiss = .earlyTurn
                     cancel("Lift and try again. Move inward before sliding \(path).")
@@ -227,28 +227,50 @@ package struct Recognizer {
                         crossedInTime = depth >= minimumInward
                     }
                 }
+                // A sparsely sampled arc may span a longer chord. Require
+                // an actual intermediate point and a steepening tangent.
+                var sampledArc = false
+                if edge.vertical, !retreated, let previous, let lead,
+                   previous.time >= lead.time, previous.time < f.time,
+                   (reverse ? previous.x < lead.x : previous.x > lead.x),
+                   abs(previous.y-start.y) < abs(dy),
+                   (0.04..<minimumInward).contains(abs(previous.x-start.x)),
+                   (0.02..<0.04).contains(abs(previous.y-start.y)),
+                   (previous.y-start.y)*dy > 0 {
+                    let across = inward - abs(previous.x-start.x)
+                    let along = abs(f.y-previous.y)
+                    let middle = abs(previous.x-lead.x)
+                    sampledArc = (0.01...0.03).contains(middle) && (0...0.025).contains(across) &&
+                        along <= 0.04 && along >= 1.1 * across &&
+                        along * middle > abs(previous.y-lead.y) * across
+                }
                 if crossedInTime, inward >= 0.046,
-                   let lead, abs(f.x-lead.x) <= 0.038,
+                   let lead, abs(f.x-lead.x) <= (sampledArc ? 0.05 : 0.038),
                    (lead.y-start.y)*dy >= -0.0002,
                    (reverse ? f.x <= lead.x : f.x >= lead.x) {
                     let shortfall = abs(f.x-lead.x) - abs(f.y-lead.y)
                     if shortfall <= 0 {
                         if inward >= minimumInward {
                             turnAnchor = Frame(f.time,f.x,lead.y,id:f.id)
-                            verticalLeg = true
+                            // A large arc can cross both arming thresholds in
+                            // one sample while still travelling mainly inward.
+                            verticalLeg = !(edge.vertical && !retreated && inward >= 0.07 &&
+                                abs(f.y-lead.y) <= 1.4 * abs(f.x-lead.x))
                             message = "Ready. Slide \(path)."
                         }
                         return nil
                     }
-                    // Within the same 0.2% noise allowance as the lead, a sampled
-                    // side approach can cross both depth and heading boundaries
-                    // together. Defer arming until we see a distinct vertical step.
-                    if edge.vertical, !retreated, shortfall <= 0.002, inward >= minimumInward, abs(dy) < 0.05,
+                    // Require a separate vertical step. With three measured
+                    // stages of increasing slope, allow a gently rounded bend.
+                    // A single diagonal still cannot prove a change in heading.
+                    let allowance = sampledArc ? max(0.002, 0.15 * abs(f.x-lead.x)) : 0.002
+                    if edge.vertical, !retreated, shortfall <= allowance, inward >= minimumInward,
+                       abs(dy) < (sampledArc ? 0.06 : 0.05),
                        let previous, (previous.y-start.y)*dy > 0,
                        (0.02..<0.04).contains(abs(previous.y-start.y)),
                        (0.04..<minimumInward).contains(abs(previous.x-start.x)),
                        abs(f.x-previous.x) <= 0.025 {
-                        confirmingBend = true
+                        confirmationSlope = sampledArc ? 1.5 : 2
                         message = "Keep sliding \(path)."
                         return nil
                     }
@@ -274,20 +296,37 @@ package struct Recognizer {
                 // Keep the travel baseline so a short sideways flick cannot
                 // gain distance from the extended inward leg.
                 let advance = inward - prior
-                let longLead = edge.vertical ? 0.077 : 0.10
+                let longLead = edge.vertical ? 0.070 : 0.10
                 let bendLimit = edge.vertical ? 0.105 : 0.090
                 if !centerTurn, inward >= longLead, inward <= limitInward,
-                   advance > 0, abs(dy) < bendLimit,
-                   !edge.vertical || prior >= 0.075 || abs(dy) <= 0.55 * inward,
+                   advance > 0,
                    abs(dy) <= inward * (edge.vertical ? 0.90 : 0.42),
                    let previous, previous.count == 1, previous.id == f.id {
                     let along = f.y - (edge.vertical ? previous.y : previous.x)
-                    if abs(along) <= advance * (edge.vertical ? 3.2 : 1.4) + 0.002 {
-                        turnAnchor = Frame(f.time,f.x,pivot.y,id:f.id)
-                        return nil
+                    // A shallow lead that has not yet crossed the 4% line
+                    // needs a measured inward tangent. This keeps the turn
+                    // column fixed for late sideways movement.
+                    let stillInward = prior >= 0.075 || abs(dy) <= 0.55 * inward ||
+                        (prior >= 0.07 && abs(previous.y-start.y) >= 0.04) ||
+                        (lead != nil && !retreated && abs(along) <= max(0.008, 1.4 * advance + 0.001))
+                    if (!edge.vertical || stillInward),
+                       abs(along) <= advance * (edge.vertical ? 3.2 : 1.4) + 0.002 {
+                        if abs(dy) < bendLimit {
+                            turnAnchor = Frame(f.time,f.x,pivot.y,id:f.id)
+                            return nil
+                        }
+                        // A sparse sample can straddle the end of a long arc.
+                        // Interpolate to the boundary, never past it.
+                        let before = dy - along
+                        if prior >= 0.10, advance <= 0.03, before * along > 0,
+                           abs(before) < bendLimit, abs(along) <= 0.045 {
+                            let fraction = (bendLimit - abs(before)) / abs(along)
+                            turnColumn = pivot.x + (f.x-pivot.x)*fraction
+                            verticalLeg = true
+                        }
                     }
                 }
-                if abs(f.y-pivot.y) >= 0.02 || abs(dy) >= 0.04 {
+                if !verticalLeg && (abs(f.y-pivot.y) >= 0.02 || abs(dy) >= 0.04) {
                     verticalLeg = true
                     // A sparse sample can cross the bend in both axes. Estimate
                     // where it crossed the first vertical limit, then freeze the
@@ -297,7 +336,7 @@ package struct Recognizer {
                         let fraction = min(0.02,abs(limit-pivot.y)) / abs(f.y-pivot.y)
                         turnColumn = pivot.x + (f.x-pivot.x)*min(1,fraction)
                     }
-                } else if inward > prior {
+                } else if !verticalLeg && inward > prior {
                     guard inward <= limitInward else { turnMiss = .tooFar; cancel("Moved too far inward. Lift and try a shorter turn."); return nil }
                     turnAnchor = f
                     return nil

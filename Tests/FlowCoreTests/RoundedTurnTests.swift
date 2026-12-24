@@ -154,6 +154,36 @@ final class RoundedTurnTests:XCTestCase {
         }
     }
 
+    func testSparseFullArcsNeedAnInwardLeadAndASeparateSlide() {
+        // A 10 mm arc with the first sample just short of the lead mark,
+        // and a longer bend which requires a confirming change of direction.
+        let short:[Point] = [(0,0),(0.0248,0.0063),(0.0473,0.0247),(0.0653,0.0533),
+                             (0.0772,0.0897),(0.082,0.1302),(0.082,0.26)]
+        let curved:[Point] = [(0,0),(0.0275,0.0068),(0.0523,0.0232),(0.0741,0.0477),
+                              (0.0929,0.0796),(0.1078,0.1183),(0.117,0.1626),(0.118,0.28)]
+        for edge in [Trigger.left,.right] {
+            for sign in [1.0,-1.0] {
+                for path in [short,curved] {
+                    let result = run(path,side:edge,sign:sign)
+                    XCTAssertEqual(result.matched,edge)
+                    XCTAssertGreaterThan(result.travel * sign,0)
+                    for i in path.indices {
+                        XCTAssertNil(run(path,side:edge,sign:sign,fault:i).matched)
+                    }
+                    var gap = path
+                    gap.remove(at:2)
+                    XCTAssertNil(run(gap,side:edge,sign:sign).matched)
+                    XCTAssertNil(run(Array(path.prefix(5)),side:edge,sign:sign).matched)
+                }
+                let pending = Array(curved.prefix(4))
+                for step:Point in [(0.092,0.061),(0.064,0.069),(0.080,0.035),(0.075,0.049),(0.08,0.15)] {
+                    let interrupted = pending + [step,(0.10,0.12),(0.105,0.27)]
+                    XCTAssertNil(run(interrupted,side:edge,sign:sign).matched)
+                }
+            }
+        }
+    }
+
     func testStraightPointingAndDiagonalsAcrossSpeeds() {
         var total = 0
         for side in [Trigger.left,.right] {
