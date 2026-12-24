@@ -103,7 +103,7 @@ struct DraftTrialView:View {
                     } else {
                         VStack(alignment:.leading,spacing:13) {
                             Text("1. " + origin)
-                            Text("2. Move \(inward) just a little. Turn \(direction) at the green ring.")
+                            Text("2. Move \(inward) \(mode.centerTurn ? "a little" : "about 1–2 cm"). Turn \(direction) at the green ring.")
                             Text(key == nil ? (edge == .bottom ? "3. Slide a fifth of the pad. Lift at the checkmark." : "3. Keep sliding. Lift at the checkmark.") : "3. At the checkmark, lift your finger first. Then release the key.")
                         }
                     }

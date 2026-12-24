@@ -108,7 +108,7 @@ import FlowCore
         case 0,1:
             let direction = checks.isEmpty ? first:second
             if tune.centerTurn { return "No key. Start at the very bottom center. Move up slightly, then slide \(direction) by a fifth of the pad. Lift." }
-            let activation = tune.usesTurn ? (selectedEdge.vertical ? "Move 8% toward the center. Keep your finger down." : "Press and hold \(key) before touching the middle of the edge. Move a little toward the center.") :
+            let activation = tune.usesTurn ? (selectedEdge.vertical ? "Move about 1–2 cm toward the center. Keep your finger down." : "Press and hold \(key) before touching the middle of the edge. Move about 1–2 cm toward the center.") :
                 tune.holdMS.map { "Hold still for \($0) ms." } ??
                 (tune.key == nil ? "No key." : "Press \(key) just before contact. Keep it held.")
             return "Start on the \(start). \(activation) Slide \(direction) by a fifth of the pad. Lift."

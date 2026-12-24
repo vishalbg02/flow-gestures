@@ -92,7 +92,7 @@ struct GestureStudio: View {
                             }
                         }.frame(width:min(240,area.size.width*0.34))
                         VStack(spacing:short ? 8:12) {
-                            WelcomeTrackpad(config:m.config,edge:edge,action:action,forward:m.config.start + m.config.end <= 1 || !edge.vertical,turn:tuning.usesTurn)
+                            WelcomeTrackpad(config:m.config,edge:edge,action:action,forward:m.config.start + m.config.end <= 1 || !edge.vertical,tuning:tuning)
                                 .id(edgeKey + tuning.caption).aspectRatio(1.62,contentMode:.fit)
                                 .frame(maxHeight:short ? 116:165).accessibilityHidden(true)
                             Text(action == .off ? "Turn on this edge below to use it." : LiveRoute(edge,config:m.config,app:m.selected,pinned:nil,soundEnabled:true).movementHint)

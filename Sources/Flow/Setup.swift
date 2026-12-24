@@ -142,7 +142,7 @@ struct SetupView: View {
                         }
                     }
                     WelcomeTrackpad(config:m.config,edge:selected,action:item.match.action,forward:true,
-                                     turn:item.tuning.usesTurn,practising:practising || done,point:m.lesson.point)
+                                     tuning:item.tuning,practising:practising || done,point:m.lesson.point)
                         .frame(maxWidth:320).aspectRatio(1.68,contentMode:.fit)
                         .frame(maxHeight:174).id(replay).accessibilityHidden(true)
                         .overlay(alignment:selected == .bottom || selected == .media ? .topLeading : .bottomLeading) {
@@ -255,10 +255,10 @@ struct SetupView: View {
     private func feedback(_ item: LiveRoute) -> String {
         if !m.lesson.text.isEmpty { return m.lesson.text }
         if !item.supported { return "This action is unavailable for the current profile." }
-        if item.trigger.doubleTap { return item.movementHint }
-        if item.tuning.key != nil || !item.tuning.usesTurn { return item.movementHint }
-        if item.tuning.centerTurn { return item.movementHint }
-        return "With one finger, move \(item.inwardDirection) about 1 cm, then slide up or down 2 cm and lift."
+        if item.trigger.vertical && item.tuning.usesTurn && item.tuning.key == nil {
+            return "Use one finger. " + item.movementHint
+        }
+        return item.movementHint
     }
 
     @ViewBuilder private func actions(_ item: LiveRoute) -> some View {

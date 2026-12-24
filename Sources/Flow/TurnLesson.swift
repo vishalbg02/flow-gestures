@@ -78,7 +78,7 @@ struct TurnLesson: View {
                         .aspectRatio(1.62,contentMode:.fit).frame(minWidth:175,maxWidth:348)
                     VStack(alignment:.leading,spacing:15) {
                         step(1,first,lit:cue == .touch)
-                        step(2,"Slide \(across) until the dot turns green.",lit:cue == .inward)
+                        step(2,"Slide \(across) about 1–2 cm. The dot turns green.",lit:cue == .inward)
                         step(3,"Go \(direction) without lifting. Lift at the checkmark.",lit:cue == .vertical || cue == .lift)
                     }.frame(minWidth:200,maxWidth:.infinity,alignment:.leading)
                 }

@@ -11,6 +11,11 @@ extension LiveRoute {
         }
     }
 
+    /// Approximate physical cue. The keyless center turn keeps its shorter start.
+    var inwardMove: String {
+        tuning.centerTurn ? "Move up a little" : "Move \(inwardDirection) about 1–2 cm"
+    }
+
     /// Short instructions for the selected physical edge, independent of the
     /// temporary availability of the player or sound device.
     var movementHint: String {
@@ -21,7 +26,7 @@ extension LiveRoute {
         if tuning.centerTurn { return "From bottom center, move up a little, then left or right. Lift." }
         let along = trigger.vertical ? "up or down" : "left or right"
         if tuning.usesTurn {
-            return hold + "Move \(inwardDirection) about 1 cm, then slide \(along) 2 cm and lift."
+            return hold + "\(inwardMove), then slide \(along) about 2 cm and lift."
         }
         let delay = tuning.holdMS.map { "Hold still for \($0) ms. " } ?? ""
         return hold + delay + "Slide \(along) along the edge. Lift."
@@ -57,7 +62,7 @@ struct EdgeMap: View {
         VStack(spacing:13) {
             ZStack {
                 WelcomeTrackpad(config:config,edge:edge,action:route.match.action,
-                                forward:true,turn:route.tuning.usesTurn)
+                                forward:true,tuning:route.tuning)
                     .id(edge)
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)

@@ -147,7 +147,10 @@ package struct Recognizer {
             // absorb subtraction roundoff without admitting a shallower sample.
             // Use the same boundary for the end of the lead and the start of a turn.
             let minimumInward = 0.055 - 1e-12
-            let limitInward = centerTurn ? 0.20 : 0.14
+            // Coordinates are fractions of different axes. Allow roughly 2 cm
+            // plus a little overshoot on a 12 x 7.4 cm pad. The keyless
+            // bottom-center mode keeps its narrower accidental-touch guard.
+            let limitInward = (centerTurn ? 0.20 : edge.vertical ? 0.19 : 0.30) + 1e-12
             // Defer stationary taps to the route's release checks.
             if !Self.insideTurn(start,edge:edge) {
                 if maxTravel >= 0.03 { cancel("Start in the middle half of the top or bottom edge.") }
@@ -265,6 +268,25 @@ package struct Recognizer {
             // turns, freeze that point so a drifting or reversing path cannot re-arm.
             if !verticalLeg {
                 let prior = reverse ? start.x - pivot.x : pivot.x - start.x
+                // During a long rounded approach the finger can be moving
+                // mainly inward well after it first crosses the arming depth.
+                // Follow that approach only in the first few mm of the bend.
+                // Keep the travel baseline so a short sideways flick cannot
+                // gain distance from the extended inward leg.
+                let advance = inward - prior
+                let longLead = edge.vertical ? 0.077 : 0.10
+                let bendLimit = edge.vertical ? 0.105 : 0.090
+                if !centerTurn, inward >= longLead, inward <= limitInward,
+                   advance > 0, abs(dy) < bendLimit,
+                   !edge.vertical || prior >= 0.075 || abs(dy) <= 0.55 * inward,
+                   abs(dy) <= inward * (edge.vertical ? 0.90 : 0.42),
+                   let previous, previous.count == 1, previous.id == f.id {
+                    let along = f.y - (edge.vertical ? previous.y : previous.x)
+                    if abs(along) <= advance * (edge.vertical ? 3.2 : 1.4) + 0.002 {
+                        turnAnchor = Frame(f.time,f.x,pivot.y,id:f.id)
+                        return nil
+                    }
+                }
                 if abs(f.y-pivot.y) >= 0.02 || abs(dy) >= 0.04 {
                     verticalLeg = true
                     // A sparse sample can cross the bend in both axes. Estimate

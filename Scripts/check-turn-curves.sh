@@ -18,3 +18,5 @@ for edge,up,dx,dy,r,n in itertools.product(['R','L'],[1,-1],[0.06,0.065,0.07,0.0
 PY
 .build/Coach/curve-replay <.build/Coach/round.txt >.build/Coach/round.tsv
 awk -F'\t' 'NR>1{split($1,a,"/");n[a[3]]++;m[a[3]]+=$8;x[a[5]]+=$8;t+=$8}END{for(i in n)print "depth",i,m[i],n[i];for(i in x)print "curve",i,x[i];print "total",t,NR-1; if (NR != 1921 || t != 1920 || n["0.08"] != 240 || m["0.08"] != 240) exit 1}' .build/Coach/round.tsv
+swiftc -package-name FLOW -parse-as-library Sources/FlowCore/*.swift Scripts/CheckLongTurns.swift -o .build/Coach/long-turns
+.build/Coach/long-turns

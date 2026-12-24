@@ -102,7 +102,7 @@ final class InwardTurnRouteTests: XCTestCase {
     func testLongInwardApproachCannotBecomeUnlimitedSidewaysMovement() {
         for edge in [Trigger.left,.right] {
             let c = turned(edge)
-            for depth in [-0.025,0.0,0.03,0.05,0.15,0.2,0.31] {
+            for depth in [-0.025,0.0,0.03,0.05,0.190001,0.2,0.31] {
                 XCTAssertTrue(run(stroke(edge,depth:depth),c).isEmpty)
             }
             XCTAssertTrue(run(stroke(edge,travel:0.11),c).isEmpty)

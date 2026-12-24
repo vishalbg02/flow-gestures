@@ -10,8 +10,8 @@ struct Practice: View {
     var match: Match { guided ? Config().resolve(.right,app:"*"):m.config.resolve(selected,app:m.selected) }
     var turnInstruction:String {
         if tuning.centerTurn { return "Start at the very bottom center without a key. Move up a little, then left or right by a fifth of the pad and lift." }
-        if selected.vertical { return "Move about 8% toward the center, then slide up or down without lifting. No key needed." }
-        return "Hold \(tuning.key?.rawValue ?? "Option") before touching the middle of the edge. Slide \(selected == .top ? "down" : "up") a little, then turn left or right. Lift before releasing the key."
+        if selected.vertical { return "Move about 1–2 cm toward the center, then slide up or down without lifting. No key needed." }
+        return "Hold \(tuning.key?.rawValue ?? "Option") before touching the middle of the edge. Slide \(selected == .top ? "down" : "up") about 1–2 cm, then turn left or right. Lift before releasing the key."
     }
     var tapInstruction: String {
         let spot = selected == .media ? "middle of the bottom edge" : "top-right corner"

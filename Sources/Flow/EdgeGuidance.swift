@@ -17,7 +17,7 @@ struct EdgeGuidance {
         if matched { return nil }
         let edge = route.trigger
         let along = edge.vertical ? "up or down" : "left or right"
-        let inward = route.inwardDirection
+        let inward = route.inwardMove
         let binding = router.matched == .media ? tap ?? route : route
         if !binding.supported {
             switch binding.match.action {
@@ -33,8 +33,8 @@ struct EdgeGuidance {
                 return "Lift your finger. Hold \(key.rawValue) through the gesture, then release."
             }
             return "Release the keys and start again with one finger."
-        case .earlyTurn, .tooShort: return "Move \(inward) about 1 cm first, then slide \(along) without lifting."
-        case .tooFar: return "Turn sooner. Move \(inward) about 1 cm, then slide \(along)."
+        case .earlyTurn, .tooShort: return "\(inward) first, then slide \(along) without lifting."
+        case .tooFar: return "Turn sooner. \(inward), then slide \(along)."
         case .drift, .wrongDirection: return "After the bend, slide straight \(along) and lift."
         case .offEdge: return "Start closer to the middle of the \(edge.rawValue.lowercased())."
         case .interrupted: return "Lift and start again. " + route.movementHint
@@ -61,7 +61,7 @@ struct EdgeGuidance {
             }
         }
         if router.turnReady { return "Turn now. Slide \(along) about \(route.tuning.centerTurn ? 3 : 2) cm." }
-        if route.tuning.usesTurn { return "\(edge.rawValue) detected. Move \(inward) about 1 cm." }
+        if route.tuning.usesTurn { return "\(edge.rawValue) detected. \(inward)." }
         return route.movementHint
     }
 }

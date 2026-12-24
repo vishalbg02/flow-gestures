@@ -55,7 +55,7 @@ struct WelcomeTrackpad: View {
     let edge: Trigger
     let action: Action
     let forward: Bool
-    var turn = true
+    let tuning: Tuning
     var practising = false
     var point: CGPoint?
     @EnvironmentObject private var m: Workspace
@@ -144,14 +144,16 @@ struct WelcomeTrackpad: View {
 
     private var motion: some View {
         // This is an instruction diagram. It never creates contact frames.
-        let inset = min(0.09,max(0.025,config.width/2))
+        let turn = tuning.usesTurn
+        let inset = min(tuning.centerTurn ? 0.04 : 0.09,max(0.025,config.width/2))
         let x = edge == .left ? inset : edge == .right ? 1-inset : 0.5
         let y = edge == .top ? inset : edge == .bottom ? 1-inset : 1-(config.start+config.end)/2
         // Leave room for a full stroke even when the side zone is near a corner.
         let positive = edge.vertical && (y < 0.38 || y > 0.62) ? y > 0.5 : forward
         let direction:Double = positive ? 1 : -1
-        let dx = edge.vertical ? (edge == .right ? -0.085 : 0.085) : 0
-        let dy = edge.vertical ? 0 : (edge == .top ? 0.10 : -0.10)
+        // Show similar inward distances on the wide and short axes of the pad.
+        let dx = edge.vertical ? (edge == .right ? -0.12 : 0.12) : 0
+        let dy = edge.vertical ? 0 : (edge == .top ? 0.19 : tuning.centerTurn ? -0.10 : -0.19)
         let arrow = edge.vertical ? (positive ? "up" : "down") : (positive ? "right" : "left")
         return GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height

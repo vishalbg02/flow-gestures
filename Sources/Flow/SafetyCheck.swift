@@ -36,10 +36,10 @@ struct SafetyCheck: View {
                 }
                 Divider()
                 if m.edge.vertical {
-                    Text("For an inward turn, move about 8% toward the center, then slide up or down without lifting. Straight pointing skips the turn.").fixedSize(horizontal:false,vertical:true)
+                    Text("For an inward turn, move about 1–2 cm toward the center, then slide up or down without lifting. Straight pointing skips the turn.").fixedSize(horizontal:false,vertical:true)
                 }
                 if !m.edge.vertical {
-                    Text(m.edge == .bottom ? "Center turn uses no key. Start at the very bottom center, move up slightly and slide across a fifth of the pad. For a keyed turn, press the indicated key first." : "Hold the indicated key before touching the middle of the edge. Move inward, then slide left or right without lifting.")
+                    Text(m.edge == .bottom ? "Center turn uses no key. Start at the very bottom center, move up slightly and slide across a fifth of the pad. For a keyed turn, hold the indicated key and move up about 1–2 cm first." : "Hold the indicated key before touching the middle of the edge. Move down about 1–2 cm, then slide left or right without lifting.")
                         .fixedSize(horizontal:false,vertical:true)
                 }
                 Text("Each method gets its own intended motion. The extra control tests pointing just after a key press. Review opens a draft. Your settings stay unchanged until you save.").foregroundStyle(.secondary).font(.callout).fixedSize(horizontal:false,vertical:true)
