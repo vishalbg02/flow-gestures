@@ -2,6 +2,7 @@ import XCTest
 @testable import Flow
 @testable import FlowCore
 import AppKit
+import SwiftUI
 
 final class ScreenEdgeControllerTests: XCTestCase {
     @MainActor func testDisplayChoiceCannotSilentlyBroadenOrReconnect() async {
@@ -67,6 +68,80 @@ final class ScreenEdgeControllerTests: XCTestCase {
         m.runtime.running = true
         m.screenEdge.start(m)
         XCTAssertFalse(m.screenEdge.enabled)
+    }
+
+    @MainActor func testEditorAndRecoveryNeverArmDwell() async {
+        let m = Workspace(file:URL.temporaryDirectory.appending(path:UUID().uuidString))
+        m.editingShortcut = true
+        m.screenEdge.start(m)
+        XCTAssertFalse(m.screenEdge.enabled)
+        m.editingShortcut = false
+        m.draft = m.config
+        m.screenEdge.start(m)
+        XCTAssertFalse(m.screenEdge.enabled)
+        XCTAssertNil(m.picker)
+    }
+
+    @MainActor func testMeasurementEntryRequiresValidIncrementAndRange() async {
+        let accepted = ScreenEdgeMeasurement.accepted
+        for text in ["","abc","1350.0","149","151","-450","10000",String(Int.max) + "0"] {
+            XCTAssertNil(accepted(text,150...1500,50))
+        }
+        XCTAssertNil(accepted("20",10...90,0))
+        XCTAssertEqual(accepted("0",0...3000,50),0)
+        XCTAssertEqual(accepted("1500",150...1500,50),1500)
+        XCTAssertEqual(accepted("299",250...450,1),299)
+    }
+
+    @MainActor func testCustomDiagramFitsWithoutActivationOrPersistence() async throws {
+        _ = NSApplication.shared
+        let file = URL.temporaryDirectory.appending(path:UUID().uuidString)
+        let m = Workspace(file:file)
+        let controller = m.screenEdge
+        let initial = m.config
+        let first = CGRect(x:0,y:0,width:1200,height:900)
+        let second = CGRect(x:1200,y:-380,width:900,height:740)
+        controller.updateScreens([
+            .init(id:1,name:"Built-in display",display:.init(frame:first,visible:first,id:1)),
+            .init(id:2,name:"Studio",display:.init(frame:second,visible:second,id:2))
+        ])
+        controller.settings.displayID = 1
+        controller.settings.custom = try XCTUnwrap(ScreenEdgeDwell.Zone(start:17,end:82))
+        controller.settings.delay = .quick
+        controller.settings.cooldownMS = 1000
+        controller.chord = .controlShift
+        for dark in [true,false] {
+            let root = Card { ScreenEdgeRow(controller:controller,refreshOnAppear:false) }
+                .environmentObject(m).frame(width:dark ? 710 : 510).padding(16)
+                .background(Color(rgb:dark ? 0x0e141e:0xf3f6fb))
+                .environment(\.colorScheme,dark ? .dark:.light)
+            let view = NSHostingView(rootView:root)
+            let frame = CGRect(origin:.zero,size:view.fittingSize)
+            XCTAssertLessThanOrEqual(frame.width,dark ? 742:542)
+            XCTAssertLessThan(frame.height,690)
+            let window = NSWindow(contentRect:frame,styleMask:[.borderless],backing:.buffered,defer:false)
+            window.appearance = NSAppearance(named:dark ? .darkAqua:.aqua)
+            window.contentView = view
+            defer { window.contentView = nil }
+            view.frame = frame
+            view.layoutSubtreeIfNeeded()
+            let image = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in:view.bounds))
+            view.cacheDisplay(in:view.bounds,to:image)
+            if let dir = ProcessInfo.processInfo.environment["FLOW_RENDER_DIR"] {
+                let target = URL(fileURLWithPath:dir).appendingPathComponent(dark ? "ScreenEdgeDark.png":"ScreenEdgeLight.png")
+                try XCTUnwrap(image.representation(using:.png,properties:[:])).write(to:target)
+            }
+            XCTAssertFalse(controller.enabled)
+            XCTAssertEqual(controller.settings.custom?.start,17)
+            XCTAssertEqual(controller.settings.custom?.end,82)
+        }
+        controller.restoreDefaults()
+        XCTAssertEqual(controller.chord,.controlOption)
+        XCTAssertEqual(controller.settings,ScreenEdgeDwell.Settings())
+        XCTAssertEqual(controller.screens.count,2)
+        XCTAssertEqual(m.config,initial)
+        XCTAssertFalse(controller.enabled || m.live || m.sound.enabled)
+        XCTAssertFalse(FileManager.default.fileExists(atPath:file.path))
     }
 
     @MainActor func testPauseAndSleepDisarmBeforeAnyPolling() async {

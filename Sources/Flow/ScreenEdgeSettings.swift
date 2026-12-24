@@ -56,6 +56,13 @@ import FlowCore
         ScreenEdgeDwell.availableSides(in:screens.map(\.display),settings:settings)
     }
 
+    func restoreDefaults() {
+        guard !enabled else { return }
+        settings = ScreenEdgeDwell.Settings()
+        chord = .controlOption
+        notice = ""
+    }
+
     func stop() {
         if let observer { NotificationCenter.default.removeObserver(observer); self.observer = nil }
         worker?.cancel()
@@ -66,7 +73,7 @@ import FlowCore
     }
 
     func start(_ m: Workspace) {
-        guard !enabled, !m.paused, !m.runtime.running else { return }
+        guard !enabled, m.canUseTools, m.picker == nil else { return }
         let existing = screens
         refresh()
         guard selectionAvailable, !availableSides.isEmpty, existing.isEmpty || screens == existing else { return }
@@ -92,10 +99,10 @@ import FlowCore
               NSApp.modalWindow == nil, RunLoop.current.currentMode != .eventTracking,
               let app = NSWorkspace.shared.frontmostApplication,
               app.bundleIdentifier != "com.apple.loginwindow" else {
-            detector = ScreenEdgeDwell()
+            detector.cancel()
             return
         }
-        if previousApp != app.processIdentifier { detector = ScreenEdgeDwell() }
+        if previousApp != app.processIdentifier { detector.cancel() }
         previousApp = app.processIdentifier
         refresh()
         guard enabled, selectionAvailable else { return }
@@ -133,19 +140,21 @@ struct ScreenEdgeSettings: View {
     var body: some View { Card { ScreenEdgeRow(controller:m.screenEdge) } }
 }
 
-private struct ScreenEdgeRow: View {
+struct ScreenEdgeRow: View {
+    typealias Dwell = ScreenEdgeDwell
     @EnvironmentObject private var m: Workspace
     @ObservedObject var controller: ScreenEdgeController
+    var refreshOnAppear = true
     var body: some View {
         let sides = controller.availableSides
         VStack(alignment:.leading,spacing:12) {
             Toggle(isOn:Binding(get:{controller.enabled},set:{ on in
                 if on { controller.start(m) } else { controller.stop() }
             })) {
-                Label("Screen edge • Quick Tools",systemImage:"rectangle.lefthalf.inset.filled")
+                Label("Screen edge for Quick Tools",systemImage:"rectangle.lefthalf.inset.filled").font(.headline)
             }
             .toggleStyle(.switch)
-            .disabled(!controller.enabled && (m.paused || m.runtime.running || sides.isEmpty))
+            .disabled(!controller.enabled && (!m.canUseTools || m.picker != nil || sides.isEmpty))
             Group {
                 HStack {
                     Picker("Display",selection:$controller.settings.displayID) {
@@ -159,17 +168,37 @@ private struct ScreenEdgeRow: View {
                     }
                     Button("Refresh") { controller.refresh() }
                 }
-                Picker("Edge",selection:$controller.settings.side) {
-                    ForEach(ScreenEdgeDwell.Side.allCases,id:\.self) { side in Text(side.rawValue).tag(side) }
-                }.pickerStyle(.segmented)
-                Picker("Area",selection:$controller.settings.segment) {
-                    ForEach(ScreenEdgeDwell.Segment.allCases,id:\.self) { segment in Text(segment.rawValue).tag(segment) }
-                }.pickerStyle(.segmented)
-                Picker("Wait",selection:$controller.settings.delay) {
-                    ForEach(ScreenEdgeDwell.Delay.allCases,id:\.self) { delay in Text("\(delay.rawValue) ms").tag(delay) }
-                }.pickerStyle(.segmented)
-                Picker("Hold",selection:$controller.chord) {
-                    ForEach(ScreenEdgeController.Chord.allCases,id:\.self) { key in Text(key.rawValue).tag(key) }
+                HStack(spacing:16) {
+                    ScreenEdgePreview(displays:controller.screens.map(\.display),settings:controller.settings)
+                        .frame(width:166)
+                    VStack(alignment:.leading,spacing:10) {
+                        Picker("Edge",selection:$controller.settings.side) {
+                            ForEach(Dwell.Side.allCases,id:\.self) { side in Text(side.rawValue).tag(side) }
+                        }.pickerStyle(.segmented)
+                        Picker("Area",selection:area) {
+                            ForEach(Dwell.Segment.allCases,id:\.self) { segment in Text(segment.rawValue).tag(Optional(segment)) }
+                            Text("Custom").tag(nil as Dwell.Segment?)
+                        }.frame(maxWidth:.infinity,alignment:.leading)
+                        Picker("Hold",selection:$controller.chord) {
+                            ForEach(ScreenEdgeController.Chord.allCases,id:\.self) { key in Text(key.rawValue).tag(key) }
+                        }.frame(maxWidth:.infinity,alignment:.leading)
+                    }
+                }
+                if let custom = controller.settings.custom {
+                    Text("Choose the area from the top of the screen. The first and last 10% stay clear for hot corners.")
+                        .foregroundStyle(.secondary)
+                    ScreenEdgeMeasurement(title:"Start",range:10...(custom.end-10),step:1,unit:"%",value:bound(start:true))
+                    ScreenEdgeMeasurement(title:"End",range:(custom.start+10)...90,step:1,unit:"%",value:bound(start:false))
+                }
+                Divider()
+                ScreenEdgeMeasurement(title:"Wait",range:Dwell.Delay.range,step:50,unit:"ms",value:Binding(
+                    get:{ controller.settings.delay.rawValue },set:{ if let delay = Dwell.Delay(rawValue:$0) { controller.settings.delay = delay } }))
+                ScreenEdgeMeasurement(title:"Cooldown",range:0...3000,step:50,unit:"ms",value:$controller.settings.cooldownMS)
+                HStack(spacing:12) {
+                    Text("After Quick Tools opens, move back inside the screen. Cooldown sets how long before another wait can start.").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Restore defaults") { controller.restoreDefaults() }
+                        .disabled(controller.settings == Dwell.Settings() && controller.chord == .controlOption)
                 }
             }.disabled(controller.enabled)
             if !controller.selectionAvailable {
@@ -188,6 +217,27 @@ private struct ScreenEdgeRow: View {
             }
             Text("This session only. Shared borders, corners, the Dock and drags stay excluded. Turn off to edit.").foregroundStyle(.secondary)
         }.font(.callout).fixedSize(horizontal:false,vertical:true)
-            .onAppear { controller.refresh() }
+            .onAppear { if refreshOnAppear { controller.refresh() } }
+    }
+
+    private var area:Binding<Dwell.Segment?> {
+        Binding(get:{ controller.settings.custom == nil ? controller.settings.segment:nil },set:{ selection in
+            if let selection {
+                controller.settings.segment = selection
+                controller.settings.custom = nil
+            } else {
+                controller.settings.custom = Dwell.Zone(start:20,end:80)
+            }
+        })
+    }
+    private func bound(start:Bool) -> Binding<Int> {
+        Binding(get:{
+            guard let zone = controller.settings.custom else { return start ? 20:80 }
+            return start ? zone.start:zone.end
+        },set:{ n in
+            guard let zone = controller.settings.custom,
+                  let replacement = Dwell.Zone(start:start ? n:zone.start,end:start ? zone.end:n) else { return }
+            controller.settings.custom = replacement
+        })
     }
 }

@@ -25,7 +25,11 @@ final class ScreenEdgeDwellTests: XCTestCase {
             let triggers = hits(x:x)
             XCTAssertEqual(triggers.count,2)
             XCTAssertTrue(triggers.first.map { (14...15).contains($0) } ?? false)
-            XCTAssertTrue(triggers.last.map { (34...35).contains($0) } ?? false)
+            // The second interior entry is inside the default cooldown. A
+            // second wait can only begin 500 ms after the first trigger.
+            if let first = triggers.first, let second = triggers.last {
+                XCTAssertTrue((23...25).contains(second - first))
+            }
         }
         XCTAssertTrue(hits(entry:false).isEmpty)
         XCTAssertTrue(hits(x:1180).isEmpty)
