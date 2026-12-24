@@ -1,6 +1,8 @@
 # FLOW native design preview
 
-**Current build** · [FLOW 0.11.0 profiles and Quick Tools](Studio-0.11.0/README.md)
+**Current build** · [FLOW 0.12.0 first launch and controls](Personal-0.12.0/README.md)
+
+[FLOW 0.11.0 profiles and Quick Tools](Studio-0.11.0/README.md)
 
 [FLOW 0.10.0 session checks and interface](Readiness-0.10.0/README.md) · [FLOW 0.9.0 Quick Tools and recovery](Recovery-0.9.0/README.md) · [FLOW 0.8.1 keyboard and accessibility](Access-0.8.1/README.md)
 

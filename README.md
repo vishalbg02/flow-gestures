@@ -2,7 +2,7 @@
 
 *Make your Mac flow.*
 
-FLOW is a native macOS menu-bar app for physical trackpad gestures. Assign an action to an edge, check which rule wins in each app, and rehearse a change before saving it. Quick Tools, application profiles, local snapshots and the practice guide work together in a SwiftUI and AppKit application.
+FLOW is a native macOS menu-bar app. Use the edges of your trackpad to adjust volume and brightness, control music or open your favorite tools. Give an app its own gestures or turn them off for that app.
 
 **Development build.** The experimental input helper uses a private macOS framework. The current target is Apple silicon with a built-in trackpad. The build floor is macOS 15. Supported hardware and OS versions still require qualification.
 
@@ -13,24 +13,26 @@ Use a Mac with Xcode, Swift 6 and Python 3. From the project root run
 ```sh
 swift test
 ./Scripts/build.sh
-open .build/FLOW.app --args --gesture-check
+open .build/FLOW.app
 ```
 
-The packaged app contains the helper, icon and artwork. Practice waits for Start. Sound controls and pointer stabilization stay off until explicitly enabled.
-
-Choose **Gesture check → Everyday use test** or launch the packaged app with `--everyday` to open the guide. Start runs a 30-minute check during ordinary use of other apps. All actions stay off. The most recent full and partial reports appear separately on Gesture check.
+Select **Open Controls → Turn on gestures**. Choose whether to include volume and mute, then switch to another app. You can pause from the menu bar. Pointer stabilization is optional and off by default.
 
 Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native renders, packaging and a read-only device inventory. The first replay downloads pinned public recordings. The session checks run against factory defaults. Pass a local settings file as a single argument to also test saved rules without changing them. Misses, unintended matches, failed recoveries and a configuration with no testable actions fail the session check. Temporary data and test outputs stay under `.build/`. The [source inventory](Documentation/Native-Preview/Turn-0.4/Corpus/README.md) explains the limits of the recordings.
 
-## Current preview
+## Current interface
+
+[FLOW 0.12.0](Documentation/Native-Preview/Personal-0.12.0/README.md) starts with a single default profile. Controls, Gestures, Profiles, Quick Tools and Settings are the five places to manage FLOW. The packaged app has no entry points for lab trials or synthetic input. The development scripts and prior research remain in the repository.
+
+<img src="Documentation/Native-Preview/Personal-0.12.0/SetupClean.png" alt="FLOW showing how to use the right edge of a trackpad" width="820">
+
+## Earlier previews
 
 [FLOW 0.11.0](Documentation/Native-Preview/Studio-0.11.0/README.md) separates the active profile from the profile you’re previewing. Resize the sidebar or press **⌃⌘S** to hide it. Open **Check changes** in the editor to compare results across apps and adjust one assignment before saving.
 
 <img src="Documentation/Native-Preview/Studio-0.11.0/OverviewPinned.png" alt="FLOW Overview with the pinned profile, last action and independent preview" width="820">
 
 In **Settings → Quick Tools**, record a shortcut or select the part of a display edge that opens the picker. The picker appears near the pointer. Choose **Settings → Feedback** to move the level display to the top or bottom of the screen.
-
-## Earlier previews
 
 [FLOW 0.10.0](Documentation/Native-Preview/Readiness-0.10.0/README.md) brings the ribbon to the sidebar, setup and menu bar. Open **Controls → Review rules** to simulate the profiles that could run in your session. New installations use inward turns. Older saved gestures keep their original activation.
 

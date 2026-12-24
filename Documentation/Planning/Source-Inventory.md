@@ -1,6 +1,6 @@
-# FLOW 0.11.0 source inventory
+# FLOW 0.12.0 source inventory
 
-Reviewed against the source tree at `8c8f2c9`. Use this inventory when deciding what can be distributed and when investigating missing functionality on another Mac. The root license and artwork permissions remain open. This inventory does not grant redistribution rights.
+Updated for the app at `1acfa40`. Use this inventory when deciding what can be distributed and when investigating missing functionality on another Mac. The root license and artwork permissions remain open. This inventory does not grant redistribution rights.
 
 ## What ships
 
