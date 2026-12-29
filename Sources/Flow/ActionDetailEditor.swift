@@ -51,7 +51,7 @@ struct AccessNotice:View {
         Group {
             if !trusted {
                 HStack(alignment:.firstTextBaseline,spacing:10) {
-                    Label("Allow FLOW in Accessibility to use this action. If FLOW is already on there, turn it off and on again.",systemImage:"exclamationmark.triangle")
+                    Label("Allow FLOW in Accessibility to use this action. Click Open Settings, then turn FLOW on.",systemImage:"exclamationmark.triangle")
                         .foregroundStyle(.warning).fixedSize(horizontal:false,vertical:true)
                     Spacer(minLength:0)
                     Button("Open Settings") { m.requestAccess() }.buttonStyle(.quietSmall)

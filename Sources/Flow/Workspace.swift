@@ -110,6 +110,7 @@ enum Page: String, CaseIterable, Identifiable {
     @Published var stabilize = false
     /// True until launch has asked macOS, so previews show no request.
     @Published var accessAllowed = true
+    @Published var askingAccess = false
     private var soundUpdates: Any?
     let feedback = Feedback()
     var reading = UUID()

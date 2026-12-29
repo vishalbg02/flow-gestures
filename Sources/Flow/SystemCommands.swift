@@ -226,6 +226,21 @@ enum SystemAccess {
     nonisolated(unsafe) static var request: () -> Bool = {
         AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt":true] as CFDictionary)
     }
+    /// macOS ties access to one exact build unless the app has a Developer ID.
+    /// After an update the old record still looks on in System Settings but no
+    /// longer counts, and switching it cannot repair it. Remove FLOW's own
+    /// record so the next request makes a fresh one.
+    nonisolated(unsafe) static var clearStale: @Sendable () async -> Void = {
+        guard let id = Bundle.main.bundleIdentifier else { return }
+        await Task.detached {
+            let tool = Process()
+            tool.executableURL = URL(fileURLWithPath:"/usr/bin/tccutil")
+            tool.arguments = ["reset","Accessibility",id]
+            tool.standardOutput = FileHandle.nullDevice; tool.standardError = FileHandle.nullDevice
+            guard (try? tool.run()) != nil else { return }
+            tool.waitUntilExit()
+        }.value
+    }
     static let settings = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
 }
 

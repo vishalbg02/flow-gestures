@@ -40,12 +40,13 @@ final class BackgroundFocusTests: XCTestCase {
         XCTAssertFalse(BackgroundFocus.hasWindow([window]))
     }
 
-    @MainActor func testAccessIsRequestedOnClickAndNeverByItselfInTests() throws {
-        let trusted = SystemAccess.trusted, request = SystemAccess.request
-        defer { SystemAccess.trusted = trusted; SystemAccess.request = request }
-        var asked = 0, opened = [URL]()
+    @MainActor func testAccessIsRequestedOnClickAndNeverByItselfInTests() async throws {
+        let trusted = SystemAccess.trusted, request = SystemAccess.request, clear = SystemAccess.clearStale
+        defer { SystemAccess.trusted = trusted; SystemAccess.request = request; SystemAccess.clearStale = clear }
+        var asked = 0, opened = [URL](), steps = [String]()
         SystemAccess.trusted = { false }
-        SystemAccess.request = { asked += 1; return false }
+        SystemAccess.request = { asked += 1; steps.append("ask"); return false }
+        SystemAccess.clearStale = { await MainActor.run { steps.append("clear") } }
         let suite = "test.flow." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName:suite))
         defer { defaults.removePersistentDomain(forName:suite) }
@@ -56,11 +57,17 @@ final class BackgroundFocusTests: XCTestCase {
         XCTAssertEqual(asked,0)
         m.refreshAccess()
         XCTAssertFalse(m.accessAllowed)
-        m.requestAccess()
-        XCTAssertEqual(asked,1)
+        let first = m.requestAccess()
+        XCTAssertNil(m.requestAccess(),"A second click waits for the first")
+        await first?.value
+        XCTAssertEqual(steps,["clear","ask"])
+        XCTAssertFalse(m.askingAccess)
         XCTAssertEqual(opened,[SystemAccess.settings])
         SystemAccess.trusted = { true }
         m.refreshAccess()
         XCTAssertTrue(m.accessAllowed)
+        // A working permission is never reset.
+        XCTAssertNil(m.requestAccess())
+        XCTAssertEqual(steps,["clear","ask"])
     }
 }

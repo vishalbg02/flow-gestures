@@ -85,13 +85,24 @@ extension Workspace {
     func askForAccessOnce() {
         guard preferences === UserDefaults.standard, !SystemAccess.trusted(),
               preferences?.bool(forKey:SystemAccess.askedKey) != true else { return }
-        requestAccess(openSettings:false)
-    }
-    func requestAccess(openSettings: Bool = true) {
         preferences?.set(true,forKey:SystemAccess.askedKey)
         // Adds FLOW to the list in System Settings and shows the macOS question.
-        if !SystemAccess.request(), openSettings { _ = openDestination(SystemAccess.settings) }
+        _ = SystemAccess.request()
         refreshAccess()
+    }
+    /// Only from a click. Never touches a permission that works.
+    @discardableResult func requestAccess() -> Task<Void,Never>? {
+        guard !askingAccess else { return nil }
+        guard !SystemAccess.trusted() else { refreshAccess(); return nil }
+        askingAccess = true
+        preferences?.set(true,forKey:SystemAccess.askedKey)
+        return Task { @MainActor [weak self] in
+            await SystemAccess.clearStale()
+            guard let self else { return }
+            if !SystemAccess.request() { _ = self.openDestination(SystemAccess.settings) }
+            self.askingAccess = false
+            self.refreshAccess()
+        }
     }
 
     /// Restart the helper with the same setup. Never leaves gestures off.
@@ -115,11 +126,11 @@ struct AccessCard: View {
                 Image(systemName:"hand.raised.fill").font(.system(size:15,weight:.bold)).foregroundStyle(Ink.accent(scheme)).accessibilityHidden(true)
                 VStack(alignment:.leading,spacing:2) {
                     Text("Allow Accessibility").font(.system(size:compact ? 13:14,weight:.bold))
-                    Text(compact ? "Keeps the pointer still as you slide. Already on? Turn it off and on.":
-                            "Keeps the pointer still while you slide, and lets gestures press keys, arrange windows and lock the screen. If FLOW is already on in the list, turn it off and on again.")
+                    Text(compact ? "Keeps the pointer still as you slide. Click Allow, then turn FLOW on.":
+                            "Keeps the pointer still while you slide, and lets gestures press keys, arrange windows and lock the screen. Click Allow, then turn FLOW on in the list. An update can ask again.")
                         .font(.system(size:12)).foregroundStyle(Ink.soft).fixedSize(horizontal:false,vertical:true)
                 }.frame(maxWidth:.infinity,alignment:.leading)
-                Button("Allow…") { m.requestAccess() }.buttonStyle(PrimaryButton())
+                Button("Allow…") { m.requestAccess() }.buttonStyle(PrimaryButton()).disabled(m.askingAccess)
                     .help("Open Privacy & Security › Accessibility in System Settings.")
             }.padding(.horizontal,14).padding(.vertical,10).background(FlowSurface(radius:12))
         }
