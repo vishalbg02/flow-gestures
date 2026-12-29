@@ -82,13 +82,22 @@ extension Workspace {
     private weak var feedback: Feedback?
     private var contacting = false
     private let motion = PointerGate()
+    let pin = PointerPin()
     private var watch = StabilizationWatch()
     private var soundBase: SoundSnapshot?
     private var baseline: ScreenLevel?
     private var stroke: LevelStroke?
     var displayDriver = DisplayLight.driver
     var keyboardDriver = KeyboardLight.driver
-    private var levelDriver: BrightnessDriver { router.action == .keylight ? keyboardDriver : displayDriver }
+    var microphoneDriver = MicrophoneLevel.driver, warmthDriver = ScreenWarmth.driver
+    private var levelDriver: BrightnessDriver {
+        switch router.action {
+        case .keylight: keyboardDriver
+        case .micLevel: microphoneDriver
+        case .warmth: warmthDriver
+        default: displayDriver
+        }
+    }
     private var lastHUD: LevelPreview?
     private var lastStepPulse: Double?
     private var source: LiveTarget?
@@ -145,7 +154,7 @@ extension Workspace {
         stream.invalidate(at:time,touching:contacting)
         if lastHUD != nil { feedback?.closePreview() }
         router = LiveRouter()
-        motion.release(); soundBase = nil
+        motion.release(); pin.release(); soundBase = nil
         baseline = nil; lastHUD = nil; source = nil; stroke = nil
         lastStepPulse = nil
     }
@@ -172,7 +181,7 @@ extension Workspace {
     func stop() {
         practice = nil; readyForLesson = nil
         watch = StabilizationWatch()
-        motion.close()
+        motion.close(); pin.release()
         token = UUID()
         timer?.invalidate(); timer = nil
         worker?.cancel(); worker = nil
@@ -226,8 +235,6 @@ extension Workspace {
             else {
                 motion.close()
                 owner.stabilize = false
-                // It is on by default. Explain only when it was asked for.
-                if owner.asksPointerStill { owner.notice = "Pointer stabilization unavailable. It needs permission in System Settings and a built-in trackpad." }
             }
         }
         let id = token
@@ -282,7 +289,9 @@ extension Workspace {
                     owner.gestureHint = nil
                 }
                 self.router.sample(self.keys,at:now,button:self.clicking)
-                if !owner.stabilize || (self.router.preview == nil && (self.stroke == nil || self.router.continuedLevelChange == nil)) { self.motion.release() }
+                let resting = self.router.preview == nil && (self.stroke == nil || self.router.continuedLevelChange == nil)
+                if !owner.stabilize || resting { self.motion.release() }
+                if resting { self.pin.release() }
                 if self.router.preview == nil && self.lastHUD != nil {
                     owner.feedback.closePreview()
                     self.lastHUD = nil
@@ -290,6 +299,11 @@ extension Workspace {
             }
         }
         timer = watch; RunLoop.main.add(watch,forMode:.common)
+    }
+    /// The filter needs permission. Without it, pin the pointer instead.
+    private func holdPointer(_ owner: Workspace) {
+        guard practice == nil, owner.live, owner.preferences != nil, owner.keepsPointerStill else { return }
+        pin.hold(button:clicking)
     }
     private func checkStabilization(_ owner:Workspace,now:Double,committing:Bool) {
         guard owner.stabilize,
@@ -300,7 +314,6 @@ extension Workspace {
         invalidate()
         motion.close()
         owner.stabilize = false
-        owner.notice = "Pointer stabilization stopped. Check FLOW’s permission in System Settings and restart gestures to use it again."
     }
 
     private func ended(_ id: UUID, owner: Workspace?, clean: Bool) {
@@ -414,7 +427,7 @@ extension Workspace {
                 // A focus change can still block the action between matching
                 // the lift and dispatch. Never leave a preview behind.
                 if lastHUD != nil { owner.feedback.closePreview() }
-                motion.release(); soundBase = nil; baseline = nil; lastHUD = nil; source = nil; guidance = nil
+                motion.release(); pin.release(); soundBase = nil; baseline = nil; lastHUD = nil; source = nil; guidance = nil
                 lastStepPulse = nil; stroke = nil
             }
         }
@@ -482,7 +495,7 @@ extension Workspace {
             if tip != owner.gestureHint { owner.gestureHint = tip }
         }
         if !wasDown && contacting {
-            if router.action == .brightness || router.action == .keylight { baseline = levelDriver.read() }
+            if router.action == .brightness || router.action?.isDial == true { baseline = levelDriver.read() }
             if owner.sound.enabled && (router.action == .volume || router.action == .mute || router.zone == .bottom) {
                 soundBase = owner.sound.snapshot()
             }
@@ -501,7 +514,7 @@ extension Workspace {
                 checkStabilization(owner,now:now,committing:true)
                 guard source == target else { return }
                 motion.renew(now)
-            }
+            } else { holdPointer(owner) }
             let level = LiveRoute.liveLevel(base:base,change:router.eased(change),coarse:volume && owner.sound.coarse == soundBase?.device,
                                             minimum:volume ? 0:levelDriver.minimum)
             let active = stroke ?? LevelStroke(sound:volume ? soundBase:nil,screen:volume ? nil:baseline)
@@ -512,7 +525,8 @@ extension Workspace {
             guard volume ? (active.sound != nil && !owner.sound.pending) : active.screen != nil else { return }
             let previous = active.requested ?? base
             active.requested = level
-            owner.perform(volume ? .volume(change) : router.action == .keylight ? .keylight(change) : .brightness(change),from:target,trigger:edge,
+            let dial = router.action.flatMap { $0.isDial ? $0:nil }
+            owner.perform(volume ? .volume(change) : dial.map { .dial($0,change) } ?? .brightness(change),from:target,trigger:edge,
                           baseline:active.screen,soundBase:active.sound,stroke:active,display:levelDriver)
             if volume ? (active.sound == nil && !owner.sound.pending) : active.screen == nil {
                 invalidate()
@@ -526,21 +540,21 @@ extension Workspace {
             return
         }
         if let change = router.preview, let base, !volume || (owner.sound.enabled && soundBase?.muted == false) {
-            if owner.stabilize { motion.renew(now) }
+            if owner.stabilize { motion.renew(now) } else { holdPointer(owner) }
             let level = LiveRoute.level(base:base,change:change,precise:router.precise,minimum:volume ? 0:levelDriver.minimum)
             let preview = LevelPreview(level:level)
             if preview != lastHUD {
                 if preview.shouldTick(from:lastHUD?.level ?? base) { pulse(.step,config:owner.config) }
                 if owner.config.hud, preview.percent != lastHUD?.percent {
                     let label = volume ? "Volume" : levelDriver.name
-                    let kind:LevelReading.Kind = volume ? .volume:router.action == .keylight ? .keylight:.brightness
+                    let kind:LevelReading.Kind = .init(router.action ?? .brightness)
                     owner.feedback.show("\(label) \(preview.percent)% on lift",icon:kind.symbol(preview.level),level:.init(kind:kind,value:preview.level),
                                         still:owner.reduce,style:owner.config.hudStyle,untilLift:true)
                 }
                 lastHUD = preview
             }
         } else {
-            motion.release()
+            motion.release(); pin.release()
             if lastHUD != nil && effect == nil { owner.feedback.closePreview(); lastHUD = nil }
         }
         guard let effect, let trigger = router.matched, !contacting else { return }

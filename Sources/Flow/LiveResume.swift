@@ -98,7 +98,6 @@ extension Workspace {
     func resumeConnected() {
         resuming = nil
         rememberLive()
-        askForAccessOnce()
         settleTask?.cancel()
         settleTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(for:.seconds(60)) } catch { return }
@@ -123,10 +122,9 @@ extension Workspace {
         enableLive()
     }
 
-    /// Holding the cursor makes a slide feel attached to the edge, so it is on
-    /// wherever FLOW already has Accessibility access.
+    /// Holding the cursor makes a slide feel attached to the edge. With permission
+    /// FLOW filters only the trackpad’s movement. Without it, PointerPin does it.
     var keepsPointerStill: Bool { preferences?.object(forKey:LiveResume.pointerKey) as? Bool ?? true }
-    var asksPointerStill: Bool { preferences?.object(forKey:LiveResume.pointerKey) as? Bool ?? (preferences == nil) }
 
     /// The filter opens with the trackpad helper, so running gestures reconnect.
     func setPointerStill(_ on: Bool) {

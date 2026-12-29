@@ -128,7 +128,7 @@ extension SessionScope {
     var effectSummary:String {
         let actions = enabledActions
         var effects:[String] = []
-        for action in [Action.brightness,.volume,.mute,.mic,.keylight,.play,.tracks,.seek,.apps,.desktops,.window,.zoom,.keys,.shortcut,.tools]
+        for action in [Action.brightness,.volume,.mute,.mic,.keylight,.micLevel,.warmth,.play,.tracks,.seek,.apps,.desktops,.window,.zoom,.tabs,.history,.keys,.shortcut,.tools]
         where actions.contains(action) && !effects.contains(action.summary) { effects.append(action.summary) }
         guard let last = effects.popLast() else { return "No gestures are available with these settings." }
         let joined = effects.isEmpty ? last : effects.joined(separator:", ") + " and " + last

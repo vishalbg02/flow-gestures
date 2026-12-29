@@ -8,11 +8,11 @@ struct PadPreview {
 
     var adjustable: Bool {
         switch match.action {
-        case .volume, .brightness, .keylight, .zoom, .tracks, .seek, .apps, .desktops, .window: true
+        case .volume, .brightness, .keylight, .micLevel, .warmth, .zoom, .tabs, .history, .tracks, .seek, .apps, .desktops, .window: true
         case .keys: match.detail?.backward != nil
         case .tools: match.tools.count > 1
         case .off, .play, .mute, .mic, .shortcut, .overview, .windows, .reveal, .screenshot, .lock, .next, .previous, .launcher, .fullScreen, .minimize,
-             .copy, .paste, .undo, .newTab, .closeTab, .reopenTab, .spotlight, .awake, .displayOff: false
+             .copy, .paste, .undo, .redo, .newTab, .closeTab, .reopenTab, .spotlight, .awake, .displayOff: false
         }
     }
 
@@ -20,7 +20,7 @@ struct PadPreview {
         guard adjustable else { return nil }
         let direction = increasing ? 1 : -1
         switch match.action {
-        case .volume, .brightness, .keylight:
+        case .volume, .brightness, .keylight, .micLevel, .warmth:
             return LiveRoute.level(base:level,change:Double(direction) / (precise ? 64 : 16),
                                    precise:precise,minimum:match.action == .brightness ? 0.05 : 0)
         case .tools:
@@ -34,9 +34,9 @@ struct PadPreview {
             let current = level < 0.38 ? 0.0 : level > 0.62 ? 1.0 : 0.5
             return max(0,min(1,current + Double(direction) * 0.5))
         // One of two results. There is no level between them.
-        case .zoom, .seek, .apps, .desktops, .window, .keys: return increasing ? 1 : 0
+        case .zoom, .tabs, .history, .seek, .apps, .desktops, .window, .keys: return increasing ? 1 : 0
         case .off, .play, .mute, .mic, .shortcut, .overview, .windows, .reveal, .screenshot, .lock, .next, .previous, .launcher, .fullScreen, .minimize,
-             .copy, .paste, .undo, .newTab, .closeTab, .reopenTab, .spotlight, .awake, .displayOff: return nil
+             .copy, .paste, .undo, .redo, .newTab, .closeTab, .reopenTab, .spotlight, .awake, .displayOff: return nil
         }
     }
 }

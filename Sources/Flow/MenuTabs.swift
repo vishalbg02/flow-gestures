@@ -90,7 +90,7 @@ struct MenuGestures: View {
     }
 
     private var hint: String {
-        guard let last else { return taps ? "Choose a spot to give it a double tap. The middle and center always use \(m.config.key.rawValue).":"Choose an edge to change what it does." }
+        guard let last else { return taps ? "Choose a spot to give it a double tap. The middle and center always use \(m.config.key.rawValue).":"Choose an edge: volume, brightness, keyboard, microphone, screen warmth, tabs and more." }
         let route = route(last), action = route.match.action
         if action == .off { return "\(last.rawValue) is off." }
         if let issue = MenuSession.issue(action,sound:m.sound.enabled,display:m.light != nil,playback:Playback.available) {
@@ -226,10 +226,9 @@ struct MenuFeel: View {
                     guard allowed() else { return }
                     m.commit(m.config.settingEasy(on),quietly:true)
                 }))
-                PaperSwitch(title:"Keep the pointer still",value:Binding(get:{ m.keepsPointerStill && m.accessAllowed },set:{ on in
+                PaperSwitch(title:"Keep the pointer still",value:Binding(get:{ m.keepsPointerStill },set:{ on in
                     guard allowed() else { return }
                     m.setPointerStill(on)
-                    if on && !SystemAccess.trusted() { m.requestAccess() }
                 })).help("Hold the cursor in place while a slide changes a level.")
                 PaperSwitch(title:"Show levels on screen",value:flag(\.hud))
                 PaperSwitch(title:"Open at login",value:Binding(get:{ login },set:{ on in

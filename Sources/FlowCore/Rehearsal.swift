@@ -49,7 +49,7 @@ package struct Rehearsal: Identifiable {
             switch result {
             case .media(let cmd): explanation = route.match.reason + " • " + cmd.title
             case .tools(let group): explanation = route.match.reason + " • " + group.tools.map(\.title).joined(separator:", ")
-            case .volume, .brightness, .keylight: explanation = route.match.reason + (router.travel > 0 ? " • Increase" : " • Decrease")
+            case .volume, .brightness, .dial: explanation = route.match.reason + (router.travel > 0 ? " • Increase" : " • Decrease")
             default: explanation = route.match.reason + " • " + result.title
             }
         } else if !route.supported {

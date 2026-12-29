@@ -265,7 +265,7 @@ enum SystemAccess {
         }
         return options as CFDictionary
     }
-    static let askedKey = "access.asked"
+    static let laterKey = "access.later"
     /// Shows the macOS question. Only the installed app may ask it.
     nonisolated(unsafe) static var request: () -> Bool = {
         AXIsProcessTrustedWithOptions(options(prompt:true))
@@ -369,7 +369,7 @@ enum KeyboardLight {
         guard let client, let keyboard else { return false }
         let set = NSSelectorFromString("setBrightness:forKeyboard:")
         return unsafeBitCast(client.method(for:set),to:Write.self)(client,set,Float(value),keyboard)
-    },minimum:0,name:"Keyboard light",fades:true)
+    },minimum:0,name:"Keyboard brightness",fades:true)
 }
 
 /// Holds the display on until it is switched off or FLOW quits. macOS drops

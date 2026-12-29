@@ -232,6 +232,8 @@ package enum Studio {
             return (level < 0.38) != reverse ? "Previous" : "Next"
         case .seek: return (level < 0.5) != reverse ? "Back 15 seconds" : "Ahead 15 seconds"
         case .zoom: return level < 0.5 ? "Zoom out" : "Zoom in"
+        case .tabs: return level < 0.5 ? "Previous tab" : "Next tab"
+        case .history: return level < 0.5 ? "Undo" : "Redo"
         case .apps: return level < 0.5 ? "Previous app" : "Next app"
         case .desktops: return level < 0.5 ? "Desktop to the left" : "Desktop to the right"
         case .window: return level < 0.5 ? "Left half or restore" : "Right half or fill"
@@ -241,7 +243,7 @@ package enum Studio {
         case .shortcut: return match.detail?.caption ?? "Not set up"
         case .mute: return "Toggle mute"
         case .mic: return "Toggle microphone"
-        case .overview, .windows, .reveal, .screenshot, .lock, .launcher, .fullScreen, .minimize, .copy, .paste, .undo,
+        case .overview, .windows, .reveal, .screenshot, .lock, .launcher, .fullScreen, .minimize, .copy, .paste, .undo, .redo,
              .newTab, .closeTab, .reopenTab, .spotlight, .awake, .displayOff, .next, .previous: return match.action.rawValue
         case .play: return "Play / pause"
         case .off: return "Off"

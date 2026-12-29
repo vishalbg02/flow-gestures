@@ -30,8 +30,8 @@ struct Wordmark: View {
 }
 
 extension Action {
-    /// Brightness and keyboard light are gold. Everything else is ribbon blue.
-    var warm: Bool { self == .brightness || self == .keylight }
+    /// Brightness, keyboard and screen warmth are gold. Everything else is ribbon blue.
+    var warm: Bool { [.brightness,.keylight,.warmth].contains(self) }
     var tint: Color { self == .off ? .gray : warm ? Ink.ember : Ink.blue }
 }
 

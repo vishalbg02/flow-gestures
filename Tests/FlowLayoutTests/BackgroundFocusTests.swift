@@ -40,6 +40,21 @@ final class BackgroundFocusTests: XCTestCase {
         XCTAssertFalse(BackgroundFocus.hasWindow([window]))
     }
 
+    @MainActor func testPinnedPointerReturnsToWhereTheSlideBegan() {
+        let pin = PointerPin()
+        var now = CGPoint(x:10,y:20), placed = [CGPoint](), freed = 0
+        pin.driver = .init(locate:{ now },place:{ placed.append($0); now = $0 },free:{ freed += 1 })
+        pin.release()
+        XCTAssertEqual(freed,0)
+        pin.hold(button:false)
+        now = CGPoint(x:40,y:90)
+        pin.hold(button:false)
+        XCTAssertEqual(placed,[CGPoint(x:10,y:20),CGPoint(x:10,y:20)])
+        pin.hold(button:true)
+        XCTAssertFalse(pin.holding)
+        XCTAssertEqual([placed.count,freed],[2,1],"A pressed button lets go at once")
+    }
+
     func testPermissionStepsMatchTheMacOSVersion() {
         XCTAssertEqual(AccessPane(major:15,minor:6).name,"Accessibility")
         XCTAssertEqual(AccessPane(major:26,minor:4).name,"Accessibility")
@@ -71,10 +86,18 @@ final class BackgroundFocusTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let m = Workspace(file:file,preferences:defaults)
         m.openDestination = { opened.append($0); return true }
-        m.askForAccessOnce()
-        XCTAssertEqual(asked,0)
         m.refreshAccess()
         XCTAssertFalse(m.accessAllowed)
+        // Nothing asks while every chosen gesture works without permission.
+        m.config = Config.personal
+        for edge in [Trigger.left,.right,.top,.bottom] { m.config.update(edge,app:"*",action:.keylight) }
+        for spot in Trigger.allCases where spot.doubleTap { m.config.update(spot,app:"*",action:.off) }
+        XCTAssertFalse(m.config.needsAccess || m.accessWanted)
+        m.config.update(.top,app:"*",action:.zoom)
+        XCTAssertTrue(m.accessWanted)
+        m.skipAccess()
+        XCTAssertFalse(m.accessWanted)
+        XCTAssertEqual(asked,0)
         let first = m.requestAccess()
         XCTAssertNil(m.requestAccess(),"A second click waits for the first")
         await first?.value

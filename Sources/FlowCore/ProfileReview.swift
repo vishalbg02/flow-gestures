@@ -164,7 +164,7 @@ package struct RuleReadiness {
         case let action where action.needsAccess && !access:
             notices.append("Allow FLOW in " + AccessPane.current.path + " to use this gesture.")
         case .keylight where !keyboard:
-            notices.append("No adjustable keyboard light found. Choose another action.")
+            notices.append("No keyboard with adjustable brightness found. Choose another action.")
         case .brightness where !display:
             notices.append("No adjustable display. Check brightness in Controls.")
         case .tracks, .play:

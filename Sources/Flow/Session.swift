@@ -686,7 +686,7 @@ import FlowCore
         guard let effect else { result = "Blocked • " + match.reason; return }
         count += 1
         switch effect {
-        case .brightness(let change), .volume(let change), .keylight(let change):
+        case .brightness(let change), .volume(let change), .dial(_,let change):
             level = LiveRoute.level(base:startLevel,change:change,precise:rehearsal.precise,minimum:match.action == .brightness ? 0.05:0)
             result = match.action.rawValue + " • " + Studio.readout(match,level:level)
         case .media(let command): result = command.title

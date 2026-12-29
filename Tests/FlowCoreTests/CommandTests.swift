@@ -31,8 +31,16 @@ final class CommandTests: XCTestCase {
         config.update(.corner,app:"*",action:.mic)
         XCTAssertEqual(effect(.corner,config,0),.microphone)
         config.update(.left,app:"*",action:.keylight)
-        guard case .keylight(let up)? = effect(.left,config,0.4), case .keylight(let down)? = effect(.left,config,-0.4) else { return XCTFail() }
-        XCTAssertGreaterThan(up,0); XCTAssertEqual(up,-down)
+        for action in [Action.keylight,.micLevel,.warmth] {
+            config.update(.left,app:"*",action:action)
+            XCTAssertTrue(action.isLevel && action.isDial)
+            guard case .dial(action,let up)? = effect(.left,config,0.4), case .dial(action,let down)? = effect(.left,config,-0.4) else { return XCTFail() }
+            XCTAssertGreaterThan(up,0); XCTAssertEqual(up,-down)
+        }
+        config.update(.left,app:"*",action:.tabs)
+        XCTAssertEqual(effect(.left,config,0.4)?.title,"Next tab"); XCTAssertEqual(effect(.left,config,-0.4)?.title,"Previous tab")
+        config.update(.left,app:"*",action:.history)
+        XCTAssertEqual(effect(.left,config,0.4),.system(.redo)); XCTAssertEqual(effect(.left,config,-0.4),.system(.undo))
     }
 
     func testKeysAndShortcutsNeedSetup() {
@@ -137,6 +145,13 @@ final class CommandTests: XCTestCase {
         var dormant = config
         dormant.profiles[0].bindings[.right] = .volume
         XCTAssertEqual(config.addedShortcuts(comparedTo:dormant).count,1)
+    }
+
+    func testRenamedActionKeepsItsSavedName() throws {
+        XCTAssertEqual(String(decoding:try JSONEncoder().encode([Action.keylight]),as:UTF8.self),"[\"Keyboard light\"]")
+        let read = try JSONDecoder().decode([Action].self,from:Data(#"["Keyboard light","Keyboard brightness","Volume"]"#.utf8))
+        XCTAssertEqual(read,[.keylight,.keylight,.volume])
+        XCTAssertThrowsError(try JSONDecoder().decode([Action].self,from:Data(#"["Nothing"]"#.utf8)))
     }
 
     func testMenusOfferEveryChoiceOnce() {

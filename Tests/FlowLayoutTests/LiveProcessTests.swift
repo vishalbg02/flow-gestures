@@ -323,6 +323,44 @@ private final class LoopSound: SoundDriver {
         XCTAssertEqual(h.owner.light,ScreenLevel(display:6,value:0.3))
     }
 
+    func testEveryLevelFollowsTheFingerOnItsOwnDeviceWithThePointerPinned() async throws {
+        let access = SystemAccess.trusted
+        SystemAccess.trusted = { false }
+        defer { SystemAccess.trusted = access }
+        for action in [Action.keylight,.micLevel,.warmth] {
+            let suite = "test.flow." + UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName:suite))
+            defer { defaults.removePersistentDomain(forName:suite) }
+            let h = Harness(preferences:defaults)
+            defer { h.owner.endLive() }
+            try await h.connected(1)
+            h.owner.config.update(.left,app:"*",action:action)
+            var writes = [Action:[Double]](), placed = 0, freed = 0
+            func driver(_ item: Action) -> BrightnessDriver {
+                var level = 0.5
+                return BrightnessDriver(read:{ ScreenLevel(display:7,value:level) },write:{ value,_ in
+                    level = value; writes[item,default:[]].append(value); return true
+                },minimum:0,name:item.rawValue,fades:true)
+            }
+            h.owner.input.displayDriver = driver(.brightness); h.owner.input.keyboardDriver = driver(.keylight)
+            h.owner.input.microphoneDriver = driver(.micLevel); h.owner.input.warmthDriver = driver(.warmth)
+            h.owner.input.pin.driver = .init(locate:{ .zero },place:{ _ in placed += 1 },free:{ freed += 1 })
+            h.owner.input.testTarget = { [controls] in controls }
+            h.now = 101
+            try h.send("F 1 100.93 1 9 3 0.04 0.50 0")
+            try h.send("F 2 100.94 1 9 4 0.12 0.50 0")
+            try h.send("F 3 100.95 1 9 4 0.12 0.70 0")
+            try await h.wait { writes[action]?.count == 1 }
+            XCTAssertTrue(h.owner.input.pin.holding && placed > 0)
+            try h.send("F 4 100.96 1 9 4 0.12 0.02 0")
+            try h.send("F 5 100.97 0 0 0 0 0 0")
+            try await h.wait { writes[action]?.count == 2 && !h.owner.input.pin.holding }
+            XCTAssertEqual(writes,[action:[0.74,0]],"Only its own device, down to zero")
+            XCTAssertEqual(freed,1)
+            XCTAssertEqual(h.owner.notice,"")
+        }
+    }
+
     func testLiveBrightnessAndOnLiftUseTheSameFinalTarget() async throws {
         for onLift in [true,false] {
             let h = Harness()

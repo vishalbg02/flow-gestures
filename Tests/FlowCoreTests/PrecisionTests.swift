@@ -71,7 +71,7 @@ final class PrecisionTests: XCTestCase {
                         var c = Config()
                         c.precisionChord = enabled
                         c.update(edge,app:"*",action:action,tuning:Tuning(key:key,fresh:true,gain:1))
-                        let shouldMatch = enabled && [.option,.shift].contains(key) && [.volume,.brightness,.keylight].contains(action)
+                        let shouldMatch = enabled && [.option,.shift].contains(key) && [.volume,.brightness,.keylight,.micLevel,.warmth].contains(action)
                         var r = LiveRouter()
                         r.sample(.clear,at:0.5,button:false)
                         r.sample(.precision,at:0.95,button:false)

@@ -60,6 +60,7 @@ extension Workspace {
 
     /// macOS announces a changed permission, but not to whom it belongs.
     func watchAccess() {
+        accessLater = preferences?.bool(forKey:SystemAccess.laterKey) == true
         refreshAccess()
         DistributedNotificationCenter.default().addObserver(forName:Notification.Name("com.apple.accessibility.api"),object:nil,queue:.main) { [weak self] _ in
             // The new answer arrives shortly after the message.
@@ -81,21 +82,15 @@ extension Workspace {
         if allowed && live && keepsPointerStill && !stabilize { reconnectLive() }
     }
 
-    /// Ask once by itself, as gestures first connect. Later only on a click.
-    func askForAccessOnce() {
-        guard preferences === UserDefaults.standard, !SystemAccess.trusted(),
-              preferences?.bool(forKey:SystemAccess.askedKey) != true else { return }
-        preferences?.set(true,forKey:SystemAccess.askedKey)
-        // Adds FLOW to the list in System Settings and shows the macOS question.
-        _ = SystemAccess.request()
-        refreshAccess()
-    }
+    /// Everything except these gestures works without permission.
+    var accessWanted: Bool { !accessAllowed && !accessLater && config.needsAccess }
+    func skipAccess() { accessLater = true; preferences?.set(true,forKey:SystemAccess.laterKey) }
+
     /// Only from a click. Never touches a permission that works.
     @discardableResult func requestAccess() -> Task<Void,Never>? {
         guard !askingAccess else { return nil }
         guard !SystemAccess.trusted() else { refreshAccess(); return nil }
         askingAccess = true
-        preferences?.set(true,forKey:SystemAccess.askedKey)
         return Task { @MainActor [weak self] in
             await SystemAccess.clearStale()
             guard let self else { return }
@@ -115,25 +110,28 @@ extension Workspace {
     }
 }
 
-/// One plain reason and one button, shown until macOS allows FLOW.
+/// Shown only while a chosen gesture needs permission, and never again after Not now.
 struct AccessCard: View {
     @EnvironmentObject private var m: Workspace
     @Environment(\.colorScheme) private var scheme
     var compact = false
     var body: some View {
-        if !m.accessAllowed {
+        if m.accessWanted {
             VStack(alignment:.leading,spacing:6) {
                 HStack(spacing:12) {
                     Image(systemName:"hand.raised.fill").font(.system(size:15,weight:.bold)).foregroundStyle(Ink.accent(scheme)).accessibilityHidden(true)
                     VStack(alignment:.leading,spacing:2) {
                         Text(compact ? "Allow FLOW":"Allow FLOW to control your Mac").font(.system(size:14,weight:.bold))
-                        Text(compact ? "Keeps the pointer still as you slide.":
-                                "Keeps the pointer still while you slide, and lets gestures press keys, arrange windows and lock the screen. Click Allow, then in System Settings:")
+                        Text(compact ? "Optional. For gestures that press keys or move windows.":
+                                "Optional. You chose a gesture that presses keys, zooms, moves windows, switches desktops or locks the screen. Everything else works without this. Click Allow, then in System Settings:")
                             .font(.system(size:12)).foregroundStyle(Ink.soft).fixedSize(horizontal:false,vertical:true)
                         if !compact { steps }
                     }.frame(maxWidth:.infinity,alignment:.leading)
+                    VStack(spacing:6) {
                     Button("Allow…") { m.requestAccess() }.buttonStyle(PrimaryButton()).disabled(m.askingAccess)
                         .help("Open " + AccessPane.current.path + ". " + AccessPane.current.short)
+                    Button("Not now") { m.skipAccess() }.buttonStyle(.quietSmall).help("Hide this. You can allow FLOW later from the gesture’s settings.")
+                    }
                 }
                 if compact { steps }
             }.padding(.horizontal,14).padding(.vertical,10).background(FlowSurface(radius:12))

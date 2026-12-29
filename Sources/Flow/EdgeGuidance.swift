@@ -62,9 +62,11 @@ struct EdgeGuidance {
             case .desktops: return "Lift to switch desktops."
             case .window: return "Lift to arrange the window."
             case .zoom: return "Lift to zoom."
+            case .tabs: return "Lift to switch tabs."
+            case .history: return "Lift to undo or redo."
             case .keys: return "Lift to press the keys."
             case .shortcut: return "Lift to run the shortcut."
-            case .volume, .brightness, .keylight:
+            case .volume, .brightness, .keylight, .micLevel, .warmth:
                 let level = route.match.action.rawValue.lowercased()
                 return applyOnLift ? "Lift to apply the new \(level)." : "Slide to adjust \(level). Lift to finish."
             default: return route.movementHint

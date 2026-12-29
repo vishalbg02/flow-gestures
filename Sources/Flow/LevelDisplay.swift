@@ -4,12 +4,23 @@ import FlowCore
 /// A level read back from the Mac, or the one a slide would apply on lift.
 struct LevelReading: Equatable {
     enum Kind: Equatable {
-        case volume, brightness, keylight
+        case volume, brightness, keylight, micLevel, warmth
+        init(_ action: Action) {
+            self = switch action {
+            case .volume: .volume
+            case .keylight: .keylight
+            case .micLevel: .micLevel
+            case .warmth: .warmth
+            default: .brightness
+            }
+        }
         var name: String {
             switch self {
             case .volume: "Volume"
             case .brightness: "Brightness"
-            case .keylight: "Keyboard light"
+            case .keylight: "Keyboard"
+            case .micLevel: "Microphone"
+            case .warmth: "Warmth"
             }
         }
         /// FLOW never dims a display below this, so it reads as the minimum.
@@ -19,17 +30,19 @@ struct LevelReading: Equatable {
             case .volume: muted ? "speaker.slash.fill":"speaker.wave.3.fill"
             case .brightness: value < 0.34 ? "sun.min.fill":"sun.max.fill"
             case .keylight: value < 0.34 ? "light.min":"light.max"
+            case .micLevel: "mic.fill"
+            case .warmth: value < 0.001 ? "sunset":"sunset.fill"
             }
         }
     }
     var kind: Kind
     var value: Double
     var muted = false
-    var warm: Bool { kind != .volume }
+    var warm: Bool { kind != .volume && kind != .micLevel }
     var percent: Int { LevelPreview(level:min(1,max(0,value))).percent }
     var limit: String? {
         if muted { return nil }
-        return percent == 100 ? "Max":value <= kind.minimum + 0.001 ? "Min":nil
+        return percent == 100 ? "Max":value <= kind.minimum + 0.001 ? (kind == .warmth ? "Off":"Min"):nil
     }
 }
 
@@ -82,6 +95,8 @@ struct LevelNote: Equatable {
               (0...100).contains(percent) else { return nil }
         let kind: LevelReading.Kind
         if icon.hasPrefix("speaker") { kind = .volume }
+        else if icon.hasPrefix("sunset") { kind = .warmth }
+        else if icon.hasPrefix("mic") { kind = .micLevel }
         else if icon.hasPrefix("sun") { kind = .brightness }
         else if icon.hasPrefix("light") { kind = .keylight }
         else { return nil }

@@ -50,7 +50,10 @@ final class CommandDriverTests: XCTestCase {
         XCTAssertTrue(run(.app(false)).hasSuffix("No other app on this desktop"))
         XCTAssertTrue(run(.desktop(true)).hasSuffix("Desktop to the right"))
         XCTAssertTrue(run(.microphone).hasSuffix("Microphone muted"))
-        XCTAssertTrue(run(.keylight(0.2)).hasSuffix("No keyboard light found"))
+        for dial in [Action.keylight,.micLevel,.warmth] {
+            let note = run(.dial(dial,0.2))
+            XCTAssertTrue(note.hasSuffix("unavailable") || note.hasSuffix("No adjustable keyboard") || note.hasSuffix("No adjustable microphone") || note.hasSuffix("Not available on this Mac"),note)
+        }
         XCTAssertEqual(calls.keys,[k]); XCTAssertEqual(calls.moves,[.left])
 
         let blocked = Calls()

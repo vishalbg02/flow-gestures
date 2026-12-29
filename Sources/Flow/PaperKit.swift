@@ -193,7 +193,7 @@ struct EdgeGlyph:View {
     var raised = false
     @Environment(\.colorScheme) private var scheme
     var body:some View {
-        let warm = action == .brightness || action == .keylight
+        let warm = action.warm
         let lit:Color = action == .off ? Color.primary.opacity(0.3):warm ? Ink.amber:Ink.accent(scheme)
         Canvas { context,size in
             let pad = CGRect(origin:.zero,size:size), shape = Path(roundedRect:pad,cornerRadius:size.height*0.2)

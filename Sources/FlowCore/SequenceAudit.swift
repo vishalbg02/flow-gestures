@@ -88,8 +88,10 @@ package struct SequenceAudit {
         let increase = forward != (route.trigger.vertical && config.flip)
         guard router.matched == route.trigger, (router.travel > 0) == increase else { return false }
         switch (route.match.action,hit) {
-        case (.brightness,.brightness(let amount)),(.volume,.volume(let amount)),(.keylight,.keylight(let amount)):
+        case (.brightness,.brightness(let amount)),(.volume,.volume(let amount)):
             return amount.isFinite && amount != 0 && (amount > 0) == increase
+        case (let action,.dial(let dial,let amount)):
+            return action == dial && amount.isFinite && amount != 0 && (amount > 0) == increase
         case (.tools,.tools(let match)): return match == route.match
         case (.tracks,.media(let command)): return command == (increase != config.reverse ? .next:.previous)
         case (_,let effect?): return effect == route.effect(delta:increase ? 1:-1,config:config)

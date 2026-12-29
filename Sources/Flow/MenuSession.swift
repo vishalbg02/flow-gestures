@@ -54,7 +54,9 @@ struct MenuSession: Equatable {
         case .volume, .mute: sound ? nil : "Sound off"
         case .brightness: display ? nil : "No display control"
         case .play, .tracks, .seek, .next, .previous: playback ? nil : "Player unavailable"
-        case .keylight: KeyboardLight.available ? nil : "No keyboard light"
+        case .keylight: KeyboardLight.available ? nil : "No adjustable keyboard"
+        case .micLevel: MicrophoneLevel.available ? nil : "No adjustable microphone"
+        case .warmth: ScreenWarmth.available ? nil : "Not available on this Mac"
         case .off: "Off"
         default: action.needsAccess && !access ? "Needs permission in System Settings":nil
         }

@@ -31,16 +31,17 @@ package enum Trigger: String, CaseIterable, Codable, Identifiable {
     package var choices: [Action] {
         if self == .shortcut { return [.tools, .off] }
         if doubleTap { return [.mute, .mic, .play, .next, .previous, .tools, .overview, .windows, .reveal, .launcher, .fullScreen, .minimize,
-                                 .copy, .paste, .undo, .newTab, .closeTab, .reopenTab,
+                                 .copy, .paste, .undo, .redo, .newTab, .closeTab, .reopenTab,
                                  .spotlight, .screenshot, .awake, .displayOff, .lock, .keys, .shortcut, .off] }
-        return [.volume, .brightness, .keylight, .tracks, .seek, .tools, .apps, .desktops, .window, .zoom, .keys, .shortcut, .off]
+        return [.volume, .brightness, .keylight, .micLevel, .warmth, .tracks, .seek, .tools, .apps, .desktops, .window, .zoom,
+                .tabs, .history, .keys, .shortcut, .off]
     }
 }
 
 package enum Action: String, Codable {
     case zoom = "Zoom", volume = "Volume", brightness = "Brightness", mute = "Mute"
     case tracks = "Previous / next", play = "Play / pause", tools = "Quick Tools", off = "Disabled"
-    case mic = "Mute microphone", keylight = "Keyboard light", seek = "Skip 15 seconds", apps = "Switch app"
+    case mic = "Mute microphone", keylight = "Keyboard brightness", seek = "Skip 15 seconds", apps = "Switch app"
     case desktops = "Switch desktop", window = "Arrange window", keys = "Press keys", shortcut = "Apple Shortcut"
     case overview = "Mission Control", windows = "App windows", reveal = "Show desktop"
     case screenshot = "Screenshot", lock = "Lock screen"
@@ -49,6 +50,22 @@ package enum Action: String, Codable {
     case copy = "Copy", paste = "Paste", undo = "Undo"
     case newTab = "New tab", closeTab = "Close tab", reopenTab = "Reopen closed tab"
     case spotlight = "Spotlight", awake = "Keep awake", displayOff = "Turn display off"
+    case micLevel = "Microphone level", warmth = "Screen warmth"
+    case tabs = "Switch tab", history = "Undo / redo", redo = "Redo"
+
+    // Saved files keep the first name of a renamed action, so older ones still load.
+    private static let saved: [Action:String] = [.keylight:"Keyboard light"]
+    package init(from decoder: Decoder) throws {
+        let box = try decoder.singleValueContainer(), name = try box.decode(String.self)
+        guard let action = Self.saved.first(where:{ $0.value == name })?.key ?? Action(rawValue:name) else {
+            throw DecodingError.dataCorruptedError(in:box,debugDescription:"Unknown action.")
+        }
+        self = action
+    }
+    package func encode(to encoder: Encoder) throws {
+        var box = encoder.singleValueContainer()
+        try box.encode(Self.saved[self] ?? rawValue)
+    }
     package var icon: String {
         switch self {
         case .zoom: "plus.magnifyingglass"
@@ -85,6 +102,11 @@ package enum Action: String, Codable {
         case .spotlight: "magnifyingglass"
         case .awake: "cup.and.saucer.fill"
         case .displayOff: "display"
+        case .micLevel: "mic.fill"
+        case .warmth: "sunset.fill"
+        case .tabs: "rectangle.stack"
+        case .history: "arrow.uturn.backward.circle"
+        case .redo: "arrow.uturn.forward"
         case .off: "minus.circle"
         }
     }

@@ -88,10 +88,10 @@ package struct ActionGroup: Identifiable {
 extension Trigger {
     package var groups: [ActionGroup] {
         let all: [(String,[Action])] = [
-            ("Levels",[.volume,.mute,.mic,.brightness,.keylight]),
+            ("Levels",[.volume,.mute,.brightness,.keylight,.mic,.micLevel,.warmth]),
             ("Media",[.tracks,.seek,.play,.next,.previous]),
             ("Apps & windows",[.tools,.apps,.desktops,.window,.zoom,.overview,.windows,.reveal,.launcher,.fullScreen,.minimize]),
-            ("Editing & tabs",[.copy,.paste,.undo,.newTab,.closeTab,.reopenTab]),
+            ("Editing & tabs",[.copy,.paste,.undo,.redo,.history,.tabs,.newTab,.closeTab,.reopenTab]),
             ("Mac",[.spotlight,.screenshot,.awake,.displayOff,.lock]),
             ("Custom",[.keys,.shortcut]),
             ("Off",[.off])
@@ -122,7 +122,10 @@ extension Action {
         case .tracks: "Tracks"
         case .tools: "Tools"
         case .mic: "Microphone"
-        case .keylight: "Key light"
+        case .keylight: "Keyboard"
+        case .micLevel: "Mic level"
+        case .warmth: "Warmth"
+        case .tabs: "Tabs"
         case .seek: "Skip 15 s"
         case .apps: "Apps"
         case .desktops: "Desktops"
@@ -141,15 +144,18 @@ extension Action {
         }
     }
     /// These follow the finger. Every other action happens once, on lift.
-    package var isLevel: Bool { self == .volume || self == .brightness || self == .keylight }
+    package var isLevel: Bool { [.volume,.brightness].contains(self) || isDial }
+    /// Levels other than sound and the display. Each has its own device to read.
+    package var isDial: Bool { [.keylight,.micLevel,.warmth].contains(self) }
     /// Pressing keys and moving windows needs Accessibility access.
-    package var needsAccess: Bool { [.zoom,.keys,.desktops,.window,.lock,.spotlight].contains(self) || pressesKeys }
+    package var needsAccess: Bool { [.zoom,.tabs,.history,.keys,.desktops,.window,.lock,.spotlight].contains(self) || pressesKeys }
     /// Standard shortcuts of the app in front, by the letter on its key.
     package var letter: (key: String, modifiers: [Key])? {
         switch self {
         case .copy: ("C",[.command])
         case .paste: ("V",[.command])
         case .undo: ("Z",[.command])
+        case .redo: ("Z",[.shift,.command])
         case .newTab: ("T",[.command])
         case .closeTab: ("W",[.command])
         case .reopenTab: ("T",[.shift,.command])
@@ -166,7 +172,11 @@ extension Action {
         case .mute: "toggle mute"
         case .mic: "mute the microphone"
         case .brightness: "adjust brightness"
-        case .keylight: "adjust the keyboard light"
+        case .keylight: "adjust the keyboard brightness"
+        case .micLevel: "change the microphone level"
+        case .warmth: "make the screen warmer or cooler"
+        case .tabs: "switch tabs"
+        case .history: "undo and redo"
         case .tracks, .play, .seek, .next, .previous: "control playback"
         case .zoom: "zoom in and out"
         case .apps: "switch apps"
@@ -180,7 +190,7 @@ extension Action {
         case .lock: "lock the screen"
         case .launcher: "open your apps"
         case .fullScreen, .minimize: "resize windows"
-        case .copy, .paste, .undo: "copy, paste and undo"
+        case .copy, .paste, .undo, .redo: "copy, paste and undo"
         case .newTab, .closeTab, .reopenTab: "open and close tabs"
         case .spotlight: "open Spotlight"
         case .awake: "keep your Mac awake"
@@ -192,18 +202,21 @@ extension Action {
 
 extension LiveEffect {
     package static let zoomIn = KeyStroke(69,[.command]), zoomOut = KeyStroke(78,[.command])
+    package static let nextTab = KeyStroke(48,[.control]), previousTab = KeyStroke(48,[.control,.shift])
     package var title: String {
         switch self {
         case .volume(let d): d > 0 ? "Volume increases" : "Volume decreases"
         case .brightness(let d): d > 0 ? "Brightness increases" : "Brightness decreases"
-        case .keylight(let d): d > 0 ? "Keyboard light increases" : "Keyboard light decreases"
+        case .dial(.warmth,let d): d > 0 ? "Screen gets warmer" : "Screen gets cooler"
+        case .dial(let action,let d): action.rawValue + (d > 0 ? " increases" : " decreases")
         case .mute: "Mute toggles"
         case .microphone: "Microphone mute toggles"
         case .system(let action): action.rawValue
         case .media(let command): command.title
         case .tools: "Quick Tools appears"
         case .keys(let stroke):
-            stroke == Self.zoomIn ? "Zoom in" : stroke == Self.zoomOut ? "Zoom out" : "Press " + stroke.caption
+            stroke == Self.zoomIn ? "Zoom in" : stroke == Self.zoomOut ? "Zoom out" :
+                stroke == Self.nextTab ? "Next tab" : stroke == Self.previousTab ? "Previous tab" : "Press " + stroke.caption
         case .app(let forward): forward ? "Next app" : "Previous app"
         case .desktop(let right): right ? "Desktop to the right" : "Desktop to the left"
         case .window(let move): move.title
@@ -213,6 +226,9 @@ extension LiveEffect {
 }
 
 extension Config {
+    /// A gesture in any profile presses keys, moves windows or locks the Mac.
+    package var needsAccess: Bool { profiles.contains { $0.bindings.values.contains(where:\.needsAccess) } }
+
     /// Set or clear the detail for one gesture in one profile.
     package mutating func setDetail(_ detail: ActionDetail?, for trigger: Trigger, app: String) {
         guard let index = profiles.firstIndex(where:{ $0.id == app }) else { return }

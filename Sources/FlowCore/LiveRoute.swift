@@ -15,7 +15,7 @@ package enum MediaCommand: Int32, Equatable {
 
 package enum LiveEffect: Equatable {
     case volume(Double), mute
-    case brightness(Double), keylight(Double)
+    case brightness(Double), dial(Action,Double)
     case microphone, system(Action), keys(KeyStroke), shortcut(String)
     case app(Bool), desktop(Bool), window(WindowMove)
     case media(MediaCommand)
@@ -71,12 +71,14 @@ package struct LiveRoute {
         case .next: return .media(.next)
         case .previous: return .media(.previous)
         case .tools: return .tools(match)
-        case .keylight: return .keylight(Self.scaledChange(delta,gain:tuning.gain))
+        case .keylight, .micLevel, .warmth: return .dial(match.action,Self.scaledChange(delta,gain:tuning.gain))
         case .seek: return .media((delta > 0) != config.reverse ? .ahead : .back)
         case .mic: return .microphone
-        case .overview, .windows, .reveal, .screenshot, .lock, .launcher, .fullScreen, .minimize, .copy, .paste, .undo,
+        case .overview, .windows, .reveal, .screenshot, .lock, .launcher, .fullScreen, .minimize, .copy, .paste, .undo, .redo,
              .newTab, .closeTab, .reopenTab, .spotlight, .awake, .displayOff: return .system(match.action)
         case .zoom: return .keys(delta > 0 ? LiveEffect.zoomIn : LiveEffect.zoomOut)
+        case .tabs: return .keys(delta > 0 ? LiveEffect.nextTab : LiveEffect.previousTab)
+        case .history: return .system(delta > 0 ? .redo : .undo)
         case .apps: return .app(delta > 0)
         case .desktops: return .desktop(delta > 0)
         case .window:
@@ -320,7 +322,7 @@ package struct LiveRouter {
                 }
                 displacement = hit.delta; travel = hit.delta
                 switch route.effect(delta:hit.delta,config:config) {
-                case .brightness(let change), .volume(let change), .keylight(let change): preview = change
+                case .brightness(let change), .volume(let change), .dial(_,let change): preview = change
                 default: preview = nil
                 }
                 reason = !route.reachedSlide(hit.delta) ? "Slide at least \(Int((route.minimumSlide*100).rounded()))% of the trackpad." : route.match.reason

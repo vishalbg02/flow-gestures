@@ -180,17 +180,17 @@ extension Workspace {
             stroke?.screen = verified
             reading = verified.map { LevelReading(kind:.brightness,value:$0.value) }
             label = controlNote; symbol = verified == nil ? "exclamationmark.triangle":"sun.max.fill"
-        case .keylight(let delta):
+        case .dial(let dial,let delta):
             guard let base = baseline else {
-                label = "No keyboard light found"
+                label = MenuSession.issue(dial,sound:true,display:true,playback:true) ?? dial.rawValue + " unavailable"
                 symbol = "exclamationmark.triangle"
                 break
             }
             let level = stroke?.requested ?? LiveRoute.level(base:base.value,change:delta,precise:precise ?? config.precise,minimum:0)
             let verified = brightness(level,from:base,driver:display)
             stroke?.screen = verified
-            reading = verified.map { LevelReading(kind:.keylight,value:$0.value) }
-            label = controlNote; symbol = verified == nil ? "exclamationmark.triangle":"light.max"
+            reading = verified.map { LevelReading(kind:.init(dial),value:$0.value) }
+            label = controlNote; symbol = verified == nil ? "exclamationmark.triangle":dial.icon
         case .microphone:
             label = commands.microphone()
             symbol = Self.microphoneSymbol(label)
