@@ -122,17 +122,28 @@ struct AccessCard: View {
     var compact = false
     var body: some View {
         if !m.accessAllowed {
-            HStack(spacing:12) {
-                Image(systemName:"hand.raised.fill").font(.system(size:15,weight:.bold)).foregroundStyle(Ink.accent(scheme)).accessibilityHidden(true)
-                VStack(alignment:.leading,spacing:2) {
-                    Text("Allow Accessibility").font(.system(size:compact ? 13:14,weight:.bold))
-                    Text(compact ? "Keeps the pointer still as you slide. Click Allow, then turn FLOW on.":
-                            "Keeps the pointer still while you slide, and lets gestures press keys, arrange windows and lock the screen. Click Allow, then turn FLOW on in the list. An update can ask again.")
-                        .font(.system(size:12)).foregroundStyle(Ink.soft).fixedSize(horizontal:false,vertical:true)
-                }.frame(maxWidth:.infinity,alignment:.leading)
-                Button("Allow…") { m.requestAccess() }.buttonStyle(PrimaryButton()).disabled(m.askingAccess)
-                    .help("Open Privacy & Security › Accessibility in System Settings.")
+            VStack(alignment:.leading,spacing:6) {
+                HStack(spacing:12) {
+                    Image(systemName:"hand.raised.fill").font(.system(size:15,weight:.bold)).foregroundStyle(Ink.accent(scheme)).accessibilityHidden(true)
+                    VStack(alignment:.leading,spacing:2) {
+                        Text(compact ? "Allow FLOW":"Allow FLOW to control your Mac").font(.system(size:14,weight:.bold))
+                        Text(compact ? "Keeps the pointer still as you slide.":
+                                "Keeps the pointer still while you slide, and lets gestures press keys, arrange windows and lock the screen. Click Allow, then in System Settings:")
+                            .font(.system(size:12)).foregroundStyle(Ink.soft).fixedSize(horizontal:false,vertical:true)
+                        if !compact { steps }
+                    }.frame(maxWidth:.infinity,alignment:.leading)
+                    Button("Allow…") { m.requestAccess() }.buttonStyle(PrimaryButton()).disabled(m.askingAccess)
+                        .help("Open " + AccessPane.current.path + ". " + AccessPane.current.short)
+                }
+                if compact { steps }
             }.padding(.horizontal,14).padding(.vertical,10).background(FlowSurface(radius:12))
         }
+    }
+    private var steps: some View {
+        VStack(alignment:.leading,spacing:3) {
+            ForEach(Array(AccessPane.current.steps.enumerated()),id:\.offset) { index,step in
+                Text("\(index + 1). " + step).font(.system(size:12,weight:.medium)).fixedSize(horizontal:false,vertical:true)
+            }
+        }.padding(.top,2)
     }
 }

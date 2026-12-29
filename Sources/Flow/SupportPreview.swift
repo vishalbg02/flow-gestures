@@ -23,7 +23,7 @@ struct SupportSnapshot:Encodable {
         soundEnabled = m.sound.enabled
         pointerRequested = m.stabilize
         brightnessAvailable = m.light != nil
-        accessibilityGranted = AXIsProcessTrusted()
+        accessibilityGranted = SystemAccess.trusted()
     }
 
     func preview(including report:DraftReport = .absent) throws -> Data {

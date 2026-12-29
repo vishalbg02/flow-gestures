@@ -3,7 +3,7 @@ import SwiftUI
 import FlowCore
 
 enum MenuTab: String, CaseIterable {
-    case controls = "Controls", gestures = "Gestures", feel = "Feel"
+    case controls = "Controls", gestures = "Gestures", feel = "Feel", haptics = "Haptics"
 }
 
 /// Change what each edge and corner does without leaving the menu bar.
@@ -137,6 +137,57 @@ struct MenuGestures: View {
     private func picker(_ trigger: Trigger) -> some View { chip(trigger) }
 }
 
+/// How firmly the trackpad taps back. Each choice plays itself.
+struct MenuHaptics: View {
+    @EnvironmentObject private var m: Workspace
+    @Environment(\.colorScheme) private var scheme
+    let allowed: () -> Bool
+    static let choices = [("off","Off","No taps from the trackpad."),("light","Light","A soft tap you can just feel."),
+                          ("standard","Medium","A clear tap, firmer at the ends."),("strong","Strong","A full click, twice at the ends.")]
+    private var current: String { m.config.haptics ? m.config.effectiveHapticStyle:"off" }
+    func choose(_ style: String) {
+        guard allowed() else { return }
+        var next = m.config
+        next.haptics = style != "off"
+        if style != "off" { next.hapticStyle = style }
+        m.commit(next,quietly:true)
+        if style == "off" { m.feedback.cancelTicks() } else { m.feedback.sample(m.config) }
+    }
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:8) {
+            Text("Feel a tap at every 5% as you slide, and when a gesture is recognized.")
+                .font(.system(size:12,weight:.medium)).foregroundStyle(Ink.soft).padding(.leading,4).fixedSize(horizontal:false,vertical:true)
+            ForEach(Array(Self.choices.enumerated()),id:\.offset) { index,choice in
+                let on = choice.0 == current
+                Button { choose(choice.0) } label: {
+                    HStack(spacing:12) {
+                        HStack(alignment:.bottom,spacing:3) {
+                            ForEach(1..<4,id:\.self) { bar in
+                                Cut(radius:2).fill(bar <= index ? (on ? Color.white:Ink.amber):(on ? Color.white.opacity(0.35):Ink.line(scheme)))
+                                    .frame(width:8,height:CGFloat(6 + bar*5))
+                            }
+                        }.accessibilityHidden(true)
+                        VStack(alignment:.leading,spacing:1) {
+                            Text(choice.1).font(.system(size:14,weight:.bold))
+                            Text(choice.2).font(.system(size:12)).foregroundStyle(on ? Color.white:Ink.soft)
+                        }
+                        Spacer()
+                        if on { Image(systemName:"checkmark").font(.system(size:13,weight:.bold)).accessibilityHidden(true) }
+                    }.foregroundStyle(on ? Color.white:.primary).padding(.horizontal,14).frame(height:48)
+                        .background(on ? Ink.action:Ink.card(scheme),in:Cut(radius:10)).contentShape(Rectangle())
+                }.accessibilityLabel(choice.1 + ". " + choice.2).accessibilityAddTraits(on ? .isSelected:[])
+            }
+            HStack {
+                Text("Your levels stay the same.").font(.system(size:12)).foregroundStyle(Ink.soft)
+                Spacer()
+                Button { m.feedback.sample(m.config) } label: { Label("Feel it again",systemImage:"hand.tap.fill") }
+                    .buttonStyle(.quietSmall).disabled(!m.config.haptics)
+            }.padding(.leading,4)
+        }
+    }
+}
+
 /// The settings people change by feel, next to the gestures they affect.
 struct MenuFeel: View {
     @EnvironmentObject private var m: Workspace
@@ -154,15 +205,6 @@ struct MenuFeel: View {
     private func flag(_ key: WritableKeyPath<Config,Bool>) -> Binding<Bool> {
         Binding(get:{ m.config[keyPath:key] },set:{ on in change { $0[keyPath:key] = on } })
     }
-    private var haptics: Binding<String> {
-        Binding(get:{ m.config.haptics ? m.config.effectiveHapticStyle:"off" },set:{ style in
-            change {
-                $0.haptics = style != "off"
-                if style != "off" { $0.hapticStyle = style }
-            }
-            if style != "off" { m.feedback.sample(m.config) }
-        })
-    }
     /// Only the four offered speeds light up. A custom one selects none.
     static let speeds = [0.7,1,1.5,2]
     private var speed: Binding<Double> {
@@ -178,7 +220,6 @@ struct MenuFeel: View {
     var body: some View {
         VStack(alignment:.leading,spacing:8) {
             tabs("Slide speed",CutTabs("Slide speed",zip(Self.speeds,["Slow","Normal","Fast","Fastest"]).map { ($0,$1) },selection:speed,wide:true))
-            tabs("Haptics",CutTabs("Haptics",[("off","Off"),("light","Light"),("standard","Medium"),("strong","Strong")],selection:haptics,wide:true))
             tabs("Part of the side edges in use, from the bottom",CutTabs("Active part of the side edges",[(1.0,"All"),(0.75,"¾"),(0.5,"½"),(0.25,"¼")],selection:reach,wide:true))
             VStack(spacing:9) {
                 PaperSwitch(title:"Easy slides without a key",value:Binding(get:{ m.config.usesEasy },set:{ on in

@@ -222,12 +222,12 @@ extension Workspace {
         self.practice = practice
         feedback = owner.feedback
         if practice == nil && owner.stabilize {
-            if AXIsProcessTrusted() && motion.open() { motion.focused = true }
+            if SystemAccess.trusted() && motion.open() { motion.focused = true }
             else {
                 motion.close()
                 owner.stabilize = false
                 // It is on by default. Explain only when it was asked for.
-                if owner.asksPointerStill { owner.notice = "Pointer stabilization unavailable. It needs Accessibility access and a built-in trackpad." }
+                if owner.asksPointerStill { owner.notice = "Pointer stabilization unavailable. It needs permission in System Settings and a built-in trackpad." }
             }
         }
         let id = token
@@ -294,13 +294,13 @@ extension Workspace {
     private func checkStabilization(_ owner:Workspace,now:Double,committing:Bool) {
         guard owner.stabilize,
               !watch.healthy(at:now,committing:committing,available:{ motion.available },
-                             trusted:{ AXIsProcessTrusted() }) else { return }
+                             trusted:{ SystemAccess.trusted() }) else { return }
         // Cancel the current stroke and clear its baselines before a buffered
         // release can change a level. Unrelated future gestures stay available.
         invalidate()
         motion.close()
         owner.stabilize = false
-        owner.notice = "Pointer stabilization stopped. Check Accessibility and restart gestures to use it again."
+        owner.notice = "Pointer stabilization stopped. Check FLOW’s permission in System Settings and restart gestures to use it again."
     }
 
     private func ended(_ id: UUID, owner: Workspace?, clean: Bool) {

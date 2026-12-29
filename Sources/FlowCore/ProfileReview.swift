@@ -162,7 +162,7 @@ package struct RuleReadiness {
         case .seek:
             notices.append(playback ? "Some players ignore 15-second skips." : "Media controls are unavailable. Choose another action.")
         case let action where action.needsAccess && !access:
-            notices.append("Allow FLOW in System Settings › Privacy & Security › Accessibility to use this gesture.")
+            notices.append("Allow FLOW in " + AccessPane.current.path + " to use this gesture.")
         case .keylight where !keyboard:
             notices.append("No adjustable keyboard light found. Choose another action.")
         case .brightness where !display:

@@ -282,6 +282,8 @@ struct MenuContent: View {
                 .disabled(locked || profile.excluded)
         } else if tab == .feel && !guideExpanded {
             MenuFeel(allowed:{ interactive }).disabled(locked)
+        } else if tab == .haptics && !guideExpanded {
+            MenuHaptics(allowed:{ interactive }).disabled(locked)
         } else {
             controls
         }

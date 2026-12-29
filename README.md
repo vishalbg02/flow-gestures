@@ -22,9 +22,13 @@ swift test
 open .build/FLOW.app
 ```
 
-On first launch, select **Try right edge** to practice on your own trackpad without changing your Mac. Choose **Turn on gestures…** when ready. You can also select **Open Controls → Turn on gestures**. Include volume and mute for sound control. Close the menu and use your built-in trackpad in Controls or in another app. You can pause from the menu bar. FLOW keeps the pointer still during level slides when it has Accessibility access. Turn this off under **Feel** in the menu bar.
+On first launch, select **Try right edge** to practice on your own trackpad without changing your Mac. Choose **Turn on gestures…** when ready. You can also select **Open Controls → Turn on gestures**. Include volume and mute for sound control. Close the menu and use your built-in trackpad in Controls or in another app. You can pause from the menu bar. FLOW keeps the pointer still during level slides when it is allowed to control your Mac. Turn this off under **Feel** in the menu bar.
 
 To keep gestures active, choose **Keep running in menu bar** in Controls, click the red close button or press **⌘W**. Click the FLOW icon at the top of your screen and choose **Open FLOW** to reopen the window. **Quit FLOW** (**⌘Q**) exits the app. If gestures were on, they turn on again the next time FLOW opens, including after a restart or a power cut. If FLOW closes unexpectedly twice in a row, gestures stay off until you turn them on. **Settings → General → Menu bar only** hides the Dock icon and is optional.
+
+macOS 27.3 moved this permission. Click **Allow…** in Controls, then in **System Settings → Privacy & Security → System & App Protection Override** click **+**, choose FLOW under **Recently Requested**, choose **Override System Protections** and confirm. Choosing single apps is not enough. Earlier versions list FLOW under **Accessibility** or **Device Control and Data Access**.
+
+macOS keeps the permission across updates when every build has the same signature. `Scripts/build.sh` signs with a certificate named “FLOW Local Signing” if your login keychain has one, or with the identity in `FLOW_SIGN_IDENTITY`. Other builds need permission again after each update.
 
 To start FLOW automatically, leave **Open FLOW when I sign in** on the first time you turn on gestures in Controls, or use **Settings → General → Startup → Open at login**. FLOW then opens in the menu bar without a window. Turn off **Turn gestures back on** in the same place if you prefer to start gestures yourself.
 
@@ -38,7 +42,7 @@ In **Settings → Feedback → Volume and brightness**, choose **Live** (default
 
 **Easy mode**, at the top of Gestures and in Learn FLOW, replaces every turn with a plain slide that starts at the very edge, with no key to hold. It is easier to learn, but it can react when you point near an edge. Turn it off to get your earlier movements back. **Calibrate** measures a few comfortable slides and suggests a sensitivity.
 
-In **Gestures**, an edge can also skip 15 seconds, switch apps or desktops, arrange the front window, zoom, press keys you record or run an Apple Shortcut. Double taps have nine places: the four corners, the middle of each edge and the center. The top, left, right and center ones always need a held key, so ordinary taps never set them off. A double tap can copy, paste, undo, open or close a tab, open Spotlight or your apps, minimize a window or make it full screen, keep the Mac awake, turn the display off, mute the sound or microphone, open Mission Control, show app windows or the desktop, take a screenshot or lock the screen. Zoom, keys, desktops, windows and the lock screen need Accessibility access. FLOW asks before a gesture runs a Shortcut for the first time and remembers the answer only on this Mac. Remove approvals in **Settings → Quick Tools**. Some players ignore 15-second skips.
+In **Gestures**, an edge can also skip 15 seconds, switch apps or desktops, arrange the front window, zoom, press keys you record or run an Apple Shortcut. Double taps have nine places: the four corners, the middle of each edge and the center. The top, left, right and center ones always need a held key, so ordinary taps never set them off. A double tap can copy, paste, undo, open or close a tab, open Spotlight or your apps, minimize a window or make it full screen, keep the Mac awake, turn the display off, mute the sound or microphone, open Mission Control, show app windows or the desktop, take a screenshot or lock the screen. Zoom, keys, desktops, windows and the lock screen need permission in System Settings. FLOW asks before a gesture runs a Shortcut for the first time and remembers the answer only on this Mac. Remove approvals in **Settings → Quick Tools**. Some players ignore 15-second skips.
 
 **Profiles** has presets for study, browsing, development, presenting, video editing and media. Each one opens as a draft to review.
 
@@ -50,7 +54,7 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current interface
 
-FLOW 0.19.1 puts everyday settings in the menu bar. **Controls** has levels, playback and Quick Tools. **Gestures** shows your trackpad: click an edge or corner to choose what it does, or swap the sides. **Feel** sets slide speed, haptics, Easy slides and the other settings you change by touch.
+FLOW 0.19.2 puts everyday settings in the menu bar. **Controls** has levels, playback and Quick Tools. **Gestures** shows your trackpad: click an edge or corner to choose what it does, or swap the sides. **Feel** sets slide speed, Easy slides and the other settings you change by touch. **Haptics** sets how firmly the trackpad taps back: Off, Light, Medium or Strong.
 
 Slides respond sooner and follow your finger. With Easy slides, volume, brightness and the keyboard light start after about 3 mm and move in 1% steps. Haptic ticks sit at every 5%, with a stronger one at each end. Easy slides start in the outer 7 mm of every edge, and other actions need about 9 mm at the sides or 12.5 mm at the top and bottom. A slide may start in a corner unless a double tap there uses the same keys. In a computer model of ordinary pointing, 5.5% of strokes start an Easy slide by accident. The modeled turns had none.
 

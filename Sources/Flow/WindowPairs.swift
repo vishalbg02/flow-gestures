@@ -1,5 +1,6 @@
 import SwiftUI
 import ApplicationServices
+import FlowCore
 
 @MainActor final class SelectedWindow: PairWindow {
     private let application: NSRunningApplication
@@ -9,9 +10,9 @@ import ApplicationServices
 
     init(_ app: NSRunningApplication) throws {
         let title = app.localizedName ?? "That app"
-        guard AXIsProcessTrusted(), !app.isTerminated, !app.isHidden,
+        guard SystemAccess.trusted(), !app.isTerminated, !app.isHidden,
               app.activationPolicy == .regular, app.processIdentifier != ProcessInfo.processInfo.processIdentifier
-        else { throw PairFailure("Make \(title) visible and check Accessibility access.") }
+        else { throw PairFailure("Make \(title) visible and check FLOW’s permission in System Settings.") }
         let owner = AXUIElementCreateApplication(app.processIdentifier)
         var main: CFTypeRef?
         guard AXUIElementSetMessagingTimeout(owner,0.3) == .success,
@@ -44,13 +45,13 @@ import ApplicationServices
 
     func checkedFrame() throws -> CGRect {
         var actual: pid_t = 0
-        guard AXIsProcessTrusted(), !application.isTerminated, !application.isHidden,
+        guard SystemAccess.trusted(), !application.isTerminated, !application.isHidden,
               AXUIElementGetPid(element,&actual) == .success, actual == pid,
               value(kAXSubroleAttribute) as? String == kAXStandardWindowSubrole,
               value(kAXMinimizedAttribute) as? Bool == false,
               value("AXFullScreen") as? Bool == false,
               value(kAXModalAttribute) as? Bool != true else {
-            throw PairFailure("Check Accessibility and make \(name)’s original window visible outside full screen.")
+            throw PairFailure("Check FLOW’s permission in System Settings and make \(name)’s original window visible outside full screen.")
         }
         var origin = CGPoint.zero
         var size = CGSize.zero
@@ -75,7 +76,7 @@ import ApplicationServices
         try write(kAXPositionAttribute,AXValueCreate(.cgPoint,&point))
     }
     private func write(_ key: String, _ value: AXValue?) throws {
-        guard AXIsProcessTrusted(), let value, !application.isTerminated, !application.isHidden,
+        guard SystemAccess.trusted(), let value, !application.isTerminated, !application.isHidden,
               AXUIElementSetAttributeValue(element,key as CFString,value) == .success else {
             throw PairFailure("\(name) did not accept the change.")
         }
@@ -112,7 +113,7 @@ import ApplicationServices
 
     func refresh() {
         guard enabled else { return }
-        trusted = AXIsProcessTrusted()
+        trusted = SystemAccess.trusted()
         let choices = NSWorkspace.shared.runningApplications.compactMap { app -> Choice? in
             guard app.activationPolicy == .regular, !app.isTerminated, !app.isHidden,
                   app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
@@ -127,7 +128,7 @@ import ApplicationServices
         refresh()
         guard enabled, trusted, !canRestore, let left = apps.first(where:{ $0.id == left }),
               let right = apps.first(where:{ $0.id == right }), left.id != right.id else {
-            status = "Check Accessibility access and select two visible apps."
+            status = "Check FLOW’s permission in System Settings and select two visible apps."
             return
         }
         do {
@@ -178,7 +179,7 @@ private struct WindowPairCard: View {
                 .foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
             if pair.enabled {
                 if !pair.trusted {
-                    Text("Allow FLOW in System Settings › Privacy & Security › Accessibility, then refresh. No prompt is sent.")
+                    Text("Allow FLOW in " + AccessPane.current.path + ", then refresh. No prompt is sent.")
                         .fixedSize(horizontal:false,vertical:true)
                 }
                 if blocked { Text("Resume FLOW and finish any practice or editing first.").foregroundStyle(.soft) }
@@ -203,7 +204,7 @@ private struct WindowPairCard: View {
                             .disabled(blocked || !pair.trusted || pair.left == nil || pair.right == nil || pair.left == pair.right)
                     }
                     Button("Refresh") { pair.refresh() }.buttonStyle(.quiet)
-                        .help("Check Accessibility permission and update the list of visible apps.")
+                        .help("Check FLOW’s permission and update the list of visible apps.")
                 }
                 if !pair.status.isEmpty { Text(pair.status).fixedSize(horizontal:false,vertical:true) }
                 if let review = pair.review {

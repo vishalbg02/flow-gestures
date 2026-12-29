@@ -22,7 +22,16 @@ xcrun clang -O2 -mmacosx-version-min=15.0 TrackpadLab/Sources/ContactSource.c -f
 cp Design/Brand/FLOW.icns "$app/Contents/Resources/FlowRibbon.icns"
 rm -f "$app/Contents/Resources/Flow.icns"
 cp Design/Brand/FLOW{,-Menu,-Wordmark,-Icon}.png "$app/Contents/Resources/"
-codesign --force --options runtime -s - "$app/Contents/Helpers/ContactSource"
-codesign --force --options runtime -s - "$app"
+# One lasting signature lets macOS recognize the next build as the same app and
+# keep its permissions. Without the certificate, the signature fits this build only.
+identity="${FLOW_SIGN_IDENTITY:-}"
+if [[ -z "$identity" ]]; then
+    identity=-
+    if [[ $# == 0 ]] && security find-identity -p codesigning 2>/dev/null | grep -q '"FLOW Local Signing"'; then
+        identity="FLOW Local Signing"
+    fi
+fi
+codesign --force --timestamp=none --options runtime -s "$identity" "$app/Contents/Helpers/ContactSource"
+codesign --force --timestamp=none --options runtime -s "$identity" "$app"
 codesign --verify --strict --deep "$app"
 echo "$app"

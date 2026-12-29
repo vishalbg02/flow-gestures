@@ -51,12 +51,12 @@ struct AccessNotice:View {
         Group {
             if !trusted {
                 HStack(alignment:.firstTextBaseline,spacing:10) {
-                    Label("Allow FLOW in Accessibility to use this action. Click Open Settings, then turn FLOW on.",systemImage:"exclamationmark.triangle")
+                    Label("Allow FLOW to control your Mac to use this action. Click Open Settings. " + AccessPane.current.short,systemImage:"exclamationmark.triangle")
                         .foregroundStyle(.warning).fixedSize(horizontal:false,vertical:true)
                     Spacer(minLength:0)
                     Button("Open Settings") { m.requestAccess() }.buttonStyle(.quietSmall)
-                        .accessibilityLabel("Open Accessibility settings")
-                        .help("Open Privacy & Security › Accessibility in System Settings.")
+                        .accessibilityLabel("Open permission settings")
+                        .help("Open " + AccessPane.current.path)
                 }.font(.callout).padding(.bottom,6)
             }
         }.onAppear { trusted = SystemAccess.trusted() }

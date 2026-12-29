@@ -70,9 +70,20 @@ final class MenuPanelTests:XCTestCase {
         }
     }
 
+    @MainActor func testHapticChoicesCoverEverySavedStrength() {
+        XCTAssertEqual(MenuHaptics.choices.map(\.0),["off","light","standard","strong"])
+        for style in MenuHaptics.choices.dropFirst().map(\.0) {
+            var config = Config.personal
+            config.haptics = true; config.hapticStyle = style
+            XCTAssertNil(config.error)
+        }
+        let forces = ["light","standard","strong"].map { TouchCue.step.pulse(style:$0).force.rawValue }
+        XCTAssertEqual(forces,forces.sorted()); XCTAssertEqual(Set(forces).count,3)
+    }
+
     @MainActor func testMenuLayoutAndIdleSafety() async throws {
         _ = NSApplication.shared
-        for name in ["Dark","Light","Paused","Pinned","Corner","Bottom","Practice","Long","GesturesTab","FeelTab"] {
+        for name in ["Dark","Light","Paused","Pinned","Corner","Bottom","Practice","Long","GesturesTab","FeelTab","HapticsTab"] {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             let m = Workspace(file:file,appearance:name != "Light")
             #if DEBUG
@@ -94,7 +105,7 @@ final class MenuPanelTests:XCTestCase {
             if name == "GesturesTab" { m.config.update(.topLeft,app:"*",action:.overview); m.config.update(.bottomRight,app:"*",action:.lock) }
             let saved = m.config
             let initial: Trigger = name == "Corner" ? .corner : name == "Bottom" ? .media : name == "Long" ? .bottom : .right
-            let root = MenuContent(session:m.runtime,initialEdge:initial,initialTab:name == "GesturesTab" ? .gestures:name == "FeelTab" ? .feel:.controls).environmentObject(m)
+            let root = MenuContent(session:m.runtime,initialEdge:initial,initialTab:name == "GesturesTab" ? .gestures:name == "FeelTab" ? .feel:name == "HapticsTab" ? .haptics:.controls).environmentObject(m)
                 .environment(\.colorScheme,m.dark ? .dark:.light)
                 .background(m.dark ? Color(rgb:0x121620):Color(rgb:0xf6f7fc))
             let view = NSHostingView(rootView:root)

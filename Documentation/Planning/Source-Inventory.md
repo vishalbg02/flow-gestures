@@ -1,4 +1,4 @@
-# FLOW 0.19.1 source inventory
+# FLOW 0.19.2 source inventory
 
 Updated for the app at `6bd757d`. Use this inventory when deciding what can be distributed and when investigating missing functionality on another Mac. The root license and artwork permissions remain open. This inventory does not grant redistribution rights.
 
@@ -10,7 +10,7 @@ Updated for the app at `6bd757d`. Use this inventory when deciding what can be d
 | ContactSource | [C helper](../../TrackpadLab/Sources/ContactSource.c) compiled with Apple Clang, CoreFoundation and system C headers | The helper credits [OpenMultitouchSupport](https://github.com/Kyome22/OpenMultitouchSupport) for the leading field layout. Review the original reference and applicable notice requirements before publication. |
 | Optional stabilization | [Pointer.swift](../../TrackpadLab/Sources/Pointer.swift) shared by a relative symlink at `Sources/Flow/Pointer.swift` | Keep exactly one in-tree target. The archive checker verifies the link before unpacked builds. |
 | Icon and ribbon | [Brand directory](../../Design/Brand) with one ICNS, four PNGs and four SVGs | The app copies the ICNS and PNGs. The snapshot also includes editable SVGs. Confirm the rights to each asset and how the logo and name may be reused independently of the code license. |
-| Packaging | [Build script](../../Scripts/build.sh) and [Info.plist](../../Resources/Info.plist) | Ad hoc signatures provide local integrity checks. The generated [Homebrew formula](../../Packaging/Homebrew/flow-macos-source.rb.in) accompanies the archive separately and compiles locally. |
+| Packaging | [Build script](../../Scripts/build.sh) and [Info.plist](../../Resources/Info.plist) | Ad hoc or local certificate signatures provide local integrity checks. The generated [Homebrew formula](../../Packaging/Homebrew/flow-macos-source.rb.in) accompanies the archive separately and compiles locally. |
 
 The source snapshot includes the build guide and any allowlisted license and notice files present at the recorded commit. The full repository also has lab history, design material, documentation and replay tools. Publishing the repository exposes more than publishing a reviewed source snapshot. Review history and historical evidence separately before any visibility change.
 

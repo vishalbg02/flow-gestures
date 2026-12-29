@@ -40,7 +40,7 @@ struct ProfileSearch: Equatable {
             } else if trigger == .shortcut {
                 instruction = config.shortcut ? "Enabled in settings" : "Off in settings"
             } else {
-                instruction = route.instruction + (action.needsAccess ? " · Needs Accessibility access" : "")
+                instruction = route.instruction + (action.needsAccess ? " · Needs permission in System Settings" : "")
             }
         }
 

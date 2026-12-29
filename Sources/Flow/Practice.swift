@@ -222,7 +222,7 @@ struct Diagnostics: View {
             LabeledContent("Media controls",value:Playback.available ? m.player:"Unavailable")
             LabeledContent("Pointer filter",value:m.stabilize ? "Requested for slides" : "Off")
             LabeledContent("Keyboard shortcut",value:m.shortcutStatus)
-            LabeledContent("Accessibility",value:AXIsProcessTrusted() ? "Allowed" : "Optional for pointer stabilization")
+            LabeledContent("Control your Mac",value:SystemAccess.trusted() ? "Allowed" : "Optional for pointer stabilization")
             PaperLine()
             SupportReportButton()
         }

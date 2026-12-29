@@ -17,7 +17,7 @@ import FlowCore
     var system: (Action) -> String? = SystemCommands.run
     var shortcut: (String, @escaping @MainActor (Bool) -> Void) -> Bool = SystemCommands.runShortcut
     var shortcutNames: () async -> [String] = SystemCommands.shortcutNames
-    static let accessNote = "Allow FLOW in System Settings › Accessibility"
+    static let accessNote = "Allow FLOW in System Settings › " + AccessPane.current.name
 }
 
 @MainActor enum SystemCommands {
@@ -43,7 +43,7 @@ import FlowCore
     }
 
     private static func post(_ code: UInt16, _ requested: CGEventFlags) -> Bool {
-        guard AXIsProcessTrusted(), let source = CGEventSource(stateID:.privateState),
+        guard SystemAccess.trusted(), let source = CGEventSource(stateID:.privateState),
               let down = CGEvent(keyboardEventSource:source,virtualKey:code,keyDown:true),
               let up = CGEvent(keyboardEventSource:source,virtualKey:code,keyDown:false) else { return false }
         var flags = requested
@@ -251,15 +251,28 @@ import FlowCore
 
 /// Accessibility access, replaceable in tests so results never depend on the Mac.
 enum SystemAccess {
-    nonisolated(unsafe) static var trusted: () -> Bool = { AXIsProcessTrusted() }
+    nonisolated(unsafe) static var trusted: () -> Bool = { AXIsProcessTrustedWithOptions(options()) }
+    /// From macOS 27.3 the plain check also says yes when FLOW may control only
+    /// one app. Gestures work in every app, so ask about all of them. The names
+    /// are looked up at run time because earlier systems do not have them.
+    static func options(prompt: Bool = false) -> CFDictionary {
+        func constant(_ name: String) -> CFString? {
+            dlsym(UnsafeMutableRawPointer(bitPattern:-2),name).flatMap { $0.assumingMemoryBound(to:CFString?.self).pointee }
+        }
+        var options: [CFString:Any] = ["AXTrustedCheckOptionPrompt" as CFString:prompt]
+        if let key = constant("kAXTrustedCheckOptionTargetBundleIdentifier"), let all = constant("kAXTrustedCheckTargetAllApplications") {
+            options[key] = all
+        }
+        return options as CFDictionary
+    }
     static let askedKey = "access.asked"
     /// Shows the macOS question. Only the installed app may ask it.
     nonisolated(unsafe) static var request: () -> Bool = {
-        AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt":true] as CFDictionary)
+        AXIsProcessTrustedWithOptions(options(prompt:true))
     }
-    /// macOS ties access to one exact build unless the app has a Developer ID.
-    /// After an update the old record still looks on in System Settings but no
-    /// longer counts, and switching it cannot repair it. Remove FLOW's own
+    /// Without a lasting signature, macOS ties access to one exact build. After
+    /// an update the old record still looks on in System Settings but no longer
+    /// counts, and switching it cannot repair it. Remove FLOW's own
     /// record so the next request makes a fresh one.
     nonisolated(unsafe) static var clearStale: @Sendable () async -> Void = {
         guard let id = Bundle.main.bundleIdentifier else { return }

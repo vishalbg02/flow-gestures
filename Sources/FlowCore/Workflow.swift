@@ -197,8 +197,8 @@ package struct Workflow {
             case .keys, .shortcut:
                 if match.detail == nil { warnings.append("Choose what this gesture runs first.") }
                 else if let name = match.detail?.shortcut { warnings.append("“\(name)” asks before its first run.") }
-                else { warnings.append("Needs Accessibility access.") }
-            case let action where action.needsAccess: warnings.append("Needs Accessibility access.")
+                else { warnings.append("Needs permission in System Settings.") }
+            case let action where action.needsAccess: warnings.append("Needs permission in System Settings.")
             case .tools:
                 for tool in match.tools {
                     if let name = tool.shortcutName {

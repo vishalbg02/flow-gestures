@@ -40,6 +40,24 @@ final class BackgroundFocusTests: XCTestCase {
         XCTAssertFalse(BackgroundFocus.hasWindow([window]))
     }
 
+    func testPermissionStepsMatchTheMacOSVersion() {
+        XCTAssertEqual(AccessPane(major:15,minor:6).name,"Accessibility")
+        XCTAssertEqual(AccessPane(major:26,minor:4).name,"Accessibility")
+        XCTAssertEqual(AccessPane(major:27,minor:2).name,"Device Control and Data Access")
+        for (major,minor) in [(27,3),(28,0)] {
+            let pane = AccessPane(major:major,minor:minor)
+            XCTAssertEqual(pane.name,"System & App Protection Override")
+            XCTAssertTrue(pane.short.contains("Recently Requested") && pane.short.contains("Override System Protections"))
+        }
+    }
+
+    func testAccessIsCheckedForEveryAppWhereMacOSCanTell() {
+        let asks = (SystemAccess.options() as NSDictionary).count
+        if #available(macOS 27.3,*) { XCTAssertEqual(asks,2) }
+        XCTAssertEqual((SystemAccess.options(prompt:true) as NSDictionary)["AXTrustedCheckOptionPrompt"] as? Bool,true)
+        XCTAssertEqual((SystemAccess.options() as NSDictionary)["AXTrustedCheckOptionPrompt"] as? Bool,false)
+    }
+
     @MainActor func testAccessIsRequestedOnClickAndNeverByItselfInTests() async throws {
         let trusted = SystemAccess.trusted, request = SystemAccess.request, clear = SystemAccess.clearStale
         defer { SystemAccess.trusted = trusted; SystemAccess.request = request; SystemAccess.clearStale = clear }

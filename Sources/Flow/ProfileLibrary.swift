@@ -88,7 +88,7 @@ struct Profiles: View {
                     .buttonStyle(PaperPress(shape:Rectangle()))
                     .help("Choose an app to exclude from gestures and the Quick Tools shortcut")
             }.background(FlowSurface()).clipShape(RoundedRectangle(cornerRadius:14,style:.continuous))
-            Text("Study, Presentation and Video editing press the app’s standard keys. These and Development need Accessibility access.")
+            Text("Study, Presentation and Video editing press the app’s standard keys. These and Development need permission in System Settings.")
                 .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true).padding(.horizontal,3)
         }.onAppear {
             installed = Set(ProfilePreset.allCases.flatMap(\.apps).map(\.target).filter {
@@ -250,7 +250,7 @@ struct ProfileReviewView: View {
         case .volumeOnly: checks.append("Mute unavailable on the selected output.")
         case .volumeAndMute: break
         }
-        if m.stabilize && !AXIsProcessTrusted() { checks.append("Pointer stabilization needs Accessibility access.") }
+        if m.stabilize && !SystemAccess.trusted() { checks.append("Pointer stabilization needs permission in System Settings.") }
         if value.shortcut && m.shortcutState == .unavailable {
             checks.append("Keyboard shortcut unavailable. Open Quick Tools from the menu bar.")
         }

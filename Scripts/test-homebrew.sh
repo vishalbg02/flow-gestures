@@ -8,7 +8,7 @@ prepare=./Scripts/prepare-homebrew.sh
 app="${1:-$PWD/.build/FLOW.app}"
 [[ -d "$app" && "$app" == /*/FLOW.app ]] || { echo "Supply the absolute path to an ad hoc FLOW.app" >&2; exit 2; }
 details="$(codesign -dv --verbose=4 "$app" 2>&1)"
-grep -Eq '^Signature=adhoc$' <<<"$details" || { echo "Use a local development build." >&2; exit 2; }
+grep -Eq '^(Signature=adhoc|Authority=FLOW Local Signing)$' <<<"$details" || { echo "Use a local development build." >&2; exit 2; }
 expect_failure() {
     local name=$1 reason=$2 output
     shift 2

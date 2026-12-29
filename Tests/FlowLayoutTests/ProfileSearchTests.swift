@@ -56,7 +56,7 @@ final class ProfileSearchTests: XCTestCase {
         XCTAssertEqual(preview("center turn",.bottom)?.action,.tracks)
         XCTAssertNil(preview("center turn",.media))
         XCTAssertEqual(preview("option",.media)?.action,.play)
-        XCTAssertTrue(preview("zoom",.left)?.instruction.contains("Needs Accessibility access") == true)
+        XCTAssertTrue(preview("zoom",.left)?.instruction.contains("Needs permission in System Settings") == true)
         XCTAssertEqual(preview("shortcut",.shortcut)?.instruction,"Off in settings")
         config.shortcut = true
         XCTAssertEqual(preview("shortcut",.shortcut)?.instruction,"Enabled in settings")

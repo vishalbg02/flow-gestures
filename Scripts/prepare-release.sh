@@ -76,7 +76,7 @@ cp -R Sources Tests "$src/"
     find . -type f -print0 | sort -z | xargs -0 shasum -a 256
 ) >"$stage/Sources.sha256"
 echo "Stage $stage"
-"$src/Scripts/build.sh" >"$stage/build.log" 2>&1 || { tail -20 "$stage/build.log" >&2; fail "Isolated build failed."; }
+FLOW_SIGN_IDENTITY=- "$src/Scripts/build.sh" >"$stage/build.log" 2>&1 || { tail -20 "$stage/build.log" >&2; fail "Isolated build failed."; }
 mv "$src/.build/FLOW.app" "$stage/FLOW.app"
 app="$stage/FLOW.app"
 check_payload "$app"

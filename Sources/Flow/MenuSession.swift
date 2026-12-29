@@ -56,7 +56,7 @@ struct MenuSession: Equatable {
         case .play, .tracks, .seek, .next, .previous: playback ? nil : "Player unavailable"
         case .keylight: KeyboardLight.available ? nil : "No keyboard light"
         case .off: "Off"
-        default: action.needsAccess && !access ? "Needs Accessibility access":nil
+        default: action.needsAccess && !access ? "Needs permission in System Settings":nil
         }
     }
     var scope: SessionScope {

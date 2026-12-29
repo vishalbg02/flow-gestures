@@ -69,7 +69,7 @@ struct AppTurnPreview: View {
         case .volume: return "Requires Sound"
         case .brightness: return "Display brightness"
         case .media: return "System player"
-        case .keys, .window, .desktop: return "Needs Accessibility access"
+        case .keys, .window, .desktop: return "Needs permission in System Settings"
         case .shortcut: return "Asks before its first run"
         default: return ""
         }
