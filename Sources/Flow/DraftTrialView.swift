@@ -160,7 +160,7 @@ private struct DraftPad:View {
         let point = session.point ?? CGPoint(x:sample.x,y:1-sample.y)
         let lift = session.point == nil ? i == path.count-1 : session.turnCue == .lift
         let turn = session.point == nil ? i >= 12 : session.turnCue == .vertical
-        let color:Color = lift || turn ? .green : session.turnCue == .retry && session.point != nil ? Ink.amber:Ink.azure
+        let color:Color = lift || turn ? Ink.cyan : session.turnCue == .retry && session.point != nil ? Ink.amber:Ink.azure
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             let end = path[path.count-1]
@@ -173,7 +173,7 @@ private struct DraftPad:View {
                 Image(systemName:edge.vertical ? (positive ? "chevron.up":"chevron.down") : (positive ? "chevron.right":"chevron.left"))
                     .font(.headline.bold()).position(x:end.x*w,y:(1-end.y)*h)
                 let bend = path[12]
-                Circle().stroke(.green,lineWidth:2).frame(width:11,height:11)
+                Circle().stroke(Ink.cyan,lineWidth:2).frame(width:11,height:11)
                     .position(x:bend.x*w,y:(1-bend.y)*h)
                 Circle().stroke(Ink.azure,lineWidth:2).frame(width:14,height:14)
                     .position(x:path[0].x*w,y:(1-path[0].y)*h)

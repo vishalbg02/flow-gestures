@@ -18,7 +18,7 @@ struct SoundCard: View {
             return warning + "Turn on to use volume and mute gestures."
         }
         if sound.status != "Sound controls off" { return sound.status }
-        return "Turn on volume and mute for this session."
+        return "Turn on to change volume here and with gestures."
     }
 
     private var soundConsent: String {
@@ -58,26 +58,24 @@ struct SoundCard: View {
     }
 
     var body: some View {
-        VStack(alignment:.leading,spacing:0) {
-            HStack(spacing:14) {
-                ControlHeading(title:"Sound",symbol:sound.current?.muted == true ? "speaker.slash.fill":"speaker.wave.2.fill",
-                               detail:sound.enabled ? "" : inactiveNote,wrap:true)
-                    .frame(width:sound.enabled ? LevelRow.heading:nil,alignment:.leading)
-                if let output = sound.current, sound.enabled {
-                    FlowSlider(label:"Output volume",value:level(output),valueText:LevelReadout.volume(draft ?? output.value,muted:output.muted),onEditingChanged:{ editing in
-                        if editing {
-                            volume.begin(output,live:m.config.applyOnLift != true)
-                        } else if let target = volume.end(sound.current), !disabled, output == sound.current {
-                            sound.apply(target,from:output)
-                        }
-                    },onCancel:{ volume.cancel() })
-                    .help(volumeHelp(output))
-                    .disabled(disabled || output.muted || sound.pending)
-                    .onDisappear { volume.cancel() }
-                    Text(draft.map { "\(Int(($0*100).rounded()))%" } ?? output.levelText)
-                        .font(.system(size:15,weight:.heavy).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.75)
-                        .frame(width:48,alignment:.trailing).contentTransition(.numericText())
-                        .animation(reduced || m.reduce || volume.editing ? nil:.easeOut(duration:0.16),value:output.value)
+        Group {
+            if let output = sound.current, sound.enabled {
+                let shown = draft ?? output.value
+                LevelTile(title:output.muted ? "Muted":"Sound",detail:note(output),symbol:output.muted ? "speaker.slash.fill":"speaker.wave.2.fill",
+                          label:"Output volume",value:level(output),percent:LevelPreview(level:min(1,max(0,shown))).percent,
+                          valueText:LevelReadout.volume(shown,muted:output.muted),muted:output.muted,
+                          waiting:draft != nil && m.config.applyOnLift == true,still:reduced || m.reduce,shape:Block(leading:true),
+                          onEditingChanged:{ editing in
+                    if editing {
+                        volume.begin(output,live:m.config.applyOnLift != true)
+                    } else if let target = volume.end(sound.current), !disabled, output == sound.current {
+                        sound.apply(target,from:output)
+                    }
+                },onCancel:{ volume.cancel() })
+                .help(volumeHelp(output))
+                .disabled(disabled || output.muted || sound.pending)
+                .onDisappear { volume.cancel() }
+                .overlay(alignment:.topTrailing) {
                     HStack(spacing:8) {
                         Button {
                             if !disabled { sound.toggleMute(from:output) }
@@ -87,20 +85,23 @@ struct SoundCard: View {
                         .help(output.canMute ? (output.muted ? "Unmute this output." : "Mute this output.") : "This output doesn’t support mute.")
                         .disabled(disabled || !output.canMute || sound.pending)
                         toggle
-                    }.frame(width:LevelRow.trailing,alignment:.trailing)
-                } else {
-                    Spacer()
-                    toggle
+                    }.padding(.top,14).padding(.trailing,16)
                 }
-            }.frame(minHeight:62)
-            if sound.enabled {
-                HStack {
-                    if sound.current?.summary != sound.status { Text(sound.status) }
-                    else if sound.current?.muted == true { Text("Muted") }
-                    else if sound.current?.canMute == false { Text("Mute unavailable") }
-                    Spacer()
-                    VolumeStripButton().buttonStyle(.quietSmall)
-                }.font(.callout).foregroundStyle(Ink.soft).padding(.bottom,10)
+                .overlay(alignment:.bottomTrailing) {
+                    VolumeStripButton().buttonStyle(.quietSmall).padding(16)
+                }
+            } else {
+                BlockCard(leading:true) {
+                    HStack(alignment:.top,spacing:10) {
+                        ControlHeading(title:"Sound",symbol:"speaker.wave.2.fill",detail:"")
+                        Spacer(minLength:0)
+                        toggle
+                    }
+                    Spacer(minLength:0)
+                    Text("Off").font(Ink.title(30)).foregroundStyle(Ink.soft).accessibilityHidden(true)
+                    Text(sound.enabled ? sound.status:inactiveNote).font(.callout).foregroundStyle(Ink.soft)
+                        .lineLimit(3).fixedSize(horizontal:false,vertical:true)
+                }
             }
         }
         .animation(reduced || m.reduce ? nil : .easeInOut(duration:0.2),value:sound.enabled)
@@ -129,6 +130,11 @@ struct SoundCard: View {
                 if NSApp.isActive && !volume.editing { sound.refresh() }
             }
         }
+    }
+
+    private func note(_ output: SoundSnapshot) -> String {
+        if output.summary != sound.status { return sound.status }
+        return output.canMute ? "" : "Mute unavailable"
     }
 
     private func volumeHelp(_ output: SoundSnapshot) -> String {

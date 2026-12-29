@@ -4,8 +4,8 @@ import FlowCore
 /// Pieces shared by Gestures, Learn FLOW, Profiles, Quick Tools and Settings.
 /// Everything here is flat and built from the shapes in Ink and Kit.
 
-/// Text colors that keep 4.5:1 on paper and graphite. The system's secondary
-/// color is too light on warm paper.
+/// Text colors that keep 4.5:1 on light and dark sheets. The system's secondary
+/// color is too light on tinted ones.
 struct PaperInk:ShapeStyle {
     enum Role { case soft, accent, warning }
     let role:Role
@@ -14,9 +14,9 @@ struct PaperInk:ShapeStyle {
         switch role {
         case .soft:
             if environment.colorSchemeContrast == .increased { return dark ? .white:.black }
-            return Color(rgb:dark ? 0xb3b0a6:0x5d594e)
+            return Color(rgb:dark ? 0xb3b9dc:0x4b5180)
         case .accent: return Ink.accent(environment.colorScheme)
-        case .warning: return Color(rgb:dark ? 0xffb37a:0x8a3a00)
+        case .warning: return Color(rgb:dark ? 0xffcf66:0x755000)
         }
     }
 }
@@ -94,16 +94,13 @@ struct PaperSection<Content:View>:View {
     var note = ""
     @ViewBuilder var content:() -> Content
     var body:some View {
-        VStack(alignment:.leading,spacing:16) {
-            PaperLine()
             HStack(alignment:.top,spacing:26) {
                 VStack(alignment:.leading,spacing:5) {
-                    Text(title).font(Ink.title(14)).fixedSize(horizontal:false,vertical:true).accessibilityAddTraits(.isHeader)
+                    Text(title).font(Ink.title(15)).fixedSize(horizontal:false,vertical:true).accessibilityAddTraits(.isHeader)
                     if !note.isEmpty { Text(note).font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true) }
                 }.frame(width:132,alignment:.leading).padding(.top,3)
                 VStack(alignment:.leading,spacing:15,content:content).frame(maxWidth:.infinity,alignment:.leading)
-            }.padding(.bottom,6)
-        }
+            }.padding(.horizontal,22).padding(.vertical,20).background(FlowSurface())
     }
 }
 
@@ -142,6 +139,7 @@ struct PaperSwitch:View {
 struct RibbonPieces:View {
     let filled:Int
     let count:Int
+    var onFold = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
     static let colors = [Ink.fold,Ink.indigo,Ink.action,Ink.blue,Ink.azure,Ink.cyan]
@@ -154,8 +152,8 @@ struct RibbonPieces:View {
             // Longest first, so every piece ends in its own cut.
             ForEach((0..<max(0,count)).reversed(),id:\.self) { index in
                 let share = Double(index+1)/Double(count)
-                RibbonBar(value:share).fill(index < filled ? Self.color(index,of:count):Ink.raised(scheme))
-                    .overlay { RibbonBar(value:share).stroke(Ink.canvas(scheme),lineWidth:index < filled ? 0:1.5) }
+                let from = index == 0 ? 0:Double(index)/Double(count)-(index < filled ? 0.008:-0.006)
+                RibbonBar(value:share,from:from).fill(index < filled ? (index == 0 && (onFold || scheme == .dark) ? Ink.indigo:Self.color(index,of:count)):onFold ? Ink.foldLight:Ink.raised(scheme))
             }
         }.animation(reduced ? nil:Ink.glide,value:filled).accessibilityHidden(true)
     }
@@ -193,7 +191,7 @@ struct EdgeGlyph:View {
     @Environment(\.colorScheme) private var scheme
     var body:some View {
         let warm = action == .brightness || action == .keylight
-        let lit:Color = action == .off ? Color.primary.opacity(0.3):warm ? Ink.ember:Ink.accent(scheme)
+        let lit:Color = action == .off ? Color.primary.opacity(0.3):warm ? Ink.amber:Ink.accent(scheme)
         Canvas { context,size in
             let pad = CGRect(origin:.zero,size:size), shape = Path(roundedRect:pad,cornerRadius:size.height*0.2)
             context.fill(shape,with:.color(raised ? Ink.card(scheme):Ink.raised(scheme)))
@@ -269,5 +267,5 @@ struct StylePath:View {
 
 /// The trackpad in practice drawings: one flat graphite sheet in both modes, so white paths always read.
 enum PaperPad {
-    static let fill = Color(rgb:0x34342e)
+    static let fill = Color(rgb:0x1d2047)
 }

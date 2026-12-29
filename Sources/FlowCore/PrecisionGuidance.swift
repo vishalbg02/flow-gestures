@@ -9,14 +9,15 @@ extension Config {
     }
 
     package var precisionGuidance: String {
-        let steps = precise ? "All level slides use 1/64 steps." : "Standard level slides use 1/16 steps."
+        let steps = precise ? "All level slides use 1/64 steps." :
+            applyOnLift == true ? "Levels set on lift use 1/16 steps." : "Levels move in 1/64 steps as you slide. Levels set on lift use 1/16."
         let count = profiles.filter { !precisionEdges(in:$0.id).isEmpty }.count
         guard count > 0 else {
             return steps + " To use Shift + Option, assign Option or Shift to a volume or brightness edge in Gestures."
         }
         let scope = count == 1 ? "1 profile supports" : "\(count) profiles support"
         let hint = precisionChord == true
-            ? "Hold both keys from before contact until lift. Use the usual key for taps."
+            ? "Hold both keys from before contact until lift for half-speed changes. Use the usual key for taps."
             : "Turn it on to use both keys on Option or Shift level slides."
         return "\(steps) \(scope) Shift + Option. \(hint)"
     }
@@ -49,7 +50,7 @@ extension LiveRoute {
         case .fn: risk = "The Globe or Fn key can also trigger your macOS keyboard shortcuts."
         }
         let start = tuning.fresh ? "Press \(key.rawValue) within half a second before touching the pad." : "Hold \(key.rawValue) as long as you like before touching the pad."
-        let fine = acceptsPrecisionChord && config.precisionChord == true ? "\n\nShift + Option also works for 1/64 steps. Use the usual key for taps." : ""
+        let fine = acceptsPrecisionChord && config.precisionChord == true ? "\n\nShift + Option also works and moves the level at half speed. Use the usual key for taps." : ""
         return "\(start) Keep it down until you lift.\n\n\(risk) Clicking cancels the FLOW gesture.\(fine)"
     }
 }

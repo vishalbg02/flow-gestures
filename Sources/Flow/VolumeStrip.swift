@@ -310,10 +310,11 @@ private struct StripControl: View {
     @ObservedObject var sound: OutputSound
     var body: some View {
         Button { if strip.visible { strip.close() } else { strip.open(m) } } label: {
-            Label(strip.visible ? "Close volume strip" : "Open volume strip",systemImage:"slider.vertical.3")
+            Label(strip.visible ? "Close strip" : "Volume strip",systemImage:"slider.vertical.3")
         }.buttonStyle(.quiet)
         .disabled(!strip.visible && (!sound.enabled || sound.pending || m.paused || m.runtime.running))
-        .help(sound.enabled ? "Background gestures pause while the strip is open" : "Enable Sound first")
+        .accessibilityLabel(strip.visible ? "Close volume strip":"Open volume strip")
+        .help(sound.enabled ? "A small volume control that stays on screen. Background gestures pause while it is open." : "Enable Sound first")
         if strip.visible { Text("Background gestures paused").font(.caption).foregroundStyle(Color.soft) }
     }
 }

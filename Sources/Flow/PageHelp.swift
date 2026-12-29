@@ -56,7 +56,7 @@ struct PageHelp {
                 return Self(title:"Feedback",summary:"Choose when levels change and what you see and feel as you slide.",tips:[
                     ("Live or On lift","Live adjusts as you move. On lift waits for you to finish, so an interrupted slide leaves the level alone."),
                     ("Haptics","Feel a tap on supported trackpads during gestures and practice. Try pattern leaves your levels alone."),
-                    ("Fine adjustments","Use smaller steps for more precise volume and brightness changes.")
+                    ("Fine adjustments","Live levels start small and then follow your finger. This setting uses smaller steps for levels set on lift.")
                 ])
             case .tools:
                 return Self(title:"Opening Quick Tools",summary:"Set up ways to open the picker while working in another app.",tips:[

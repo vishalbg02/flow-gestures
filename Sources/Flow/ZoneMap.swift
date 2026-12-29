@@ -8,7 +8,7 @@ struct ZoneMap: View {
     private let side = Ink.azure
     private let horizontal = Ink.indigo
     private let tap = Ink.cyan
-    private let inactive = Color(rgb:0x55554e)
+    private let inactive = Color(rgb:0x474d7e)
 
     var body: some View {
         let zones = PhysicalZones(config,app:app)

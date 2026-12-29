@@ -19,9 +19,10 @@ enum Brand {
 }
 
 struct Wordmark: View {
+    var onFold = false
     var body: some View {
         HStack(spacing:7) {
-            FlowMark().frame(width:36,height:31)
+            FlowMark(onFold:onFold).frame(width:36,height:31)
             Image(nsImage:Brand.wordmark).renderingMode(.template).resizable().scaledToFit()
                 .frame(width:145,height:39).frame(width:103,alignment:.trailing).clipped()
         }.accessibilityElement(children:.ignore).accessibilityLabel("FLOW")
@@ -29,16 +30,16 @@ struct Wordmark: View {
 }
 
 extension Action {
-    /// Brightness and keyboard light are warm paper. Everything else is ribbon blue.
+    /// Brightness and keyboard light are gold. Everything else is ribbon blue.
     var warm: Bool { self == .brightness || self == .keylight }
     var tint: Color { self == .off ? .gray : warm ? Ink.ember : Ink.blue }
 }
 
 extension Ink {
-    /// Supporting text. The system secondary color is under 4.5:1 on warm paper.
+    /// Supporting text. The system secondary color is under 4.5:1 on tinted sheets.
     static let soft = Color.primary.opacity(0.68)
     /// The mark while gestures are off or paused.
-    static func idle(_ scheme:ColorScheme) -> Color { Color(rgb:scheme == .dark ? 0x77776f:0xa39c8a) }
+    static func idle(_ scheme:ColorScheme) -> Color { Color(rgb:scheme == .dark ? 0x7a81b5:0x868fc0) }
 }
 
 /// The folded ribbon of the mark, pulled wide so it runs across a surface.
@@ -85,18 +86,19 @@ struct PaperRibbon: View, Animatable {
             })
         }
         func pieces(_ source:Path,_ colors:[Color],_ cuts:[Double]) {
-            let whole = source.applying(map)
-            context.fill(whole,with:.color(colors[0]))
-            for (cut,color) in zip(cuts,colors.dropFirst()) {
-                context.drawLayer { layer in layer.clip(to:whole); layer.fill(beyond(cut),with:.color(color)) }
+            // One clip for the whole shape. Stacked copies would leave a dark rim.
+            context.drawLayer { layer in
+                layer.clip(to:source.applying(map))
+                layer.fill(Path(CGRect(x:-size.width,y:-size.height,width:size.width*3,height:size.height*3)),with:.color(colors[0]))
+                for (cut,color) in zip(cuts,colors.dropFirst()) { layer.fill(beyond(cut),with:.color(color)) }
             }
         }
         if let plain {
             for part in [Self.back,Self.tail,Self.crest] { context.fill(part.applying(map),with:.color(plain)) }
             return
         }
-        context.fill(Self.back.applying(map),with:.color(warm ? Ink.rust:Ink.fold))
-        pieces(Self.tail,warm ? [Ink.ember,Ink.amber,Ink.sun]:[Ink.indigo,Ink.azure,Ink.cyan],[606,760])
+        context.fill(Self.back.applying(map),with:.color(warm ? Ink.ember:Ink.fold))
+        pieces(Self.tail,warm ? [Ink.amber,Color(rgb:0xffcf55),Ink.sun]:[Ink.indigo,Ink.azure,Ink.cyan],[606,760])
         pieces(Self.crest,warm ? [Ink.amber,Ink.sun]:[Ink.blue,Ink.azure,Ink.cyan],warm ? [700]:[600,860])
     }
 }
@@ -108,9 +110,9 @@ struct PadSlab: View {
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         let outline = RoundedRectangle(cornerRadius:radius,style:.continuous)
-        outline.fill(Color(rgb:scheme == .dark ? 0x45453f:0xc4bda9)).offset(y:4)
-            .overlay(outline.fill(Color(rgb:scheme == .dark ? 0x2a2a26:0xf3f0e8)))
-            .overlay(outline.strokeBorder(contrast == .increased ? Color.primary.opacity(0.6):Color(rgb:scheme == .dark ? 0x45453f:0xc4bda9),lineWidth:1))
+        outline.fill(Color(rgb:scheme == .dark ? 0x353a6c:0xb3bde6)).offset(y:4)
+            .overlay(outline.fill(Color(rgb:scheme == .dark ? 0x1d2047:0xe9ecfb)))
+            .overlay(outline.strokeBorder(contrast == .increased ? Color.primary.opacity(0.6):Color(rgb:scheme == .dark ? 0x353a6c:0xb3bde6),lineWidth:1))
     }
 }
 

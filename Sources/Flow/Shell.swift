@@ -36,6 +36,20 @@ struct SidebarState {
     }
 }
 
+extension Page {
+    /// What the page is for, in a few words under its title.
+    var purpose: String? {
+        switch self {
+        case .controls: "Turn gestures on and adjust your Mac"
+        case .gestures: "Choose what each trackpad edge does"
+        case .profiles: "Give an app its own gestures"
+        case .tools: "Open your apps and sites from anywhere"
+        case .settings: "Startup, feedback, shortcuts and recovery"
+        default: nil
+        }
+    }
+}
+
 struct Dashboard: View {
     @EnvironmentObject var m: Workspace
     @Environment(\.openWindow) var openWindow
@@ -67,14 +81,14 @@ struct Dashboard: View {
                                     .onEnded { gesture in
                                         updateWidth(sidebarState.width(in:width,translation:gesture.translation.width))
                                     })
-                            } else { Ink.line(scheme).frame(width:1) }
+                            }
                         }
                         .transition(still ? .identity:.move(edge:.leading))
                 }
                 VStack(spacing:0) {
                     if !welcome {
                         header(width:width,visible:visible,narrow:detailWidth < 675,margin:wide ? 32:26)
-                            .frame(height:geo.size.height < 690 ? 54:62)
+                            .frame(height:geo.size.height < 690 ? 64:80)
                         if let tour = m.tour, tour.stop.page == m.page, !m.paused {
                             TourBanner(stop:tour.stop)
                                 .frame(maxWidth:wide ? 920:860)
@@ -133,7 +147,14 @@ struct Dashboard: View {
                     .transition(still ? .identity:.asymmetric(insertion:.opacity.combined(with:.offset(y:10)),removal:.opacity))
                 }
             }
-            .background(FlowCanvas())
+            .background {
+                if welcome {
+                    // Learning happens on the inside of the fold.
+                    Ink.fold.overlay(alignment:.bottomTrailing) {
+                        FlowMark(mono:Color(rgb:0x1212a6)).frame(width:geo.size.width*0.9,height:geo.size.width*0.78).offset(x:geo.size.width*0.16,y:90)
+                    }.clipped().accessibilityHidden(true)
+                } else { FlowCanvas() }
+            }
             .onChange(of:width < 840) { _,_ in sidebarState.compactOpen = false }
             .animation(still ? nil:Ink.glide,value:m.page)
             .animation(still ? nil:Ink.glide,value:m.notice.isEmpty)
@@ -189,10 +210,10 @@ struct Dashboard: View {
 
     func sidebar(short:Bool) -> some View {
         VStack(alignment:.leading,spacing:5) {
-            Button { sidebarState.compactOpen = false; m.page = .controls } label: { Wordmark().frame(height:32).fixedSize() }
+            Button { sidebarState.compactOpen = false; m.page = .controls } label: { Wordmark(onFold:true).frame(height:32).fixedSize() }
                 .buttonStyle(.plain).accessibilityLabel("FLOW Controls").padding(.top,short ? 38:46).padding(.leading,8).padding(.bottom,short ? 12:22)
             ForEach(Page.sidebar,id:\.self) { item in
-                if item == .settings { Ink.line(scheme).frame(height:1).padding(.horizontal,8).padding(.vertical,short ? 4:9) }
+                if item == .settings { Ink.foldLight.frame(height:1.5).padding(.horizontal,8).padding(.vertical,short ? 4:9) }
                 let current = item == m.page
                 Button {
                     sidebarState.compactOpen = false
@@ -204,7 +225,7 @@ struct Dashboard: View {
                         Image(systemName:item.icon).font(.system(size:15,weight:.semibold))
                             .frame(width:21).accessibilityHidden(true)
                         Text(item.rawValue).font(.system(size:14,weight:current ? .bold:.medium)).lineLimit(1)
-                    }.padding(.horizontal,12).frame(maxWidth:.infinity,minHeight:short ? 38:42,alignment:.leading)
+                    }.padding(.leading,20).frame(maxWidth:.infinity,minHeight:short ? 38:42,alignment:.leading)
                         .contentShape(Rectangle())
                 }.buttonStyle(NavStyle(selected:current,navigation:navigation,still:still))
                     .accessibilityAddTraits(current ? .isSelected : [])
@@ -218,28 +239,34 @@ struct Dashboard: View {
                 HStack(spacing:12) {
                     Image(systemName:"book").font(.system(size:15,weight:.semibold)).frame(width:21).accessibilityHidden(true)
                     Text(m.live ? "Stop & learn" : "Learn FLOW").font(.system(size:14,weight:.medium)).lineLimit(1)
-                }.padding(.horizontal,12).frame(maxWidth:.infinity,minHeight:36,alignment:.leading).contentShape(Rectangle())
+                }.padding(.leading,20).frame(maxWidth:.infinity,minHeight:36,alignment:.leading).contentShape(Rectangle())
             }.buttonStyle(NavStyle(selected:m.page == .setup,navigation:navigation,still:still))
                 .accessibilityAddTraits(m.page == .setup ? .isSelected : [])
                 .disabled(m.paused || m.runtime.running || m.runtime.capturing)
                 .help(m.live ? "Stop gestures and open guided setup" : "See how FLOW works")
             status
-        }.padding(.horizontal,12).padding(.bottom,12)
+        }.padding(.leading,12).padding(.bottom,12).foregroundStyle(.white)
+            .background {
+                // The mark runs off the lower edge, one step lighter than the fold.
+                Ink.fold.overlay(alignment:.bottomLeading) {
+                    FlowMark(mono:Color(rgb:0x1212a6)).frame(width:430,height:373).offset(x:-34,y:64).allowsHitTesting(false)
+                }.clipped()
+            }
     }
 
     /// The live state in one place: the mark is in color only while gestures run.
     private var status: some View {
         HStack(spacing:9) {
-            FlowMark(mono:m.live && !m.paused ? nil:Ink.idle(scheme)).frame(width:22,height:19)
+            FlowMark(mono:m.live && !m.paused ? .white:Color(rgb:0x8f94e8)).frame(width:22,height:19)
             Text(m.paused ? "Paused":m.live ? "Gestures on":"Gestures off")
                 .font(.system(size:13,weight:.bold)).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength:0)
             Button { m.togglePause() } label: {
                 Image(systemName:m.paused ? "play.fill":"pause.fill").font(.system(size:11,weight:.bold))
-            }.buttonStyle(CutIconButton(size:28)).help(m.paused ? "Resume FLOW":"Pause FLOW")
+            }.buttonStyle(CutIconButton(size:28,onFold:true)).help(m.paused ? "Resume FLOW":"Pause FLOW")
                 .accessibilityLabel(m.paused ? "Resume FLOW":"Pause FLOW")
         }.padding(.leading,11).padding(.trailing,8).padding(.vertical,8)
-            .background(FlowSurface(radius:11)).padding(.top,6)
+            .background(m.live && !m.paused ? Ink.action:Ink.foldDark,in:Cut(radius:11)).padding(.top,6).padding(.trailing,12)
             .animation(still ? nil:Ink.quick,value:m.live)
     }
 
@@ -262,7 +289,12 @@ struct Dashboard: View {
                 }.buttonStyle(CutIconButton()).help(m.paused ? "Resume FLOW":"Pause FLOW")
                     .accessibilityLabel(m.paused ? "Resume FLOW":"Pause FLOW")
             }
-            Text(m.page.rawValue).accessibilityAddTraits(.isHeader).font(Ink.title(22)).lineLimit(1).minimumScaleFactor(0.7).padding(.leading,5)
+            VStack(alignment:.leading,spacing:1) {
+                Text(m.page.rawValue).accessibilityAddTraits(.isHeader).font(Ink.title(26)).lineLimit(1).minimumScaleFactor(0.6)
+                if !narrow, let purpose = m.page.purpose {
+                    Text(purpose).font(.system(size:13,weight:.medium)).foregroundStyle(Ink.soft).lineLimit(1).truncationMode(.tail)
+                }
+            }.padding(.leading,6)
             if (!m.paused || m.page == .settings), let guide = PageHelp.guide(for:m.page,pane:m.preferencesPane) {
                 PageHelpButton(guide:guide).id(guide.title)
             }
@@ -320,14 +352,11 @@ private struct SidebarHandle:View {
     let changing:Bool
     let set:(CGFloat) -> Void
     @State private var hover = false
-    @Environment(\.colorScheme) private var scheme
 
     var body:some View {
         ZStack(alignment:.trailing) {
             Color.clear.frame(width:10)
-            Rectangle().fill(hover || changing ? Ink.accent(scheme):Ink.line(scheme)).frame(width:hover || changing ? 2:1)
-            Cut(radius:1).fill(hover || changing ? Ink.accent(scheme):Color.primary.opacity(0.3))
-                .frame(width:5,height:26).padding(.trailing,3)
+            Rectangle().fill(Ink.azure).frame(width:3).opacity(hover || changing ? 1:0)
         }
         .contentShape(Rectangle())
         .onHover { hover = $0 }
@@ -355,33 +384,37 @@ private struct NavStyle: ButtonStyle {
     @State private var hover = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(selected ? Color.white:.primary)
+            .foregroundStyle(selected ? AnyShapeStyle(Ink.accent(scheme)):AnyShapeStyle(.white))
             .background {
                 if selected {
-                    // The folded corner marks the piece that slides between items.
-                    NavPiece().matchedGeometryEffect(id:"selected",in:navigation)
+                    // The chosen item is a slip of the page itself, slid in under the fold.
+                    NavPiece().fill(Ink.canvas(scheme)).matchedGeometryEffect(id:"selected",in:navigation)
                 } else {
-                    Cut().fill(Ink.raised(scheme)).opacity(configuration.isPressed ? 1:hover && enabled ? 0.7:0)
+                    NavPiece().fill(Ink.foldLight).opacity(configuration.isPressed ? 1:hover && enabled ? 0.75:0)
                 }
             }
-            .opacity(enabled ? 1:0.42).onHover { hover = $0 }
+            .opacity(enabled ? 1:0.5).onHover { hover = $0 }
             .animation(still ? nil:Ink.quick,value:hover)
     }
 }
 
-private struct NavPiece: View {
-    var body: some View {
-        Cut().fill(Ink.action).overlay(alignment:.bottomLeading) {
-            Path { path in
-                path.move(to:CGPoint(x:0,y:0)); path.addLine(to:CGPoint(x:14,y:14)); path.addLine(to:CGPoint(x:0,y:14))
-            }.fill(Ink.fold).frame(width:14,height:14)
-        }.clipShape(Cut())
+/// Slanted at the start and square where it meets the page.
+private struct NavPiece: Shape {
+    func path(in rect: CGRect) -> Path {
+        let lean = Block.lean(rect.height), a = CGPoint(x:rect.minX+lean,y:rect.minY), d = CGPoint(x:rect.minX,y:rect.maxY)
+        return Path { path in
+            path.move(to:CGPoint(x:rect.maxX,y:rect.minY)); path.addLine(to:CGPoint(x:rect.maxX,y:rect.maxY))
+            path.addArc(tangent1End:d,tangent2End:a,radius:3)
+            path.addArc(tangent1End:a,tangent2End:CGPoint(x:rect.maxX,y:rect.minY),radius:9)
+            path.closeSubpath()
+        }
     }
 }
 
 /// An icon on its own slanted paper tile, for the window bar and card corners.
 struct CutIconButton: ButtonStyle {
     var size:CGFloat = 32
+    var onFold = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -389,7 +422,7 @@ struct CutIconButton: ButtonStyle {
     @State private var hover = false
     func makeBody(configuration:Configuration) -> some View {
         configuration.label.foregroundStyle(.primary).padding(.trailing,size*0.09).frame(width:size*1.12,height:size)
-            .background(Ink.raised(scheme),in:Cut(radius:size*0.26))
+            .background(onFold ? Ink.foldLight:Ink.raised(scheme),in:Cut(radius:size*0.26))
             .overlay(Cut(radius:size*0.26).fill(.primary.opacity(configuration.isPressed ? 0.14:hover && enabled ? 0.07:0)))
             .overlay { if contrast == .increased { Cut(radius:size*0.26).strokeBorder(.primary.opacity(0.6)) } }
             .contentShape(Rectangle())
@@ -501,37 +534,38 @@ struct ToolShelf: View {
                 }.buttonStyle(.quiet)
                     .help("Choose the apps, websites and Apple Shortcuts in this profile’s picker.")
             }
-            if !m.profile.tools.isEmpty {
-                // The tools stand on the ribbon, each on its own piece.
-                VStack(spacing:6) {
-                    HStack(alignment:.bottom,spacing:0) {
-                        ForEach(m.profile.tools) { tool in
-                            launcher(tool,enabled:available && rule.tools.contains(tool))
+            VStack(alignment:.leading,spacing:20) {
+                if !m.profile.tools.isEmpty {
+                    // The tools stand on the ribbon, each on its own piece.
+                    VStack(spacing:6) {
+                        HStack(alignment:.bottom,spacing:0) {
+                            ForEach(m.profile.tools) { tool in
+                                launcher(tool,enabled:available && rule.tools.contains(tool))
+                            }
                         }
-                    }
-                    RibbonPieces(filled:available ? m.profile.tools.count:0,count:m.profile.tools.count).frame(height:20)
-                }.padding(.top,4)
-            }
-            HStack(spacing:12) {
-                Button {
-                    m.preferencesPane = .tools
-                    m.page = .settings
-                } label: {
-                    Label(m.config.shortcut ? "Shortcut  " + m.shortcutChord.label : "Set keyboard shortcut",systemImage:"keyboard")
-                }.buttonStyle(.quiet)
-                    .help("Open Settings to choose the keys that bring up Quick Tools.")
-                Spacer()
-                if current {
-                    Button("Open picker") { m.openTools() }.buttonStyle(PrimaryButton())
-                        .disabled(!available || m.profile.tools.isEmpty)
-                        .help("Show this profile’s tools so you can choose one to open.")
-                } else {
-                    Button("Show active profile") { m.selected = active.id }.buttonStyle(.quiet)
-                        .help("View the tools FLOW currently uses without changing your pin.")
+                        RibbonPieces(filled:available ? m.profile.tools.count:0,count:m.profile.tools.count).frame(height:20)
+                    }.padding(.top,4)
                 }
-            }
-            PaperLine().padding(.top,4)
-            VStack(alignment:.leading,spacing:8) {
+                HStack(spacing:12) {
+                    Button {
+                        m.preferencesPane = .tools
+                        m.page = .settings
+                    } label: {
+                        Label(m.config.shortcut ? "Shortcut  " + m.shortcutChord.label : "Set keyboard shortcut",systemImage:"keyboard")
+                    }.buttonStyle(.quiet)
+                        .help("Open Settings to choose the keys that bring up Quick Tools.")
+                    Spacer()
+                    if current {
+                        Button("Open picker") { m.openTools() }.buttonStyle(PrimaryButton())
+                            .disabled(!available || m.profile.tools.isEmpty)
+                            .help("Show this profile’s tools so you can choose one to open.")
+                    } else {
+                        Button("Show active profile") { m.selected = active.id }.buttonStyle(.quiet)
+                            .help("View the tools FLOW currently uses without changing your pin.")
+                    }
+                }
+            }.padding(22).background(FlowSurface())
+            VStack(alignment:.leading,spacing:12) {
                 DisclosureGroup(isExpanded:$showWindows) {
                     WindowPairsView().padding(.top,10)
                 } label: {
@@ -545,7 +579,7 @@ struct ToolShelf: View {
                     Text("Workflows").font(Ink.title(15))
                         .help("Build a sequence of tools and approve each step separately.")
                 }
-            }.disclosureGroupStyle(PaperDisclosure())
+            }.disclosureGroupStyle(PaperDisclosure()).padding(.horizontal,22).padding(.vertical,16).background(FlowSurface())
         }
         .onAppear { if m.windowPairs.enabled || m.windowPairs.canRestore { showWindows = true } }
     }

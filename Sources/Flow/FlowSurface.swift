@@ -1,14 +1,26 @@
 import SwiftUI
 
-/// Shared native surfaces for the main window and sheets.
+/// A flat sheet without an outline. Its one sharp corner matches the buttons.
+struct Sheet: InsettableShape {
+    var radius:CGFloat = 16
+    var inset:CGFloat = 0
+    func inset(by amount:CGFloat) -> Self { var next = self; next.inset += amount; return next }
+    func path(in rect:CGRect) -> Path {
+        let r = max(0,radius-inset)
+        return UnevenRoundedRectangle(topLeadingRadius:r,bottomLeadingRadius:r,bottomTrailingRadius:r,topTrailingRadius:min(3,r),style:.continuous)
+            .path(in:rect.insetBy(dx:inset,dy:inset))
+    }
+}
+
+/// Shared surface for the main window and sheets.
 struct FlowSurface: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
-    var radius:CGFloat = 14
+    var radius:CGFloat = 16
     var body:some View {
-        let outline = RoundedRectangle(cornerRadius:radius,style:.continuous)
+        let outline = Sheet(radius:radius)
         outline.fill(Ink.card(scheme))
-            .overlay(outline.strokeBorder(contrast == .increased ? Color.primary.opacity(0.5):Ink.line(scheme),lineWidth:1))
+            .overlay { if contrast == .increased { outline.strokeBorder(Color.primary.opacity(0.5),lineWidth:1) } }
     }
 }
 

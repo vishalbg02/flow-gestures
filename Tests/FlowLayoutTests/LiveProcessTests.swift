@@ -233,7 +233,7 @@ private final class LoopSound: SoundDriver {
         try h.send("F 7 101.98 1 9 4 0.88 0.70 0")
         try await h.wait { cues == [.bend,.step] }
         XCTAssertEqual(output.writes.count,1)
-        XCTAssertEqual(output.level,0.44 + 4.0/16.0,accuracy:0.00001)
+        XCTAssertEqual(output.level,0.44 + 15.0/64.0,accuracy:0.00001)
         // A slower change earns another tick. Several level changes delivered
         // together share one tick, while the final position still wins.
         h.now = 102.08
@@ -242,7 +242,7 @@ private final class LoopSound: SoundDriver {
         try h.send("F 10 102.06 0 0 0 0 0 0")
         try await h.wait { output.writes.count == 3 }
         XCTAssertEqual(cues,[.bend,.step,.step])
-        XCTAssertEqual(output.level,0.44 + 7.0/16.0,accuracy:0.00001)
+        XCTAssertEqual(output.level,0.44 + 26.0/64.0,accuracy:0.00001)
 
         h.owner.config.haptics = false
         h.now = 103
@@ -267,22 +267,22 @@ private final class LoopSound: SoundDriver {
         try h.send("F 3 100.94 1 9 4 0.88 0.60 0")
         try h.send("F 4 100.95 1 9 4 0.88 0.70 0")
         try await h.wait { output.writes.count == 1 }
-        XCTAssertEqual(output.level,0.69,accuracy:0.0001)
+        XCTAssertEqual(output.level,0.44 + 15.0/64.0,accuracy:0.0001)
         try h.send("F 5 100.96 1 9 4 0.88 0.71 0")
         try h.send("F 6 100.97 1 9 4 0.88 0.97 0")
         try h.send("F 7 100.98 1 9 4 0.88 0.99 0")
         try h.send("F 8 100.99 1 9 4 0.88 0.53 0")
         try h.send("F 9 101.00 1 9 4 0.88 0.50 0")
         try await h.wait { output.level == 0.44 }
-        XCTAssertEqual(output.writes,[0.44+0.25,1,0.44+0.0625,0.44])
+        XCTAssertEqual(output.writes,[0.44+15.0/64,0.44+0.25,1,0.44+1.0/64,0.44])
         h.now = 101.08
         try h.send("F 10 101.03 1 9 4 0.88 0.30 0")
-        try await h.wait { output.writes.count == 5 }
-        XCTAssertEqual(output.level,0.19,accuracy:0.0001)
+        try await h.wait { output.writes.count == 6 }
+        XCTAssertEqual(output.level,0.44 - 15.0/64.0,accuracy:0.0001)
         try h.send("F 11 101.04 0 0 0 0 0 0")
         try h.send("malformed")
         try await h.wait { !h.owner.live }
-        XCTAssertEqual(output.writes.count,5)
+        XCTAssertEqual(output.writes.count,6)
     }
 
     func testRemovingTheOnlyTrackpadExplainsWhatToConnect() async throws {
@@ -342,12 +342,12 @@ private final class LoopSound: SoundDriver {
             try h.send("F 2 100.94 1 9 4 0.12 0.50 0")
             try h.send("F 3 100.95 1 9 4 0.12 0.70 0")
             try await h.wait { h.owner.gestureHint?.contains(onLift ? "Lift to apply":"Slide to adjust") == true }
-            XCTAssertEqual(writes,onLift ? [] : [0.75])
+            XCTAssertEqual(writes,onLift ? [] : [0.734375])
             try h.send("F 4 100.96 1 9 4 0.12 0.71 0")
             try h.send("F 5 100.97 1 9 4 0.12 0.02 0")
             try h.send("F 6 100.98 0 0 0 0 0 0")
             try await h.wait { h.owner.gestureHint == nil && panel.value == 0.05 }
-            XCTAssertEqual(writes,onLift ? [0.05] : [0.75,0.05])
+            XCTAssertEqual(writes,onLift ? [0.05] : [0.734375,0.75,0.05])
             XCTAssertEqual(h.owner.light,panel)
         }
     }
@@ -377,7 +377,7 @@ private final class LoopSound: SoundDriver {
             try h.send("malformed")
             try await h.wait { !h.owner.live }
             XCTAssertEqual(output.writes.count,1)
-            XCTAssertEqual(output.level,scenario == 0 ? 0.39 : 0.69,accuracy:0.00001)
+            XCTAssertEqual(output.level,scenario == 0 ? 0.39 : 0.44 + 15.0/64.0,accuracy:0.00001)
             XCTAssertEqual(output.muted,scenario == 1)
         }
     }
@@ -401,7 +401,7 @@ private final class LoopSound: SoundDriver {
         output.level = try XCTUnwrap(output.writes.last)
         try await h.wait { !h.owner.sound.pending }
         XCTAssertEqual(output.writes.count,1)
-        XCTAssertTrue(h.owner.lastAction.contains("69%"))
+        XCTAssertTrue(h.owner.lastAction.contains("67%"))
     }
 
     func testRightTurnCommitsOnceOnLiftInControlsAndOutside() async throws {

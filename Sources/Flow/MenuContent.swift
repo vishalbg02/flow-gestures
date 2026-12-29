@@ -151,21 +151,22 @@ struct MenuContent: View {
         .foregroundStyle(m.live ? Color.white:.primary)
         .padding(.leading,14).padding(.trailing,m.live ? 26:14).padding(.vertical,12)
         .background {
-            if m.live { Cut(radius:14).fill(Ink.action) } else { FlowSurface(radius:14) }
+            // On: the bright face of the ribbon. Off: a plain sheet on the fold.
+            if m.live { Cut(radius:14).fill(Ink.action) } else { Sheet(radius:14).fill(Ink.card(scheme)) }
         }
     }
 
     var body:some View {
         VStack(spacing:10) {
             HStack(spacing:4) {
-                FlowMark().frame(width:29,height:25)
+                FlowMark(onFold:true).frame(width:29,height:25)
                 Text("FLOW").font(Ink.title(18)).padding(.leading,6).accessibilityAddTraits(.isHeader)
                 Spacer(minLength:2)
                 Button { show(.settings) } label: { Image(systemName:"gearshape.fill").font(.system(size:14,weight:.semibold)) }
                     .buttonStyle(PaperIconButton())
                     .disabled(busy).help("Settings").accessibilityLabel("Settings").keyboardShortcut(",")
                 options
-            }
+            }.foregroundStyle(.white).environment(\.colorScheme,.dark)
             stateSlab
             HStack(spacing:7) {
                 Image(systemName:m.pinned == nil ? "macwindow":"pin.fill").font(.system(size:12,weight:.bold)).foregroundStyle(accent)
@@ -219,7 +220,14 @@ struct MenuContent: View {
             }.buttonStyle(.quietSmall)
         }
         .buttonStyle(MenuPress(still:still)).padding(14).frame(width:366)
-        .background(FlowCanvas())
+        .background(alignment:.top) {
+            ZStack(alignment:.top) {
+                FlowCanvas()
+                Ink.fold.frame(height:92).overlay(alignment:.bottomLeading) {
+                    FlowMark(mono:Color(rgb:0x1212a6)).frame(width:230,height:200).offset(x:120,y:96)
+                }.clipped()
+            }
+        }
         .animation(still ? nil:Ink.glide,value:edge)
         .onAppear { m.menuPresented = true; if !locked && m.canRefreshDevices { m.refreshDevices() } }
         .onDisappear { m.menuPresented = false; guideExpanded = false; cancelReview() }
@@ -231,10 +239,10 @@ struct MenuContent: View {
 
     @ViewBuilder private var panel:some View {
         if !guideExpanded {
-            VStack(spacing:12) {
+            VStack(spacing:6) {
                 brightnessRow
                 soundRow
-            }.padding(.horizontal,12).padding(.vertical,13).background(FlowSurface(radius:14))
+            }
             HStack(spacing:10) {
                 HStack(spacing:2) {
                     playback("Previous track","backward.fill",.previous)
@@ -318,76 +326,82 @@ struct MenuContent: View {
             Image(systemName:icon).font(.system(size:14,weight:.bold)).frame(maxWidth:.infinity)
         }.buttonStyle(MediaPress(main:command == .toggle)).accessibilityLabel(title).help(title)
     }
-    private func readout(_ value:Double,muted:Bool = false) -> some View {
-        Text(LevelReadout.percent(value)).font(.system(size:13,weight:.bold)).monospacedDigit()
-            .opacity(muted ? 0.6:1).frame(width:42,alignment:.trailing).accessibilityHidden(true)
+    /// A row without a level: the reason on the left, one way forward on the right.
+    private func plainRow<Control:View>(_ symbol:String,_ text:String,@ViewBuilder control:() -> Control) -> some View {
+        HStack(spacing:10) {
+            Image(systemName:symbol).font(.system(size:15,weight:.bold)).frame(width:22)
+            Text(text).font(.system(size:13,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+            Spacer(minLength:4)
+            control().buttonStyle(.quietSmall)
+        }.padding(.leading,14).padding(.trailing,18).frame(height:42)
+            .background(Ink.card(scheme),in:Block(trailing:true,radius:12))
     }
 
-    private var brightnessRow:some View {
-        HStack(spacing:10) {
-            InkIcon(symbol:"sun.max.fill",warm:true,size:28)
-            if let screen = m.light {
-                let value = brightness.draft ?? screen.value
-                RibbonSlider(label:DisplayLight.name(screen.display) + " brightness",readout:LevelReadout.percent(value),
-                             value:Binding(get:{ max(0.05,brightness.draft ?? screen.value) },set:{ value in
-                    guard interactive else { return }
-                    brightness.setBrightness(value,from:screen,owner:m)
-                }),range:0.05...1,warm:true,waiting:brightness.draft != nil && m.config.applyOnLift == true,still:still) { editing in
-                    if editing && interactive { brightness.begin(screen,live:m.config.applyOnLift != true) }
-                    else if let level = brightness.end(m.light), interactive, screen == m.light {
-                        m.brightness(level,from:screen)
-                    }
-                }.help("Adjust " + DisplayLight.name(screen.display)).disabled(locked)
-                    .onDisappear { brightness.cancel() }
-                readout(value)
-            } else {
-                Text("Brightness unavailable").font(.callout).foregroundStyle(Color.soft)
-                Spacer()
-                Button("Retry") { if interactive { m.refreshDevices() } }.buttonStyle(.quietSmall)
+    @ViewBuilder private var brightnessRow:some View {
+        if let screen = m.light {
+            let value = brightness.draft ?? screen.value
+            LevelTile(title:"Brightness",symbol:"sun.max.fill",label:DisplayLight.name(screen.display) + " brightness",
+                      value:Binding(get:{ max(0.05,brightness.draft ?? screen.value) },set:{ value in
+                guard interactive else { return }
+                brightness.setBrightness(value,from:screen,owner:m)
+            }),range:0.05...1,percent:LevelPreview(level:value).percent,valueText:LevelReadout.percent(value),warm:true,
+                      waiting:brightness.draft != nil && m.config.applyOnLift == true,still:still,compact:true,
+                      shape:Block(trailing:true,radius:12),onEditingChanged:{ editing in
+                if editing && interactive { brightness.begin(screen,live:m.config.applyOnLift != true) }
+                else if let level = brightness.end(m.light), interactive, screen == m.light {
+                    m.brightness(level,from:screen)
+                }
+            },onCancel:{ brightness.cancel() })
+                .frame(height:42).help("Drag to adjust " + DisplayLight.name(screen.display)).disabled(locked)
+                .onDisappear { brightness.cancel() }
+        } else {
+            plainRow("sun.max.fill","Brightness unavailable") {
+                Button("Retry") { if interactive { m.refreshDevices() } }
                     .disabled(locked).accessibilityLabel("Refresh device status")
             }
-        }.frame(height:28)
+        }
     }
 
-    private var soundRow:some View {
-        HStack(spacing:10) {
-            if m.sound.enabled, let current = m.sound.current {
-                Button { if interactive && !m.sound.pending && current.canMute { m.sound.toggleMute(from:current) } } label: {
-                    InkIcon(symbol:current.muted ? "speaker.slash.fill":"speaker.wave.2.fill",size:28)
-                }.accessibilityLabel(current.muted ? "Unmute":"Mute").help(current.muted ? "Unmute":"Mute")
-                    .disabled(locked || m.sound.pending || !current.canMute)
-                let value = volume.draft ?? current.value
-                RibbonSlider(label:"Volume",readout:LevelReadout.volume(value,muted:current.muted),
-                             value:Binding(get:{volume.draft ?? current.value},set:{ value in
+    @ViewBuilder private var soundRow:some View {
+        if m.sound.enabled, let current = m.sound.current {
+            let value = volume.draft ?? current.value
+            HStack(spacing:6) {
+                LevelTile(title:current.muted ? "Muted":"Volume",symbol:current.muted ? "speaker.slash.fill":"speaker.wave.2.fill",label:"Volume",
+                          value:Binding(get:{volume.draft ?? current.value},set:{ value in
                     guard interactive else { return }
                     volume.setVolume(value,from:current,sound:m.sound)
-                }),range:0...1,muted:current.muted,waiting:volume.draft != nil && m.config.applyOnLift == true,still:still) { editing in
+                }),percent:LevelPreview(level:min(1,max(0,value))).percent,valueText:LevelReadout.volume(value,muted:current.muted),
+                          muted:current.muted,waiting:volume.draft != nil && m.config.applyOnLift == true,still:still,compact:true,
+                          shape:Block(trailing:true,radius:12),onEditingChanged:{ editing in
                     if editing && interactive { volume.begin(current,live:m.config.applyOnLift != true) }
                     else if let level = volume.end(m.sound.current), interactive, m.sound.enabled,
                             !m.sound.pending, !current.muted, current == m.sound.current {
                         m.sound.apply(level,from:current)
                     }
-                }.disabled(locked || m.sound.pending || current.muted)
+                },onCancel:{ volume.cancel() })
+                    .help("Drag to adjust the volume").disabled(locked || m.sound.pending || current.muted)
                     .onDisappear { volume.cancel() }
-                readout(value,muted:current.muted)
-            } else {
-                InkIcon(symbol:"speaker.wave.2.fill",size:28)
-                Text(m.sound.status == "Sound controls off" ? "Volume and mute are off" : "Sound unavailable")
-                    .font(.callout).foregroundStyle(Color.soft).help(m.sound.status)
-                Spacer()
+                Button { if interactive && !m.sound.pending && current.canMute { m.sound.toggleMute(from:current) } } label: {
+                    Image(systemName:current.muted ? "speaker.wave.2.fill":"speaker.slash.fill").font(.system(size:14,weight:.bold))
+                }.buttonStyle(CutIconButton(size:42)).accessibilityLabel(current.muted ? "Unmute":"Mute").help(current.muted ? "Unmute":"Mute")
+                    .disabled(locked || m.sound.pending || !current.canMute)
+            }.frame(height:42)
+        } else {
+            let off = m.sound.status == "Sound controls off"
+            plainRow("speaker.wave.2.fill",off ? "Volume control is off":"Sound unavailable") {
                 if m.live {
-                    Button("Controls") { show(.controls) }.buttonStyle(.quietSmall)
+                    Button("Controls") { show(.controls) }
                         .disabled(locked).help("Turn on Sound in Controls")
                 } else {
-                    Button(m.sound.status == "Sound controls off" ? "Enable" : "Retry") {
+                    Button(off ? "Turn on":"Retry") {
                         guard canSetSound else { return }
                         m.enableMenuSound()
-                    }.buttonStyle(.quietSmall).disabled(locked || m.sound.pending)
+                    }.disabled(locked || m.sound.pending)
                         .accessibilityLabel("Enable volume and mute for this session")
                         .help("Show volume controls for this session. Your volume stays the same.")
                 }
-            }
-        }.frame(height:28)
+            }.help(m.sound.status)
+        }
     }
 }
 

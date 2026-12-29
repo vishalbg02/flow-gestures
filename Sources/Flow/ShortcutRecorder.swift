@@ -85,9 +85,9 @@ private struct KeyFace:View {
     var body:some View {
         let shape = RoundedRectangle(cornerRadius:radius,style:.continuous)
         ZStack {
-            shape.fill(Color(rgb:scheme == .dark ? 0x5a5a52:0xb9b3a1))
+            shape.fill(Color(rgb:scheme == .dark ? 0x50578f:0xa6b0dc))
             shape.fill(Ink.card(scheme)).padding(.bottom,3)
-            shape.strokeBorder(Color(rgb:scheme == .dark ? 0x5a5a52:0xb9b3a1),lineWidth:1)
+            shape.strokeBorder(Color(rgb:scheme == .dark ? 0x50578f:0xa6b0dc),lineWidth:1)
         }
     }
 }

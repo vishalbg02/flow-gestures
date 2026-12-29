@@ -55,6 +55,14 @@ final class LiveFeedbackTests: XCTestCase {
         }
     }
 
+    func testLiveTicksFollowSixteenthsAndEnds() {
+        func tick(_ a:Double,_ b:Double) -> Bool { LevelPreview.crossesStep(from:a,to:b,base:0.5,minimum:0) }
+        XCTAssertTrue(tick(0.5+3.0/64,0.5+4.0/64))
+        XCTAssertFalse(tick(0.5+4.0/64,0.5+5.0/64))
+        XCTAssertTrue(tick(0.99,1)); XCTAssertTrue(tick(0.01,0))
+        XCTAssertFalse(tick(0.04,0.03)); XCTAssertFalse(tick(1,1))
+    }
+
     func testDelayedResultCannotReplaceNewPreviewOrReopenDismissedHUD() {
         var timeline = FeedbackTimeline()
         let first = UUID()

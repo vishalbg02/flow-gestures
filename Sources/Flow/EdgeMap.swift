@@ -16,6 +16,26 @@ extension LiveRoute {
         tuning.centerTurn ? "Move up a little" : "Move \(inwardDirection) about 1–2 cm"
     }
 
+    /// The same movement as one short step per line. A diagram's order, in words.
+    func steps(flipped: Bool = false) -> [String] {
+        if match.action == .off { return ["Choose Edit to give this gesture an action"] }
+        if match.action.needsDetail && match.detail == nil { return [movementHint] }
+        var steps = [String]()
+        if let key = tuning.key { steps.append(tuning.fresh ? "Press and hold \(key.rawValue)":"Hold \(key.rawValue)") }
+        if trigger.doubleTap {
+            return steps + [trigger == .corner ? "Tap the top-right corner twice":"Tap the bottom center twice"]
+        }
+        let level = match.action.isLevel, more = trigger.vertical ? "up":"right", less = trigger.vertical ? "down":"left"
+        let turned = flipped && trigger.vertical
+        let slide = level ? "Slide \(turned ? less:more) for more, \(turned ? more:less) for less":"Slide \(trigger.vertical ? "up or down":"left or right")"
+        if tuning.centerTurn { return ["Touch the bottom edge, near the center","Move up a little",slide + ", then lift"] }
+        steps.append(tuning.isEasy ? "Touch right at the \(trigger.rawValue.lowercased())":"Touch the \(trigger.rawValue.lowercased())")
+        if tuning.usesTurn { steps.append("Move \(inwardDirection) 1–2 cm") }
+        else if let delay = tuning.holdMS { steps.append("Hold still for \(delay) ms") }
+        steps.append(level ? slide:slide + ", then lift")
+        return steps
+    }
+
     /// Short instructions for the selected physical edge, independent of the
     /// temporary availability of the player or sound device.
     var movementHint: String {
@@ -33,6 +53,66 @@ extension LiveRoute {
         if tuning.isEasy { return "Touch right at the edge, then slide \(along). Lift." }
         let delay = tuning.holdMS.map { "Hold still for \($0) ms. " } ?? ""
         return hold + delay + "Slide \(along) along the edge. Lift."
+    }
+}
+
+/// Numbered steps, each on its own slip.
+struct StepList: View {
+    let steps: [String]
+    let label: String
+    var body: some View {
+        VStack(alignment:.leading,spacing:7) {
+            ForEach(Array(steps.enumerated()),id:\.offset) { index,step in
+                HStack(alignment:.firstTextBaseline,spacing:9) {
+                    Text("\(index+1)").font(.system(size:12,weight:.heavy)).foregroundStyle(LevelTone.ink)
+                        .padding(.leading,7).padding(.trailing,10).frame(height:20).background(Ink.cyan,in:Cut(radius:5))
+                    Text(step).font(.system(size:14,weight:.semibold)).fixedSize(horizontal:false,vertical:true)
+                }
+            }
+        }.accessibilityElement(children:.ignore).accessibilityLabel(label)
+    }
+}
+
+/// Every edge as a quiet strip. Only the chosen one is thick and in color.
+struct PadEdges: View {
+    let edge: Trigger
+    let action: (Trigger) -> Action
+    @Environment(\.colorScheme) private var scheme
+    static func color(_ edge: Trigger,_ action: Action,_ scheme: ColorScheme) -> Color {
+        if action == .off { return Ink.line(scheme) }
+        if action.warm { return Ink.amber }
+        switch edge {
+        case .right, .corner: return Ink.blue
+        case .bottom, .media: return Ink.azure
+        default: return scheme == .dark ? Ink.cyan:Ink.indigo
+        }
+    }
+    var body: some View {
+        Canvas { context,size in
+            for side in Studio.edges {
+                let on = side == edge, t:CGFloat = on ? 10:5
+                let rect = switch side {
+                case .left: CGRect(x:0,y:0,width:t,height:size.height)
+                case .right: CGRect(x:size.width-t,y:0,width:t,height:size.height)
+                case .top: CGRect(x:0,y:0,width:size.width,height:t)
+                default: CGRect(x:0,y:size.height-t,width:size.width,height:t)
+                }
+                // Cut the ends at the corners, so neighbors meet on a slant.
+                let c = CGPoint(x:size.width/2,y:size.height/2), w = size.width, h = size.height
+                var wedge = Path()
+                switch side {
+                case .left: wedge.addLines([.zero,CGPoint(x:c.y,y:c.y),CGPoint(x:0,y:h)])
+                case .right: wedge.addLines([CGPoint(x:w,y:0),CGPoint(x:w-c.y,y:c.y),CGPoint(x:w,y:h)])
+                case .top: wedge.addLines([.zero,CGPoint(x:c.y,y:c.y),CGPoint(x:w-c.y,y:c.y),CGPoint(x:w,y:0)])
+                default: wedge.addLines([CGPoint(x:0,y:h),CGPoint(x:c.y,y:c.y),CGPoint(x:w-c.y,y:c.y),CGPoint(x:w,y:h)])
+                }
+                wedge.closeSubpath()
+                context.drawLayer { layer in
+                    layer.clip(to:wedge)
+                    layer.fill(Path(rect),with:.color(on ? Self.color(side,action(side),scheme):action(side) == .off ? Ink.line(scheme):Color(rgb:scheme == .dark ? 0x4a52a0:0xa9b6f2)))
+                }
+            }
+        }.accessibilityHidden(true).allowsHitTesting(false)
     }
 }
 
@@ -66,7 +146,7 @@ struct EdgeMap: View {
         VStack(spacing:18) {
             ZStack {
                 WelcomeTrackpad(config:config,edge:edge,action:route.match.action,
-                                forward:true,tuning:route.tuning)
+                                forward:true,tuning:route.tuning,app:app,pin:pin)
                     .id(edge)
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
@@ -109,9 +189,9 @@ struct EdgeMap: View {
                 if !active { Text(name).lineLimit(1) }
             }
             .font(.system(size:compact ? 12:13,weight:.semibold))
-            .foregroundStyle(active ? Color.white:Color.primary)
+            .foregroundStyle(active ? (action.warm ? LevelTone.ink:.white):Color.primary)
             .padding(.leading,8).padding(.trailing,active ? 11:13).frame(height:28)
-            .background(active ? Ink.action:hover == item ? Ink.raised(scheme):Ink.card(scheme),in:Cut(radius:7))
+            .background(active ? (action.warm ? Ink.amber:Ink.action):hover == item ? Ink.raised(scheme):Ink.card(scheme),in:Cut(radius:7))
             .overlay(Cut(radius:7).strokeBorder(active ? .clear:Ink.line(scheme),lineWidth:1))
             .padding(7)
             .padding(.top,active && item.vertical ? 68:0)
@@ -137,7 +217,7 @@ struct EdgeMap: View {
             }
             ZStack {
                 PadSlab(radius:14)
-                Ribbon(edge:edge,action:route.match.action,value:0.5,impulse:0,active:false,still:true)
+                PadEdges(edge:edge) { config.resolve($0,app:app,pinned:pin).action }
                     .clipShape(RoundedRectangle(cornerRadius:13,style:.continuous)).padding(1)
                 if edge.doubleTap {
                     VStack(spacing:0) {
@@ -180,8 +260,8 @@ struct EdgeMap: View {
             Label(item.doubleTap ? (item == .corner ? "Top right":"Bottom") : action.shortName,systemImage:action.icon)
                 .font(.system(size:compact ? 12:13,weight:.semibold))
                 .padding(.vertical,compact ? 5:8).padding(.leading,8).padding(.trailing,13)
-                .foregroundStyle(active ? Color.white:.primary)
-                .background(active ? Ink.action:hover == item ? Ink.raised(scheme):Ink.card(scheme),in:Cut(radius:7))
+                .foregroundStyle(active ? (action.warm ? LevelTone.ink:.white):Color.primary)
+                .background(active ? (action.warm ? Ink.amber:Ink.action):hover == item ? Ink.raised(scheme):Ink.card(scheme),in:Cut(radius:7))
                 .overlay(Cut(radius:7).strokeBorder(active ? .clear:Ink.line(scheme),lineWidth:1))
                 .padding(8)
                 .contentShape(Rectangle())

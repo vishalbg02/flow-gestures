@@ -82,6 +82,21 @@ package struct LiveRoute {
         default: return nil
         }
     }
+    /// How far a level has moved while the finger is still down. A slide is only
+    /// trusted after `minimumSlide`, so applying all of it at once would jump.
+    /// Begin with one small step, run a little faster until the level has caught
+    /// up with the finger, then follow it exactly.
+    package func eased(_ change: Double) -> Double {
+        let first = Self.scaledChange(tuning.minimumSlide,gain:tuning.gain), size = abs(change)
+        let opening = min(1.0/16,first)
+        guard first > 0, size.isFinite else { return change }
+        let moved = size <= first ? size*opening/first:min(size,opening+(size-first)*1.6)
+        return change < 0 ? -moved:moved
+    }
+    /// Live slides use 1/64 steps. An output that rounds to wider steps keeps 1/16.
+    package static func liveLevel(base: Double, change: Double, coarse: Bool, minimum: Double) -> Double {
+        level(base:base,change:change,precise:!coarse,minimum:minimum)
+    }
     package static func level(base: Double, change: Double, precise: Bool, minimum: Double = 0.05) -> Double {
         let steps = precise ? 64.0 : 16.0
         return max(minimum,min(1,base + (change * steps).rounded()/steps))
@@ -110,6 +125,8 @@ package struct LiveRouter {
     private var wideFrames = 0
     private var peakSlide = 0.0
     package private(set) var precise = false
+    /// Both keys held: a live level moves at half the speed of the finger.
+    package private(set) var slow = false
     package private(set) var reason = "Start on an edge."
     package private(set) var travel = 0.0
     package private(set) var preview: Double?
@@ -120,6 +137,8 @@ package struct LiveRouter {
               active.match.action.isLevel else { return nil }
         return LiveRoute.scaledChange(displacement,gain:active.tuning.gain)
     }
+    /// The change to show while sliding, for a level that follows the finger.
+    package func eased(_ change: Double) -> Double { (active?.eased(change) ?? change) * (slow ? 0.5:1) }
     package var action: Action? { active?.match.action }
     package var pendingTap: Trigger? { detector.pendingTap }
     package var activeSupported: Bool { active?.supported == true }
@@ -185,7 +204,7 @@ package struct LiveRouter {
             first = frame
             if !blocked { turnMiss = nil }
             sizes.removeAll(keepingCapacity:true); wideFrames = 0
-            precise = config.precise; travel = 0; peakSlide = 0
+            precise = config.precise; slow = false; travel = 0; peakSlide = 0
             reason = "Move farther along the edge, then lift."
             guard frame.count == 1, !button else { reject(button ? "Click or drag ignored." : "Multiple contacts ignored.",button ? .click:.extraTouch); return nil }
             guard let edge = detector.zone(frame,config) else { reject("Contact began outside the active zones.",.offEdge); return nil }
@@ -201,7 +220,7 @@ package struct LiveRouter {
             }
             guard !activation.fresh || fresh else { reject("Press the key within half a second before touching.",.keyEarly); return nil }
             guard !app.isEmpty else { reject("No active app."); return nil }
-            precise = config.precise || chord
+            precise = config.precise || chord; slow = chord
             active = route
         }
         guard !blocked, !button, frame.count <= 1, let route = active, let start = first,

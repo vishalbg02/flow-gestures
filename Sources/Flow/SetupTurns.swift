@@ -58,20 +58,22 @@ struct WelcomeTrackpad: View {
     let tuning: Tuning
     var practising = false
     var point: CGPoint?
+    var app: String?
+    var pin: String?
     @EnvironmentObject private var m: Workspace
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var phase
     @State private var began: Date?
     private var still: Bool { practising || systemReduce || m.reduce || phase != .active }
-    private var ink: Color { Color(rgb:scheme == .dark ? 0xfdfcf8:0x161614) }
-    private var paper: Color { Color(rgb:scheme == .dark ? 0x2a2a26:0xf3f0e8) }
-    private var accent: Color { action.warm ? Ink.ember:scheme == .dark ? Ink.azure:Ink.action }
+    private var ink: Color { Color(rgb:scheme == .dark ? 0xffffff:0x0c0d2b) }
+    private var paper: Color { Color(rgb:scheme == .dark ? 0x1d2047:0xe9ecfb) }
+    private var accent: Color { action.warm ? Ink.amber:scheme == .dark ? Ink.azure:Ink.action }
 
     var body: some View {
         ZStack {
             PadSlab()
-            Ribbon(edge:edge,action:action,value:0.5,impulse:0,active:false,still:systemReduce || m.reduce,quiet:practising)
+            PadEdges(edge:edge) { $0 == edge ? action:config.resolve($0,app:app ?? m.front,pinned:pin).action }
                 .clipShape(RoundedRectangle(cornerRadius:15,style:.continuous)).padding(1)
             // Two passes at display rate, then the clock stops.
             TimelineView(.animation(paused:began == nil)) { time in
@@ -80,7 +82,7 @@ struct WelcomeTrackpad: View {
             }
             if let point {
                 GeometryReader { geo in
-                    Circle().fill(Color(rgb:0x00836a)).overlay(Circle().strokeBorder(.white,lineWidth:2.5))
+                    Circle().fill(Color(rgb:0x0077a8)).overlay(Circle().strokeBorder(.white,lineWidth:2.5))
                         .frame(width:20,height:20)
                         .position(x:point.x*geo.size.width,y:point.y*geo.size.height)
                 }
@@ -165,15 +167,10 @@ struct WelcomeTrackpad: View {
                 line.addLine(to:point)
             }
             let head = arrow(at:end,vertical:edge.vertical,direction:direction)
-            Rectangle().fill(accent)
-                .frame(width:edge.vertical ? 5 : w*0.52,height:edge.vertical ? h*min(0.52,config.end-config.start) : 5)
-                .position(x:edge == .right ? w-2.5 : edge == .left ? 2.5 : w/2,
-                          y:edge == .top ? 2.5 : edge == .bottom ? h-2.5 : start.y)
-            // A paper margin keeps the path readable where it crosses the ribbon.
-            track.stroke(paper,style:StrokeStyle(lineWidth:11,lineCap:.round,lineJoin:.round))
+            track.stroke(paper,style:StrokeStyle(lineWidth:13,lineCap:.round,lineJoin:.round))
             head.stroke(paper,style:StrokeStyle(lineWidth:7,lineJoin:.round))
-            track.stroke(ink.opacity(0.32),style:StrokeStyle(lineWidth:3.5,lineCap:.round,lineJoin:.round))
-            trail.stroke(ink,style:StrokeStyle(lineWidth:3.5,lineCap:.round,lineJoin:.round))
+            track.stroke(ink.opacity(0.32),style:StrokeStyle(lineWidth:5,lineCap:.round,lineJoin:.round))
+            trail.stroke(ink,style:StrokeStyle(lineWidth:5,lineCap:.round,lineJoin:.round))
             head.fill(ink)
             origin.position(start)
             if !still && step < 40 {

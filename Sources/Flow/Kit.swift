@@ -85,6 +85,8 @@ struct CutTabs<Value:Hashable>:View {
 /// every size inside the app. The app icon keeps the original artwork.
 struct FlowMark:View {
     var mono:Color?
+    /// Lighter pieces for the indigo fold, which would hide the darkest ones.
+    var onFold = false
     private static let crest = "M125 580L165 426C222 191 407 135 626 151C758 159 844 150 998 85L928 226C917 249 861 277 829 289C713 338 641 302 510 321C300 351 171 429 125 580Z"
     private static let back = "M55 850L167 423Q288 286 544 316C420 332 356 394 320 484Q251 520 147 849Z"
     private static let tail = "M65 895C125 774 187 602 320 484C510 327 620 447 842 358L781 482C766 506 677 550 584 544C431 536 342 589 302 695L264 820C248 875 204 913 143 913H108Q78 913 65 895Z"
@@ -131,12 +133,19 @@ struct FlowMark:View {
                     path.closeSubpath()
                 }
             }
+            // One clip for the whole shape. Stacked copies would leave a dark rim.
             func pieces(_ text:String,_ colors:[Color],_ cuts:[Double]) {
-                let whole = shape(text)
-                context.fill(whole,with:.color(colors[0]))
-                for (cut,color) in zip(cuts,colors.dropFirst()) {
-                    context.drawLayer { layer in layer.clip(to:whole); layer.fill(beyond(cut),with:.color(color)) }
+                context.drawLayer { layer in
+                    layer.clip(to:shape(text))
+                    layer.fill(Path(CGRect(origin:.zero,size:size)),with:.color(colors[0]))
+                    for (cut,color) in zip(cuts,colors.dropFirst()) { layer.fill(beyond(cut),with:.color(color)) }
                 }
+            }
+            if onFold {
+                context.fill(shape(Self.back),with:.color(Ink.blue))
+                pieces(Self.tail,[Ink.azure,Ink.cyan],[606])
+                context.fill(shape(Self.crest),with:.color(.white))
+                return
             }
             context.fill(shape(Self.back),with:.color(Ink.fold))
             pieces(Self.tail,[Ink.indigo,Ink.azure,Ink.cyan],[606,800])

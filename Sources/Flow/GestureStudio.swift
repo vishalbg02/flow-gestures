@@ -47,15 +47,16 @@ struct GestureStyle: View {
     var compact = false
     var changed: () -> Void = {}
     var body: some View {
-        HStack(spacing:compact ? 10:14) {
-            slab(true,"Easy","Slide along the edge. Pointing there can also react.")
-            slab(false,"Precise","Move inward, then turn. Hard to start by accident.")
-        }.disabled(m.lesson.running).fixedSize(horizontal:false,vertical:true)
+        Seam(height:compact ? 74:104) {
+            slab(true,"Easy","One slide along the edge. Quickest, but pointing there can also react.")
+        } right: {
+            slab(false,"Precise","Move in, then turn. Hard to start by accident.")
+        }.disabled(m.lesson.running)
             .accessibilityElement(children:.contain).accessibilityLabel("Gesture style")
     }
     private func slab(_ easy: Bool, _ name: String, _ detail: String) -> some View {
         let on = m.config.usesEasy == easy
-        let shape = Cut(radius:12)
+        let shape = Block(leading:!easy,trailing:easy,radius:16)
         return Button {
             guard !on else { return }
             withAnimation(reduced || m.reduce ? nil:Ink.glide) { m.setEasy(easy) }
@@ -73,10 +74,9 @@ struct GestureStyle: View {
                 }
                 Spacer(minLength:0)
             }.foregroundStyle(on ? Color.white:.primary)
-                .padding(.leading,compact ? 10:14).padding(.trailing,compact ? 22:30).padding(.vertical,compact ? 9:14)
+                .padding(.leading,easy ? (compact ? 14:20):(compact ? 32:46)).padding(.trailing,easy ? (compact ? 24:34):16)
                 .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
                 .background(on ? Ink.action:Ink.card(scheme),in:shape)
-                .overlay(shape.strokeBorder(on ? .clear:Ink.line(scheme),lineWidth:1))
         }.buttonStyle(PaperPress(shape:shape))
             .accessibilityLabel(name + ". " + detail).accessibilityAddTraits(on ? .isSelected:[])
             .help("Choose how edge gestures start in every app. Your actions stay the same.")
@@ -86,6 +86,7 @@ struct GestureStyle: View {
 struct GestureStudio: View {
     @EnvironmentObject var m: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.colorScheme) private var scheme
     @Namespace private var picked
     @State private var showActivationHelp = false
     @State private var moreOptions = false
@@ -108,20 +109,23 @@ struct GestureStudio: View {
             let short = area.size.height < 610
             let current = OverviewSession(m).profile
             ScrollView {
-                VStack(alignment:.leading,spacing:short ? 14 : 22) {
+                VStack(alignment:.leading,spacing:Block.gap) {
                     GestureStyle(compact:short)
-                    HStack(alignment:.center,spacing:short ? 20:32) {
+                    Seam(height:short ? 292:364,share:0.4) {
                         VStack(alignment:.leading,spacing:2) {
                             ForEach(Studio.edges) { edgeRow($0,short:short) }
-                        }.frame(width:min(268,area.size.width*0.36))
+                        }.padding(.leading,10).padding(.trailing,Block.limit-14).padding(.vertical,10)
+                            .frame(maxWidth:.infinity,maxHeight:.infinity)
+                            .background(Ink.card(scheme),in:Block(trailing:true))
                             .accessibilityElement(children:.contain).accessibilityLabel("Choose an edge")
+                    } right: {
                         VStack(spacing:short ? 8:12) {
                             WelcomeTrackpad(config:m.config,edge:edge,action:action,forward:m.config.start + m.config.end <= 1 || !edge.vertical,tuning:tuning)
                                 .id(edgeKey + tuning.caption).aspectRatio(1.62,contentMode:.fit)
-                                .frame(maxHeight:short ? 116:168).accessibilityHidden(true)
-                            Text(action == .off ? "Turn on this edge below to use it." : LiveRoute(edge,config:m.config,app:m.selected,pinned:nil,soundEnabled:true).movementHint)
-                                .font(.system(size:14,weight:.medium)).multilineTextAlignment(.center)
-                                .fixedSize(horizontal:false,vertical:true)
+                                .frame(maxHeight:short ? 104:158).accessibilityHidden(true)
+                            let route = LiveRoute(edge,config:m.config,app:m.selected,pinned:nil,soundEnabled:true)
+                            if action == .off { Text("Turn on this edge below to use it.").font(.system(size:14,weight:.semibold)) }
+                            else { StepList(steps:route.steps(flipped:m.config.flip),label:route.movementHint) }
                             if !m.profile.excluded, LiveRoute(edge,config:m.config,app:m.selected,pinned:nil,soundEnabled:true).supported {
                                 if current.id == m.selected {
                                     Button {
@@ -133,11 +137,14 @@ struct GestureStudio: View {
                                         .help(m.live ? "Stop gestures to practice on your trackpad." : "Practice on your trackpad without changing anything.")
                                 } else {
                                     Text(m.pinned == nil ? "Practice is available for the active profile." : "Choose the pinned profile to practice.")
-                                        .font(.callout).foregroundStyle(.soft)
+                                        .font(.callout).opacity(0.86)
                                         .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
                                 }
                             }
-                        }.frame(maxWidth:.infinity)
+                        }.foregroundStyle(.white).padding(.leading,Block.limit+8).padding(.trailing,20).padding(.vertical,14)
+                            .frame(maxWidth:.infinity,maxHeight:.infinity)
+                            .background(Ink.slab,in:Block(leading:true))
+                            .environment(\.colorScheme,.dark)
                     }
                     inspector(short)
                     HStack(spacing:10) {
@@ -148,7 +155,7 @@ struct GestureStudio: View {
                         Spacer()
                         if m.profile.excluded { Text("This app is excluded.").foregroundStyle(.soft) }
                     }.buttonStyle(.quiet)
-                }.frame(maxWidth:790).padding(.horizontal,26).padding(.top,12)
+                }.frame(maxWidth:900).padding(.horizontal,26).padding(.top,12)
                     .padding(.bottom,24).frame(maxWidth:.infinity)
             }
         }.onChange(of:edgeKey) { _,_ in slider = nil; moreOptions = false; choosing = nil; pending = nil }
@@ -178,7 +185,7 @@ struct GestureStudio: View {
                         .foregroundStyle(.soft)
                 }
                 Spacer(minLength:0)
-            }.padding(.leading,16).padding(.trailing,20).frame(height:short ? 48:58)
+            }.padding(.leading,16).padding(.trailing,20).frame(height:short ? 60:78)
                 .background { if active { PickedRow().matchedGeometryEffect(id:"edge",in:picked) } }
         }.buttonStyle(PaperPress(shape:Cut(radius:10))).accessibilityAddTraits(active ? .isSelected:[])
             .accessibilityLabel(item.rawValue + ", " + rule.title)
@@ -215,7 +222,7 @@ struct GestureStudio: View {
                 Text(edge.rawValue).font(Ink.title(17)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if overridden { Button("Use default") { save(inherit:true) }.buttonStyle(.quietSmall).help("Use the Default action and movement for this edge again.") }
-                Toggle("Enabled",isOn:Binding(get:{action != .off},set:{ on in
+                Toggle(action == .off ? "Off":"On",isOn:Binding(get:{action != .off},set:{ on in
                     if !on { enabledRules[edgeKey] = match }
                     choosing = nil; pending = nil
                     let earlier = enabledRules[edgeKey] ?? Config.personal.resolve(edge,app:"*")
@@ -224,7 +231,7 @@ struct GestureStudio: View {
                     .help("Turn this edge on or off for the selected profile.")
             }.frame(height:short ? 43:54).disabled(m.profile.excluded)
             PaperLine()
-            row(shown.icon,"What it does",height) {
+            row(shown.icon,"What this edge does",height) {
                 Picker("Action",selection:Binding(get:{shown},set:{choose($0)})) {
                     ActionChoices(trigger:edge) { $0 }
                 }.labelsHidden().pickerStyle(.menu).fixedSize().paperMenu()
@@ -248,7 +255,7 @@ struct GestureStudio: View {
                 }.padding(.leading,33).padding(.bottom,shown.needsDetail || choosing != nil ? 14:0).disabled(m.profile.excluded)
             }
             PaperLine()
-            row("hand.draw","How to start",height) {
+            row("hand.draw","How the gesture starts",height) {
                 Button { showActivationHelp = true } label: {
                     Image(systemName:"questionmark.circle")
                 }.buttonStyle(FlowIconButton())

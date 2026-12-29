@@ -50,11 +50,15 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current interface
 
-FLOW 0.16.0 has a new look based on its mark: flat paper surfaces, solid ribbon pieces and one slanted cut, with no gradients. It covers every page, the menu bar icon and panel, and the display that appears while you change volume or brightness. See the [visual style](Documentation/Planning/Visual-Style.md).
+FLOW 0.17.0 uses one palette from its mark: the logo's blues, neutrals tinted with the same blue and gold for brightness. Large blocks share a slanted seam, and there are no gradients. Volume and brightness are now blocks you can drag anywhere on. Each page says what it is for, and every movement is shown as numbered steps. See the [visual style](Documentation/Planning/Visual-Style.md).
 
-<img src="Documentation/Native-Preview/Paper-0.16.0/ControlsLight.png" alt="FLOW Controls in the flat light design" width="820">
+Live slides start with a small step, move in 1/64 steps and then follow your finger. Haptics still tick about every 1/16. If Shift + Option is on in **Settings → Feedback → Accuracy**, holding both keys moves the level at half speed. Opening a new copy of FLOW closes an older one, so you see only one menu bar icon.
 
-<img src="Documentation/Native-Preview/Paper-0.16.0/LevelDisplay.png" alt="Volume, brightness and message displays in FLOW" width="820">
+<img src="Documentation/Native-Preview/Ribbon-0.17.0/ControlsLight.png" alt="FLOW Controls in light mode with gestures on" width="820">
+
+<img src="Documentation/Native-Preview/Ribbon-0.17.0/GesturesDark.png" alt="FLOW Gestures in dark mode with numbered steps" width="820">
+
+<img src="Documentation/Native-Preview/Ribbon-0.17.0/LevelDisplay.png" alt="Volume, brightness and message displays in FLOW" width="820">
 
 FLOW 0.14.1 adds **?** beside the page title and in Learn FLOW. Open it for a quick explanation of the current page or Settings section. Hover over a control for a tip. In **Profiles**, add an app to change its gestures and Quick Tools while keeping the rest of your setup. The Media preset now uses held Option turns on the top and bottom edges.
 

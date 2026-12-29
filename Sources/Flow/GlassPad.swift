@@ -33,7 +33,7 @@ struct GlassPad: View {
                     accessibleRail(side, size:geo.size)
                 }
                 if let point = contact {
-                    Circle().fill(.white).overlay(Circle().strokeBorder(Color(rgb:0x161614),lineWidth:3)).frame(width:18,height:18)
+                    Circle().fill(.white).overlay(Circle().strokeBorder(Color(rgb:0x0c0d2b),lineWidth:3)).frame(width:18,height:18)
                         .position(x:point.x*width,y:point.y*height).allowsHitTesting(false)
                 }
             }.contentShape(outer)
@@ -58,7 +58,7 @@ struct GlassPad: View {
     private var readout: some View {
         HStack(spacing:7) {
             Image(systemName:action.icon).font(.system(size:16,weight:.bold))
-                .foregroundStyle(action.warm ? Ink.ember:Ink.accent(scheme))
+                .foregroundStyle(action.warm ? (dark ? Ink.amber:Ink.ember):Ink.accent(scheme))
             Text(label).font(.system(size:15,weight:.bold)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.85).truncationMode(.tail)
         }
@@ -100,12 +100,12 @@ struct GlassPad: View {
         let vertical = side.vertical
         let length = vertical ? size.height*0.84 : size.width*0.86
         let wide: CGFloat = isOn ? 8 : (hovered == side ? 6:4)
-        let color = action.warm ? Ink.ember:dark ? Ink.azure:Ink.action
+        let color = action.warm ? Ink.amber:dark ? Ink.azure:Ink.action
         let x = side == .right ? 0.968 : side == .left ? 0.032 : 0.5
         let y = side == .top ? 0.056 : side == .bottom ? 0.944 : 0.5
-        let ink = Color(rgb:dark ? 0xfdfcf8:0x161614)
+        let ink = Color(rgb:dark ? 0xffffff:0x0c0d2b)
         return ZStack {
-            RoundedRectangle(cornerRadius:2).fill(isOn || hovered == side ? Color(rgb:dark ? 0x62625a:0xb3ab95):Color(rgb:dark ? 0x45453f:0xd0c9b7))
+            RoundedRectangle(cornerRadius:2).fill(isOn || hovered == side ? Color(rgb:dark ? 0x5a61a0:0x8a93c4):Color(rgb:dark ? 0x353a6c:0xbfc8ec))
                 .frame(width:vertical ? wide:length,height:vertical ? length:wide)
             if isOn {
                 RoundedRectangle(cornerRadius:2).fill(color)

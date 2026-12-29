@@ -38,6 +38,11 @@ struct FlowSlider:View {
     var onEditingChanged:(Bool) -> Void = { _ in }
     /// The drag was interrupted, not finished. Without this, editing just ends.
     var onCancel:(() -> Void)?
+    /// Draws a whole block instead of the ribbon and fills the space it is given.
+    var run = SlantRun()
+    /// A muted block already looks quiet, so it does not dim as well.
+    var fades = true
+    var face:((_ share:Double,_ active:Bool) -> AnyView)?
 
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorScheme) private var scheme
@@ -63,22 +68,30 @@ struct FlowSlider:View {
 
     var body:some View {
         let mirrored = direction == .rightToLeft
-        let ink = Color(rgb:scheme == .dark ? 0xfdfcf8:0x161614)
+        let ink = Color(rgb:scheme == .dark ? 0xffffff:0x0c0d2b)
         let paper = Ink.card(scheme)
         GeometryReader { geo in
-            ZStack {
-                RibbonLevel(value:share,warm:warm,still:reduced)
-                RibbonGrip(value:share).stroke(paper,style:StrokeStyle(lineWidth:editing ? 13:11,lineCap:.butt))
-                RibbonGrip(value:share).stroke(ink,style:StrokeStyle(lineWidth:editing ? 7:hover ? 6:5,lineCap:.butt))
+            Group {
+                if let face { face(share,editing || hover) } else {
+                    ZStack {
+                        RibbonLevel(value:share,warm:warm,still:reduced)
+                        RibbonGrip(value:share).stroke(paper,style:StrokeStyle(lineWidth:editing ? 13:11,lineCap:.butt))
+                        RibbonGrip(value:share).stroke(ink,style:StrokeStyle(lineWidth:editing ? 7:hover ? 6:5,lineCap:.butt))
+                    }
+                    .animation(reduced ? nil:Ink.level,value:share)
+                    .animation(reduced ? nil:Ink.quick,value:hover).animation(reduced ? nil:Ink.quick,value:editing)
+                    .frame(height:24).frame(maxHeight:.infinity)
+                    .scaleEffect(x:mirrored ? -1:1)
+                }
             }
-            .animation(reduced ? nil:Ink.level,value:share)
-            .animation(reduced ? nil:Ink.quick,value:hover).animation(reduced ? nil:Ink.quick,value:editing)
-            .frame(height:24).frame(maxHeight:.infinity)
-            .scaleEffect(x:mirrored ? -1:1)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0)
                 .updating($touching) { _,state,_ in state = true }
-                .onChanged { drag(mirrored ? geo.size.width-$0.location.x:$0.location.x,width:geo.size.width) }
+                .onChanged {
+                    // A block reads the same way in every language, because it holds words.
+                    if face != nil { drag(run.value(at:$0.location.x,geo.size)*geo.size.width,width:geo.size.width) }
+                    else { drag(mirrored ? geo.size.width-$0.location.x:$0.location.x,width:geo.size.width) }
+                }
                 .onEnded { _ in finish() })
         }
         // Coordinates stay left to right here. Mirroring is explicit above.
@@ -86,9 +99,9 @@ struct FlowSlider:View {
         // Keep following a press while disabled. Otherwise turning the slider back on
         // under a held button would start a second edit. `drag` checks `enabled`.
         .environment(\.isEnabled,true)
-        .frame(minWidth:80,idealHeight:36,maxHeight:36)
-        .overlay { if focused { RoundedRectangle(cornerRadius:6).strokeBorder(Ink.accent(scheme),lineWidth:2).padding(.horizontal,-6) } }
-        .opacity(enabled ? 1:0.42)
+        .frame(minWidth:80,idealHeight:36,maxHeight:face == nil ? 36:.infinity)
+        .overlay { if focused { RoundedRectangle(cornerRadius:6).strokeBorder(Ink.accent(scheme),lineWidth:2).padding(.horizontal,face == nil ? -6:-3).padding(.vertical,face == nil ? 0:-3) } }
+        .opacity(enabled || !fades ? 1:0.42)
         .onHover { hover = $0 && enabled }
         // Like a native slider: takes the keyboard only with Keyboard navigation on.
         .focusable(enabled,interactions:.activate).focused($focused).focusEffectDisabled()
@@ -96,8 +109,8 @@ struct FlowSlider:View {
             guard enabled, !editing, press.modifiers.isDisjoint(with:[.command,.control,.option]) else { return .ignored }
             let move = step ?? span/16
             switch press.key {
-            case .rightArrow: nudge(mirrored ? -move:move)
-            case .leftArrow: nudge(mirrored ? move:-move)
+            case .rightArrow: nudge(mirrored && face == nil ? -move:move)
+            case .leftArrow: nudge(mirrored && face == nil ? move:-move)
             case .upArrow: nudge(move)
             case .downArrow: nudge(-move)
             case .home: value = range.lowerBound

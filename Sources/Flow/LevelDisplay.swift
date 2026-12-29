@@ -146,21 +146,22 @@ struct LevelSlab: View {
 
     private var quiet: Bool { note.warning || note.reading?.muted == true }
     private var warm: Bool { note.reading?.warm == true }
-    private var block: Color { quiet ? Color(rgb:scheme == .dark ? 0x4a4a44:0x3d3d38):warm ? Ink.amber:Ink.action }
-    private var fold: Color { quiet ? Color(rgb:scheme == .dark ? 0x6a6a62:0x1f1f1c):warm ? Ink.ember:Ink.fold }
+    private var block: Color { quiet ? Color(rgb:scheme == .dark ? 0x3f4579:0x343a6b):warm ? Ink.amber:Ink.action }
+    private var fold: Color { quiet ? Color(rgb:scheme == .dark ? 0x5d649e:0x1a1c44):warm ? Ink.ember:Ink.fold }
 
     var body: some View {
         let shape = Cut(radius:15), size = note.size
-        HStack(spacing:0) {
-            head.frame(width:size.height,height:size.height)
-            Group {
-                if let reading = note.reading { level(reading).transition(.opacity) }
-                else { words.transition(.opacity) }
-            }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
+        Group {
+            if let reading = note.reading { level(reading).transition(.opacity) }
+            else {
+                HStack(spacing:0) {
+                    head.frame(width:size.height,height:size.height)
+                    words.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
+                }.background { paper }.transition(.opacity)
+            }
         }
         .frame(width:size.width,height:size.height)
-        .background { paper }
-        .overlay(shape.strokeBorder(contrast == .increased ? Color.primary.opacity(0.7):Ink.line(scheme),lineWidth:contrast == .increased ? 1.5:1))
+        .overlay { if contrast == .increased { shape.strokeBorder(Color.primary.opacity(0.7),lineWidth:1.5) } }
         // The only shadow: plain, low and neutral, so the slab lifts off the page.
         .background { shape.fill(Ink.card(scheme)).shadow(color:.black.opacity(scheme == .dark ? 0.42:0.2),radius:9,y:4) }
         .animation(still ? nil:Ink.glide,value:note.size)
@@ -184,35 +185,36 @@ struct LevelSlab: View {
         return ZStack {
             Image(systemName:note.symbol,variableValue:note.reading?.kind == .volume ? note.reading?.value:nil)
                 .font(.system(size:side*(note.reading == nil ? 0.36:0.34),weight:.bold))
-                .foregroundStyle(warm ? Color(rgb:0x2a1400):Color.white)
+                .foregroundStyle(warm ? Color(rgb:0x0c0d2b):Color.white)
                 .id(note.symbol).transition(.scale(scale:0.7).combined(with:.opacity))
         }.animation(still ? nil:Ink.quick,value:note.symbol)
             .padding(.trailing,side*0.16)
     }
 
+    /// The slab is the level. Its pieces fill it from the icon to the cut.
     private func level(_ reading: LevelReading) -> some View {
-        VStack(alignment:.leading,spacing:5) {
-            HStack(alignment:.firstTextBaseline,spacing:8) {
-                Text(note.title).font(.system(size:15,weight:.semibold)).lineLimit(1)
-                if note.preview { tag("Lift to apply") }
-                else if let limit = reading.limit { tag(limit) }
+        LevelBlock(value:reading.value,warm:reading.warm,muted:reading.muted,waiting:note.preview,still:still,
+                   grip:5,shape:Block(trailing:true,radius:15)) { tone in
+            HStack(spacing:14) {
+                Text(Image(systemName:note.symbol,variableValue:reading.kind == .volume ? reading.value:nil))
+                    .font(.system(size:26,weight:.bold)).fixedSize().frame(width:44)
+                    .id(note.symbol).transition(.scale(scale:0.7).combined(with:.opacity))
+                    .animation(still ? nil:Ink.quick,value:note.symbol)
+                VStack(alignment:.leading,spacing:1) {
+                    Text(note.title).font(.system(size:16,weight:.bold)).lineLimit(1)
+                    if let hint = note.preview ? "Lift to apply":reading.limit {
+                        Text(hint).font(.system(size:12.5,weight:.semibold)).lineLimit(1)
+                    }
+                }
                 Spacer(minLength:0)
                 HStack(alignment:.firstTextBaseline,spacing:1) {
-                    Text("\(reading.percent)").font(Ink.title(30).monospacedDigit())
+                    Text("\(reading.percent)").font(Ink.title(44).monospacedDigit())
                         .contentTransition(still ? .identity:.numericText(value:Double(reading.percent)))
-                    Text("%").font(Ink.title(15)).foregroundStyle(Color.soft)
-                }.foregroundStyle(reading.muted ? Color.soft:.primary)
+                    Text("%").font(Ink.title(19))
+                }.lineLimit(1).fixedSize().foregroundStyle(tone.end)
                     .animation(still ? nil:Ink.quick,value:reading.percent)
-            }.frame(height:32)
-            PaperLevel(value:reading.value,warm:reading.warm,muted:reading.muted,waiting:note.preview,still:still)
-                .frame(height:24).padding(.trailing,9)
-        }.padding(.leading,4).padding(.trailing,22)
-    }
-
-    private func tag(_ text: String) -> some View {
-        Text(text).font(.system(size:11,weight:.bold)).lineLimit(1).fixedSize()
-            .padding(.leading,7).padding(.trailing,10).frame(height:19)
-            .background(Ink.raised(scheme),in:Cut(radius:5))
+            }.foregroundStyle(tone.start).padding(.leading,20).padding(.trailing,30)
+        }
     }
 
     private var words: some View {
@@ -237,10 +239,9 @@ struct LevelFace: View {
     static let margin: CGFloat = 24
     @ObservedObject var state: LevelState
     var body: some View {
-        let edge: UnitPoint = state.top ? .top:.bottom
+        // Move without scaling, so text and edges stay sharp on the way in.
         LevelSlab(note:state.note,still:state.still)
-            .scaleEffect(state.shown || state.still ? 1:0.96,anchor:edge)
-            .offset(y:state.shown || state.still ? 0:state.top ? -10:10)
+            .offset(y:state.shown || state.still ? 0:state.top ? -14:14)
             .opacity(state.shown ? 1:0)
             .padding(Self.margin)
             .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:state.top ? .top:.bottom)

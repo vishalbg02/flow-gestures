@@ -158,7 +158,7 @@ private struct LessonPad: View {
     @Environment(\.scenePhase) private var phase
     @State private var progress = 0.0
     private func marker(turned:Bool,lift:Bool,invalid:Bool) -> some View {
-        let color:Color = invalid ? Ink.amber : turned ? .green : Ink.azure
+        let color:Color = invalid ? Ink.amber : turned ? Ink.cyan : Ink.azure
         return Circle().fill(color).frame(width:lift ? 25 : 17,height:lift ? 25 : 17)
             .overlay(Circle().stroke(.white,lineWidth:2))
             .overlay {

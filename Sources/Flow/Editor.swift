@@ -258,7 +258,7 @@ struct Editor: View {
             Text("Option can change drag behavior. Control can open a context menu. Shift or Command can extend selection. Fn may activate system shortcuts. Test your key in each app before enabling gestures.").font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
             slider("Sensitivity",$value.sensitivity,0.5...2,"Higher values change the level more for the same slide. Custom edge settings take priority.")
             PaperSwitch(title:"Use 64 steps instead of 16",value:$value.precise)
-                .help("Use smaller steps for finer control of volume and brightness.")
+                .help("Use smaller steps when volume and brightness are set on lift. Live slides are always smooth.")
             PaperSwitch(title:"Flip vertical direction",value:$value.flip)
                 .help("Reverse what moving up and down does on the left and right edges.")
             PaperSwitch(title:"Reverse track and skip swipes",value:$value.reverse)

@@ -25,8 +25,8 @@ struct TurnGuide: View {
             let w = g.size.width, h = g.size.height
             let first = CGPoint(x:points[0].x*w,y:(1-points[0].y)*h)
             let last = CGPoint(x:points[points.count-1].x*w,y:(1-points[points.count-1].y)*h)
-            let color = Color(rgb:scheme == .light ? 0x161614:0xfdfcf8)
-            let paper = Color(rgb:scheme == .light ? 0xf3f0e8:0x2a2a26)
+            let color = Color(rgb:scheme == .light ? 0x0c0d2b:0xffffff)
+            let paper = Color(rgb:scheme == .light ? 0xe9ecfb:0x1d2047)
             let line = Path { path in
                 path.move(to:first)
                 path.addLine(to:edge.vertical ? CGPoint(x:last.x,y:first.y) : CGPoint(x:first.x,y:last.y))

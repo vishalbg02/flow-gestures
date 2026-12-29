@@ -251,6 +251,8 @@ private struct SystemSoundDriver: SoundDriver {
     /// The widest step macOS itself uses. A settled output within one step of
     /// the request rounded it. Anything farther away ignored the request.
     static let coarsestStep = 1.0/16
+    /// The output that last rounded a request. Fine steps would only make it wait.
+    private(set) var coarse: AudioDeviceID?
 
     private func verify(_ change: SoundChange, from original: SoundSnapshot, settled: Bool = false, verified: ((SoundSnapshot) -> Void)?) -> Bool {
         do {
@@ -266,6 +268,10 @@ private struct SystemSoundDriver: SoundDriver {
             case .mute(let expected):
                 guard actual.value == original.value else { throw SoundFailure.unverified }
                 guard actual.muted == expected else { return false }
+            }
+            if case .level(let level) = change {
+                if abs(level-actual.value) >= 0.002 { coarse = actual.device }
+                else if coarse == actual.device, (level*16).rounded() != level*16 { coarse = nil }
             }
             current = actual
             status = actual.summary

@@ -499,7 +499,8 @@ extension Workspace {
                 guard source == target else { return }
                 motion.renew(now)
             }
-            let level = LiveRoute.level(base:base,change:change,precise:router.precise,minimum:volume ? 0:levelDriver.minimum)
+            let level = LiveRoute.liveLevel(base:base,change:router.eased(change),coarse:volume && owner.sound.coarse == soundBase?.device,
+                                            minimum:volume ? 0:levelDriver.minimum)
             let active = stroke ?? LevelStroke(sound:volume ? soundBase:nil,screen:volume ? nil:baseline)
             stroke = active
             guard active.requested != level, owner.liveTarget == target else { return }
@@ -515,7 +516,7 @@ extension Workspace {
                 if target.inControls { owner.gestureHint = volume ? owner.sound.status : owner.controlNote }
                 return
             }
-            if (volume ? active.sound != nil : active.screen != nil) && abs(level-previous) > 0.0001 {
+            if (volume ? active.sound != nil : active.screen != nil) && LevelPreview.crossesStep(from:previous,to:level,base:base,minimum:volume ? 0:levelDriver.minimum) {
                 pulse(.step,config:owner.config)
             }
             return
@@ -547,6 +548,12 @@ extension Workspace {
 struct LevelPreview: Equatable {
     let level: Double
     var percent: Int { Int((level*100).rounded()) }
+    /// Live levels move in fine steps. Feel one tick for every 1/16, and at the ends.
+    static func crossesStep(from previous: Double,to level: Double,base: Double,minimum: Double) -> Bool {
+        guard abs(level-previous) > 0.0001 else { return false }
+        func step(_ value: Double) -> Int { Int(((value-base)*16).rounded(.towardZero)) }
+        return step(previous) != step(level) || level >= 1 || level <= minimum
+    }
     func shouldTick(from previous: Double) -> Bool { abs(level-previous) > 0.0001 }
 }
 

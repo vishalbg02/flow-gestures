@@ -57,11 +57,11 @@ struct FeedbackSettings: View {
             }
         }
         PaperSection(title:"Accuracy") {
-            PreferenceSwitch(title:"Fine adjustments",detail:"Use smaller steps for volume and brightness.",value:toggle(\.precise))
+            PreferenceSwitch(title:"Fine adjustments",detail:"Use smaller steps when levels are set on lift. Live slides are always smooth.",value:toggle(\.precise))
             let supportsChord = m.config.profiles.contains { !m.config.precisionEdges(in:$0.id).isEmpty }
             if supportsChord || m.config.precisionChord == true {
-                    PreferenceSwitch(title:"Use Shift + Option for fine adjustments",
-                    detail:supportsChord ? "Hold both keys during slides that use Shift or Option." : "Choose Shift or Option for a volume or brightness gesture first.",
+                    PreferenceSwitch(title:"Use Shift + Option to go slower",
+                    detail:supportsChord ? "Hold both keys to move the level at half speed during slides that use Shift or Option." : "Choose Shift or Option for a volume or brightness gesture first.",
                     value:Binding(get:{m.config.precisionChord == true},set:{ flag in
                         var next = m.config; next.precisionChord = flag; m.commit(next)
                     }))

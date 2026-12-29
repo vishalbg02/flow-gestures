@@ -2,7 +2,7 @@ import SwiftUI
 import FlowCore
 
 extension Color {
-    static let flow = Color(rgb:0x0a78ff)
+    static let flow = Color(rgb:0x1b3df5)
     static let panel = Color(nsColor:.controlBackgroundColor)
 }
 struct Card<Content:View>: View {

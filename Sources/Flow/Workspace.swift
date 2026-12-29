@@ -228,6 +228,7 @@ enum Page: String, CaseIterable, Identifiable {
     func launch() {
         guard !started else { return }
         started = true
+        if preferences === UserDefaults.standard { OneCopy.replaceOlder() }
         KeyStroke.layoutName = { code in MainActor.assumeIsolated { SystemCommands.layoutName(code) } }
         restoreLiveAtLaunch()
         SetupCoordinator.launch(self)
