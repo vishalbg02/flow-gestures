@@ -394,7 +394,7 @@ import FlowCore
         if !guided {
             if !wasDown && occupied {
                 startLevel = level; observedMulti = false; observedDrag = false; proposed = nil
-                observedStart = f.count == 1 ? Recognizer().zone(f,config) : nil
+                observedStart = f.count == 1 ? Recognizer().zone(f,config,corners:selectedEdge.isCorner ? [selectedEdge]:[]) : nil
             }
             observedMulti = observedMulti || f.count > 1
             observedDrag = observedDrag || button
@@ -404,7 +404,7 @@ import FlowCore
             } else if checking && !occupied && wasDown { settleCheck() }
             return
         }
-        let hit = detector.receive(f,config:config,held:held,recent:fresh,button:button,turn:inward)
+        let hit = detector.receive(f,config:config,held:held,recent:fresh,button:button,turn:inward,start:observedStart)
         if guided && occupied {
             round.observe(f,held:held,recent:fresh,button:button,detection:hit)
         }
@@ -502,7 +502,7 @@ import FlowCore
             reachedBend = reachedBend || rehearsal.turnReady
             if observedStart != selectedEdge || rehearsal.cancelled || observedDrag || observedMulti {
                 turnCue = .retry
-            } else if proposed == nil && config.tuning(for:selectedEdge,app:app).reachedSlide(rehearsal.travel) && correct {
+            } else if proposed == nil && config.tuning(for:selectedEdge,app:app).reachedSlide(rehearsal.travel,selectedEdge) && correct {
                 turnCue = .lift
             } else {
                 turnCue = rehearsal.turnReady ? .vertical : .inward

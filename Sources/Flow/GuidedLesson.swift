@@ -60,7 +60,7 @@ struct GuidedLesson {
         if route.tuning.isEasy { return "Touch right at the \(route.trigger.rawValue.lowercased()) and slide along it." }
         let location: String
         switch route.trigger {
-        case .corner: location = "top-right corner"
+        case .corner, .topLeft, .bottomLeft, .bottomRight: location = route.trigger.spot
         case .media: location = "bottom center"
         default: location = "middle of the " + route.trigger.rawValue.lowercased()
         }
@@ -92,7 +92,7 @@ struct GuidedLesson {
         if !down && !touching { return nil }
         let selected = route.trigger
         if !down {
-            let zone = Recognizer().zone(frame,config)
+            let zone = Recognizer().zone(frame,config,corners:config.corners(app:app,pinned:pin,press:keys))
             correctStart = zone == (selected == .media ? .bottom : selected)
             if route.tuning.isEasy, !route.trigger.doubleTap, !Recognizer.insideEasy(frame,edge:selected) { correctStart = false }
             if selected == .media, route.tuning.key != nil, !route.tuning.fresh, !(0.25...0.75).contains(frame.x) {
@@ -105,7 +105,9 @@ struct GuidedLesson {
         let point = frame.count == 1 ? CGPoint(x:min(1,max(0,frame.x)),y:1-min(1,max(0,frame.y))) : nil
         if !touching, correctStart, effect != nil, router.matched == selected {
             if var measured = calibration {
-                measured.add(router.travel)
+                guard measured.add(router.travel) else {
+                    return LessonFeedback(phase:.retry,text:"Slide a little farther. " + start)
+                }
                 calibration = measured
                 guard measured.complete else {
                     return LessonFeedback(phase:.ready,text:"Measured. " + start)
@@ -144,7 +146,7 @@ struct GuidedLesson {
             }
             return LessonFeedback(phase:.moving,text:tapAt != nil ? "Lift to finish the second tap." : "Tap twice lightly in the same spot.",point:point)
         }
-        if touching && !router.cancelled && route.tuning.reachedSlide(router.travel) {
+        if touching && !router.cancelled && route.reachedSlide(router.travel) {
             // Do not cut a measured slide short.
             return LessonFeedback(phase:.moving,text:calibration == nil ? "Lift now to finish." : "Lift when this feels like a full slide.",point:point)
         }

@@ -11,6 +11,13 @@ package struct EasyMode: Codable, Equatable {
     }
     package fileprivate(set) var saved: [Saved]
 
+    func swappingSides() -> Self {
+        Self(saved:saved.map { item in
+            let edge: Trigger = item.edge == .left ? .right:item.edge == .right ? .left:item.edge
+            return Saved(app:item.app,edge:edge,before:item.before,gain:item.gain)
+        })
+    }
+
     /// Turning Easy off must always lead back to a real earlier movement.
     var valid: Bool {
         Set(saved.map { $0.app + "\n" + $0.edge.rawValue }).count == saved.count && saved.allSatisfy {

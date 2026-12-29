@@ -25,6 +25,7 @@ final class CommandDriverTests: XCTestCase {
 
     @MainActor private func model(_ calls: Calls, trusted: Bool = true, controls: Bool = false,
                                   defaults: UserDefaults? = nil) throws -> (Workspace,LiveTarget) {
+        _ = NSApplication.shared
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let m = Workspace(file:file,preferences:defaults)
         m.config.hud = false
@@ -64,6 +65,23 @@ final class CommandDriverTests: XCTestCase {
             XCTAssertTrue(own.lastAction.hasSuffix("Use this gesture in another app"))
         }
         XCTAssertTrue(blocked.keys.isEmpty && blocked.moves.isEmpty)
+    }
+
+    @MainActor func testMacActionsRunOnceAndReportProblems() async throws {
+        for controls in [false,true] {
+            let (m,target) = try model(Calls(),trusted:false,controls:controls)
+            var ran = [Action]()
+            for action in [Action.overview,.windows,.reveal,.screenshot,.lock] {
+                m.commands.system = { ran.append($0); return nil }
+                m.perform(.system(action),from:target,trigger:.topLeft,baseline:nil)
+                XCTAssertEqual(ran.last,action)
+                XCTAssertTrue(m.lastAction.hasSuffix(action.rawValue))
+            }
+            XCTAssertEqual(ran.count,5)
+            m.commands.system = { _ in CommandDriver.accessNote }
+            m.perform(.system(.lock),from:target,trigger:.topLeft,baseline:nil)
+            XCTAssertTrue(m.lastAction.hasSuffix(CommandDriver.accessNote))
+        }
     }
 
     @MainActor func testShortcutRunsOnlyAfterApprovalAndApprovalStaysLocal() async throws {

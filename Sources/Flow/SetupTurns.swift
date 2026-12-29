@@ -113,14 +113,14 @@ struct WelcomeTrackpad: View {
     private func taps(_ step:Double) -> some View {
         GeometryReader { geo in
             let inset = min(config.width * 0.65, 0.08)
-            let x = (edge == .corner ? 1-inset : 0.5) * geo.size.width
-            let y = (edge == .corner ? inset : 1-inset) * geo.size.height
+            let x = (edge.isCorner ? (edge.onRight ? 1-inset:inset) : 0.5) * geo.size.width
+            let y = (edge.onTop ? inset : 1-inset) * geo.size.height
             let beat = step >= 14 ? step-14 : step-5
             let pulse = !still && beat >= 0 && beat < 9 ? beat/9 : 1
             Text("×2")
                 .font(.system(size:13,weight:.heavy)).foregroundStyle(ink)
                 .padding(.horizontal,5).background(paper,in:RoundedRectangle(cornerRadius:4))
-                .position(x:x-34,y:edge == .corner ? max(y,14) : min(y,geo.size.height-14))
+                .position(x:edge.isCorner && !edge.onRight ? x+34:x-34,y:edge.onTop ? max(y,14) : min(y,geo.size.height-14))
             Circle().fill(paper).frame(width:26,height:26).position(x:x,y:y)
             Circle().stroke(ink.opacity(1-pulse),lineWidth:2.5)
                 .frame(width:14+pulse*17,height:14+pulse*17).position(x:x,y:y)

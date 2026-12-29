@@ -90,7 +90,8 @@ extension Trigger {
         let all: [(String,[Action])] = [
             ("Levels",[.volume,.mute,.mic,.brightness,.keylight]),
             ("Media",[.tracks,.seek,.play]),
-            ("Apps & windows",[.tools,.apps,.desktops,.window,.zoom]),
+            ("Apps & windows",[.tools,.apps,.desktops,.window,.zoom,.overview,.windows,.reveal]),
+            ("Mac",[.screenshot,.lock]),
             ("Custom",[.keys,.shortcut]),
             ("Off",[.off])
         ]
@@ -127,13 +128,15 @@ extension Action {
         case .window: "Window"
         case .keys: "Keys"
         case .shortcut: "Shortcut"
+        case .overview: "Overview"
+        case .reveal: "Desktop"
         default: rawValue
         }
     }
     /// These follow the finger. Every other action happens once, on lift.
     package var isLevel: Bool { self == .volume || self == .brightness || self == .keylight }
     /// Pressing keys and moving windows needs Accessibility access.
-    package var needsAccess: Bool { [.zoom,.keys,.desktops,.window].contains(self) }
+    package var needsAccess: Bool { [.zoom,.keys,.desktops,.window,.lock].contains(self) }
     package var needsDetail: Bool { self == .keys || self == .shortcut }
     package var summary: String {
         switch self {
@@ -150,6 +153,9 @@ extension Action {
         case .keys: "press keys you chose"
         case .shortcut: "run Apple Shortcuts"
         case .tools: "show Quick Tools"
+        case .overview, .windows, .reveal: "show your windows or desktop"
+        case .screenshot: "take screenshots"
+        case .lock: "lock the screen"
         case .off: ""
         }
     }
@@ -164,6 +170,7 @@ extension LiveEffect {
         case .keylight(let d): d > 0 ? "Keyboard light increases" : "Keyboard light decreases"
         case .mute: "Mute toggles"
         case .microphone: "Microphone mute toggles"
+        case .system(let action): action.rawValue
         case .media(let command): command.title
         case .tools: "Quick Tools appears"
         case .keys(let stroke):

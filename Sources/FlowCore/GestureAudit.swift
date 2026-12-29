@@ -23,7 +23,7 @@ package struct GestureAudit:Identifiable {
     package init(_ profile:Profile, config:Config, pinned:String? = nil) {
         id = profile.id
         name = profile.name
-        rows = (Studio.edges + [.corner,.media]).map { edge in
+        rows = (Studio.edges + Studio.taps(config,app:profile.id,pinned:pinned)).map { edge in
             let route = LiveRoute(edge,config:config,app:profile.id,pinned:pinned,soundEnabled:true)
             let action = route.match.action
             let rule = route.match.reason + (action == .off ? "" : " · " + route.instruction)
@@ -104,8 +104,8 @@ package struct GestureAudit:Identifiable {
         router.sample(.clear,at:0,button:false)
         router.sample(key,at:0.95,button:false)
         let inset = config.width*0.35
-        let x = route.trigger == .corner ? 1-inset : 0.5
-        let y = route.trigger == .corner ? 1-inset : inset
+        let x = route.trigger.isCorner ? (route.trigger.onRight ? 1-inset:inset) : 0.5
+        let y = route.trigger.onTop ? 1-inset : inset
         var hits = [Trigger]()
         for time in trial == .single ? [1.0] : [1.0,trial == .late ? 1.6 : 1.18] {
             let frames = [Frame(time,x,y),Frame(time+0.03,x-(trial == .drift ? 0.04:0),y,count:trial == .multiple ? 2:1),

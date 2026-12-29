@@ -1,6 +1,29 @@
 import SwiftUI
 import FlowCore
 
+extension Trigger {
+    /// Where a double tap belongs, in the middle of a sentence.
+    var spot: String {
+        switch self {
+        case .corner: "top-right corner"
+        case .topLeft: "top-left corner"
+        case .bottomLeft: "bottom-left corner"
+        case .bottomRight: "bottom-right corner"
+        default: "bottom center"
+        }
+    }
+    /// The same place on a small label.
+    var place: String {
+        switch self {
+        case .corner: "Top right"
+        case .topLeft: "Top left"
+        case .bottomLeft: "Bottom left"
+        case .bottomRight: "Bottom right"
+        default: "Bottom"
+        }
+    }
+}
+
 extension LiveRoute {
     var inwardDirection: String {
         switch trigger {
@@ -23,7 +46,7 @@ extension LiveRoute {
         var steps = [String]()
         if let key = tuning.key { steps.append(tuning.fresh ? "Press and hold \(key.rawValue)":"Hold \(key.rawValue)") }
         if trigger.doubleTap {
-            return steps + [trigger == .corner ? "Tap the top-right corner twice":"Tap the bottom center twice"]
+            return steps + ["Tap the \(trigger.spot) twice"]
         }
         let level = match.action.isLevel, more = trigger.vertical ? "up":"right", less = trigger.vertical ? "down":"left"
         let turned = flipped && trigger.vertical
@@ -82,7 +105,7 @@ struct PadEdges: View {
         if action == .off { return Ink.line(scheme) }
         if action.warm { return Ink.amber }
         switch edge {
-        case .right, .corner: return Ink.blue
+        case .right, .corner, .bottomRight: return Ink.blue
         case .bottom, .media: return Ink.azure
         default: return scheme == .dark ? Ink.cyan:Ink.indigo
         }
@@ -152,9 +175,12 @@ struct EdgeMap: View {
                     .allowsHitTesting(false)
                 if edge.doubleTap {
                     VStack(spacing:0) {
-                        HStack { Spacer(); padButton(.corner) }
+                        HStack { padButton(.topLeft); Spacer(minLength:0); padButton(.corner) }
                         Spacer(minLength:0)
-                        padButton(.media)
+                        HStack(spacing:0) {
+                            padButton(.bottomLeft); Spacer(minLength:0)
+                            padButton(.media); Spacer(minLength:0); padButton(.bottomRight)
+                        }
                     }
                 } else {
                     VStack(spacing:0) {
@@ -195,7 +221,7 @@ struct EdgeMap: View {
             .overlay(Cut(radius:7).strokeBorder(active ? .clear:Ink.line(scheme),lineWidth:1))
             .padding(7)
             .padding(.top,active && item.vertical ? 68:0)
-            .padding(.trailing,active && !item.vertical ? (item == .corner ? 72:104):0)
+            .padding(.trailing,active && !item.vertical ? (item == .media ? 104:item.onRight ? 72:0):0)
             .contentShape(Rectangle())
             .animation(still ? nil:Ink.quick,value:hover)
         }.buttonStyle(.plain)
@@ -221,9 +247,12 @@ struct EdgeMap: View {
                     .clipShape(RoundedRectangle(cornerRadius:13,style:.continuous)).padding(1)
                 if edge.doubleTap {
                     VStack(spacing:0) {
-                        HStack { Spacer(); target(.corner) }
+                        HStack { target(.topLeft); Spacer(minLength:0); target(.corner) }
                         Spacer()
-                        target(.media)
+                        HStack(spacing:0) {
+                            target(.bottomLeft); Spacer(minLength:0)
+                            target(.media); Spacer(minLength:0); target(.bottomRight)
+                        }
                     }
                 } else {
                     VStack { target(.top); Spacer(); target(.bottom) }
@@ -257,7 +286,11 @@ struct EdgeMap: View {
         let match = config.resolve(item,app:app,pinned:pin)
         let action = match.action
         return Button { edge = item } label: {
-            Label(item.doubleTap ? (item == .corner ? "Top right":"Bottom") : action.shortName,systemImage:action.icon)
+            HStack(spacing:6) {
+                Image(systemName:action.icon)
+                // Five taps share the small pad. Only the chosen one spells out its place.
+                if !item.doubleTap || !compact || active { Text(item.doubleTap ? item.place:action.shortName).lineLimit(1).fixedSize() }
+            }
                 .font(.system(size:compact ? 12:13,weight:.semibold))
                 .padding(.vertical,compact ? 5:8).padding(.leading,8).padding(.trailing,13)
                 .foregroundStyle(active ? (action.warm ? LevelTone.ink:.white):Color.primary)

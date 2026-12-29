@@ -45,7 +45,7 @@ final class ReleaseChecks: XCTestCase {
                     }
                     let motion:Movement = i < 2 || i >= 5 ? .turn : .straight
                     var frames = motion.frames(edge:.right,up:i != 1,config:c).enumerated().map { index,f in
-                        Frame(1+f.time,f.x,f.y,count:i == 4 ? 2:1,area:i == 5 && index > 26 ? 35:9)
+                        Frame(1+f.time,f.x,f.y,count:i == 4 ? 2:1,area:i == 5 && index > 26 ? 380:57)
                     }
                     frames.append(Frame(1.82,0,0,count:0))
                     session.checkFixture(frames,modifier:i == 3 ? .one(.option) : .clear,drag:i == 6)

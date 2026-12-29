@@ -1,4 +1,4 @@
-# FLOW 0.17.0 source inventory
+# FLOW 0.18.0 source inventory
 
 Updated for the app at `6bd757d`. Use this inventory when deciding what can be distributed and when investigating missing functionality on another Mac. The root license and artwork permissions remain open. This inventory does not grant redistribution rights.
 

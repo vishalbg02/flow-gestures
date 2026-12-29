@@ -41,7 +41,7 @@ package struct Calibration: Equatable {
 
     /// Only finished slides belong here. Reject anything the recognizer would call too short.
     @discardableResult package mutating func add(_ travel: Double) -> Bool {
-        guard !complete, travel.isFinite, abs(travel) <= 1, mode.reachedSlide(travel) else { return false }
+        guard !complete, travel.isFinite, abs(travel) <= 1, mode.reachedSlide(travel,edge) else { return false }
         travels.append(abs(travel))
         return true
     }

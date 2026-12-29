@@ -72,7 +72,9 @@ expect_failure "Missing profile" 'Usage:' "$notarize" "$APP"
 expect_failure "Credential option" 'Usage:' "$notarize" --password secret "$APP"
 expect_failure "Profile with an address" 'profile name' "$notarize" --profile me@example.org "$APP"
 expect_failure "Pasted app password" 'app-specific password' "$notarize" --profile abcd-efgh-ijkl-mnop "$APP"
-if "$notarize" --profile abcd-efgh-ijkl-mnop "$APP" 2>&1 | grep -q abcd-efgh; then echo "FAIL repeated a password" >&2; exit 1; fi
+# Read the whole output first. A pipe that grep closes early can hide a match.
+"$notarize" --profile abcd-efgh-ijkl-mnop "$APP" >"$work/output" 2>&1 || true
+if grep -q abcd-efgh "$work/output"; then echo "FAIL repeated a password" >&2; exit 1; fi
 expect_failure "Relative path" 'absolute path' "$notarize" --profile flow build/FLOW.app
 expect_failure "Missing app" 'No app bundle' "$notarize" --profile flow "$work/none/FLOW.app"
 for tool in notarytool stapler; do
@@ -85,7 +87,8 @@ expect_failure "Unsigned app" 'Sign and check' "$notarize" --profile flow "$APP"
 never notarytool
 
 reset
-"$notarize" --dry-run --profile flow "$APP" | grep -Fq 'nothing was sent to Apple'
+"$notarize" --dry-run --profile flow "$APP" >"$work/output"
+grep -Fq 'nothing was sent to Apple' "$work/output"
 never notarytool; never stapler; never spctl
 [[ -z "$(ls "$work/repo/.build/notarize")" ]]
 echo "PASS dry run submits nothing"

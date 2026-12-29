@@ -11,7 +11,7 @@ struct PadPreview {
         case .volume, .brightness, .keylight, .zoom, .tracks, .seek, .apps, .desktops, .window: true
         case .keys: match.detail?.backward != nil
         case .tools: match.tools.count > 1
-        case .off, .play, .mute, .mic, .shortcut: false
+        case .off, .play, .mute, .mic, .shortcut, .overview, .windows, .reveal, .screenshot, .lock: false
         }
     }
 
@@ -34,7 +34,7 @@ struct PadPreview {
             return max(0,min(1,current + Double(direction) * 0.5))
         // One of two results. There is no level between them.
         case .zoom, .seek, .apps, .desktops, .window, .keys: return increasing ? 1 : 0
-        case .off, .play, .mute, .mic, .shortcut: return nil
+        case .off, .play, .mute, .mic, .shortcut, .overview, .windows, .reveal, .screenshot, .lock: return nil
         }
     }
 }
@@ -149,7 +149,7 @@ struct GestureStudio: View {
                     inspector(short)
                     HStack(spacing:10) {
                         Button("Double taps…",systemImage:"hand.tap") { m.edit() }
-                            .help("Choose actions for two taps in the top-right corner or at the bottom center.")
+                            .help("Choose actions for two taps in a corner or at the bottom center.")
                         Button("Trackpad area…",systemImage:"rectangle.dashed") { m.edit(); m.editorTab = 2 }
                             .help("Change where gestures can begin on the physical trackpad.")
                         Spacer()

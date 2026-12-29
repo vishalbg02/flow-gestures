@@ -67,7 +67,7 @@ struct CutTabs<Value:Hashable>:View {
             ForEach(options,id:\.value) { option in
                 let on = option.value == selection
                 Button { withAnimation(reduced ? nil:Ink.glide) { selection = option.value } } label: {
-                    Text(option.title).font(.system(size:13,weight:on ? .bold:.medium)).lineLimit(1)
+                    Text(option.title).font(.system(size:13,weight:on ? .bold:.medium)).lineLimit(1).minimumScaleFactor(wide ? 0.85:1)
                         .foregroundStyle(on ? Color.white:.primary)
                         .padding(.leading,12).padding(.trailing,16).frame(minHeight:28).frame(maxWidth:wide ? .infinity:nil)
                         .background { if on { Cut(radius:7).fill(Ink.action).matchedGeometryEffect(id:"on",in:space) } }

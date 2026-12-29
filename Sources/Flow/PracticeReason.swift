@@ -76,7 +76,7 @@ struct PracticeReason {
             conditions = (edge == .media ? "The bottom edge sets the tap key. " : "") +
                 "Use one finger. Tap twice in the same spot within 450 ms."
         } else {
-            let minimum = Int((tuning.minimumSlide * 100).rounded())
+            let minimum = Int((tuning.minimumSlide(edge) * 100).rounded())
             let axis = edge.vertical ? "height" : "width"
             let start: String
             if let band {

@@ -40,12 +40,14 @@ struct MenuContent: View {
     @Environment(\.colorScheme) private var scheme
     @State private var edge:Trigger = .right
     @State private var guideExpanded = false
+    @State private var tab: MenuTab
 
     private var still: Bool { reduced || m.reduce }
     private var accent: Color { Ink.accent(scheme) }
 
-    init(session: Session, initialEdge: Trigger = .right) {
+    init(session: Session, initialEdge: Trigger = .right, initialTab: MenuTab = .controls) {
         self.session = session
+        _tab = State(initialValue:initialTab)
         _edge = State(initialValue:initialEdge)
         _guideExpanded = State(initialValue:initialEdge != .right)
     }
@@ -106,17 +108,33 @@ struct MenuContent: View {
         inventory = nil
         clearLevels()
     }
+    /// The open panel holds gestures back, so close it as they start.
+    private func start() {
+        cancelReview()
+        m.startAgain()
+        guard m.live else { return }
+        dismiss()
+        m.menuPresented = false
+    }
     private func sessionButton() {
         guard m.menuPresented else { return }
         if m.live { cancelReview(); m.endLive(); return }
         if review != nil { cancelReview(); return }
-        if m.paused { if m.needsRecovery { show(.settings) } else { m.togglePause() }; return }
+        if m.paused { if m.needsRecovery { show(.settings) } else { resume() }; return }
         guard !busy else { return }
         if m.page.isPracticePage { show(.controls); return }
         if profile.excluded { show(.profiles); return }
+        if m.startedBefore { start(); return }
         guard let plan = MenuSession.snapshot(m,playback:Playback.available) else { show(.controls); return }
         clearLevels()
         review = plan
+    }
+
+    private func resume() {
+        m.togglePause()
+        guard m.live else { return }
+        dismiss()
+        m.menuPresented = false
     }
 
     private var headline:String {
@@ -192,8 +210,7 @@ struct MenuContent: View {
                                   controls:{ show(.controls) },confirm:{
                     guard review == plan,
                           plan.canStart(m,inventory:inventory,playback:Playback.available) else { return }
-                    cancelReview()
-                    m.enableLive()
+                    start()
                 }).task(id:plan) {
                     guard review == plan, plan.hasAction, MenuSession.snapshot(m,playback:Playback.available) == plan else { return }
                     let result = await HardwareInventory.check(Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ContactSource"))
@@ -212,7 +229,7 @@ struct MenuContent: View {
                 Spacer(minLength:4)
                 Button {
                     cancelReview()
-                    if m.needsRecovery { show(.settings) } else { m.togglePause() }
+                    if m.needsRecovery { show(.settings) } else { resume() }
                 } label: {
                     Label(m.needsRecovery ? "Recovery":m.paused ? "Resume":"Pause",
                           systemImage:m.paused ? "play.fill":"pause.fill")
@@ -230,6 +247,7 @@ struct MenuContent: View {
         }
         .animation(still ? nil:Ink.glide,value:edge)
         .onAppear { m.menuPresented = true; if !locked && m.canRefreshDevices { m.refreshDevices() } }
+        .background(PanelWatch { m.menuPresented = $0 })
         .onDisappear { m.menuPresented = false; guideExpanded = false; cancelReview() }
         .onChange(of:locked) { _,off in if off { cancelReview() } }
         .onChange(of:m.live) { _,_ in cancelReview() }
@@ -238,6 +256,30 @@ struct MenuContent: View {
     }
 
     @ViewBuilder private var panel:some View {
+        if !guideExpanded {
+            CutTabs("Menu section",MenuTab.allCases.map { ($0,$0.rawValue) },selection:$tab,wide:true)
+        }
+        if tab == .gestures && !guideExpanded {
+            MenuGestures(profile:profile,still:still,allowed:{ interactive && !profile.excluded },edit:editGesture)
+                .disabled(locked || profile.excluded)
+        } else if tab == .feel && !guideExpanded {
+            MenuFeel(allowed:{ interactive }).disabled(locked)
+        } else {
+            controls
+        }
+    }
+
+    private func editGesture(_ trigger: Trigger) {
+        guard interactive, !profile.excluded else { return }
+        edge = trigger
+        if trigger.doubleTap {
+            m.selected = profile.id
+            show(.profiles)
+            m.edit()
+        } else { show(.gestures) }
+    }
+
+    @ViewBuilder private var controls:some View {
         if !guideExpanded {
             VStack(spacing:6) {
                 brightnessRow
@@ -275,14 +317,7 @@ struct MenuContent: View {
             .help(guideExpanded ? "Show the controls again." : "See the movement for each gesture in the active profile.")
         if guideExpanded {
             EdgeMap(config:m.config,app:m.front,pin:m.pinned,edge:$edge,still:still,
-                    compact:true,canEdit:!locked && !profile.excluded) {
-                guard interactive, !profile.excluded else { return }
-                if edge.doubleTap {
-                    m.selected = profile.id
-                    show(.profiles)
-                    m.edit()
-                } else { show(.gestures) }
-            }
+                    compact:true,canEdit:!locked && !profile.excluded) { editGesture(edge) }
         }
     }
 
@@ -402,6 +437,31 @@ struct MenuContent: View {
                 }
             }.help(m.sound.status)
         }
+    }
+}
+
+/// Follows the panel's real window. A closed panel that never reports its
+/// disappearance would otherwise hold back every gesture.
+private struct PanelWatch: NSViewRepresentable {
+    let changed: (Bool) -> Void
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ view: Watcher, context: Context) { view.changed = changed }
+
+    final class Watcher: NSView {
+        var changed: ((Bool) -> Void)?
+        private var token: NSObjectProtocol?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let token { NotificationCenter.default.removeObserver(token); self.token = nil }
+            guard let window else { return }
+            token = NotificationCenter.default.addObserver(forName:NSWindow.didChangeOcclusionStateNotification,object:window,queue:.main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let window = self.window else { return }
+                    self.changed?(window.isVisible)
+                }
+            }
+        }
+        deinit { if let token { NotificationCenter.default.removeObserver(token) } }
     }
 }
 

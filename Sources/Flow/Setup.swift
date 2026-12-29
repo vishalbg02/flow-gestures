@@ -75,7 +75,7 @@ struct SetupView: View {
     @State private var replay = 0
     @State private var requested: Trigger?
     @State private var calibrating = false
-    private let edges: [Trigger] = [.right,.left,.top,.bottom,.corner,.media]
+    private var edges: [Trigger] { [.right,.left,.top,.bottom] + Studio.taps(m.config,app:m.front,pinned:m.pinned) }
     @Namespace private var picked
     private var selected: Trigger { m.lessonEdge }
     private var practising: Bool { m.lesson.running }

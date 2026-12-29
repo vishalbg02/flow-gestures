@@ -61,7 +61,7 @@ package struct SequenceAudit {
         var early = false
         let hold = Double(route.tuning.holdMS ?? 0)/1000
         for step in 0..<Int(ceil(hold / 0.02)) {
-            let frame = Frame(time+Double(step)*0.02,start.x,start.y,id:finger,area:9)
+            let frame = Frame(time+Double(step)*0.02,start.x,start.y,id:finger,area:57)
             if router.receive(frame,config:config,app:app,pinned:pin,current:key,soundEnabled:true) != nil { early = true }
         }
         // Movement supplies normalized geometry. Vary duration separately.
@@ -71,7 +71,7 @@ package struct SequenceAudit {
         for (index,point) in path.enumerated() {
             let late = index == interruption
             if late && fault == .pause { time += 0.15 }
-            let area:Double = fault == .palm && (index == interruption || index == interruption+1) ? 32 : 9
+            let area:Double = fault == .palm && (index == interruption || index == interruption+1) ? 380 : 57
             let frame = Frame(time+Double(index)*interval,point.x,point.y,
                               count:late && fault == .finger ? 2:1,id:finger,area:area)
             let current = late && fault == .key ? (key == .clear ? Press.one(.option):.clear) : key

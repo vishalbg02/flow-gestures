@@ -46,6 +46,7 @@ struct MenuSession: Equatable {
     static let triggers = Trigger.allCases.filter { $0 != .shortcut }
     var routes: [LiveRoute] {
         Self.triggers.map { LiveRoute($0,config:config,app:app,pinned:pin,soundEnabled:sound != nil) }
+            .filter { !Trigger.optional.contains($0.trigger) || $0.match.action != .off }
     }
     static func issue(_ action: Action, sound: Bool, display: Bool, playback: Bool,
                       access: Bool = SystemAccess.trusted()) -> String? {
@@ -54,8 +55,8 @@ struct MenuSession: Equatable {
         case .brightness: display ? nil : "No display control"
         case .play, .tracks, .seek: playback ? nil : "Player unavailable"
         case .keylight: KeyboardLight.available ? nil : "No keyboard light"
-        case .keys, .zoom, .desktops, .window: access ? nil : "Needs Accessibility access"
-        case .mic, .apps, .shortcut: nil
+        case .keys, .zoom, .desktops, .window, .lock: access ? nil : "Needs Accessibility access"
+        case .mic, .apps, .shortcut, .overview, .windows, .reveal, .screenshot: nil
         case .off: "Off"
         case .tools: nil
         }

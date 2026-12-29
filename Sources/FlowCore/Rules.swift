@@ -4,12 +4,19 @@ package enum Trigger: String, CaseIterable, Codable, Identifiable {
     case right = "Right edge", left = "Left edge", top = "Top edge"
     case bottom = "Bottom edge", corner = "Top-right double tap", media = "Bottom double tap"
     case shortcut = "Quick Tools"
+    case topLeft = "Top-left double tap", bottomLeft = "Bottom-left double tap", bottomRight = "Bottom-right double tap"
+    package static let corners: [Trigger] = [.corner,.topLeft,.bottomLeft,.bottomRight]
+    /// Files saved before 0.18 have no rule for these. They stay off.
+    package static let optional: Set<Trigger> = [.topLeft,.bottomLeft,.bottomRight]
+    package var isCorner: Bool { Self.corners.contains(self) }
+    package var onRight: Bool { self == .corner || self == .bottomRight }
+    package var onTop: Bool { self == .corner || self == .topLeft }
     package var id: String { rawValue }
     package var vertical: Bool { self == .left || self == .right }
-    package var doubleTap: Bool { self == .corner || self == .media }
+    package var doubleTap: Bool { isCorner || self == .media }
     package var choices: [Action] {
         if self == .shortcut { return [.tools, .off] }
-        if doubleTap { return [.mute, .mic, .play, .tools, .keys, .shortcut, .off] }
+        if doubleTap { return [.mute, .mic, .play, .tools, .overview, .windows, .reveal, .screenshot, .lock, .keys, .shortcut, .off] }
         return [.volume, .brightness, .keylight, .tracks, .seek, .tools, .apps, .desktops, .window, .zoom, .keys, .shortcut, .off]
     }
 }
@@ -19,6 +26,8 @@ package enum Action: String, Codable {
     case tracks = "Previous / next", play = "Play / pause", tools = "Quick Tools", off = "Disabled"
     case mic = "Mute microphone", keylight = "Keyboard light", seek = "Skip 15 seconds", apps = "Switch app"
     case desktops = "Switch desktop", window = "Arrange window", keys = "Press keys", shortcut = "Apple Shortcut"
+    case overview = "Mission Control", windows = "App windows", reveal = "Show desktop"
+    case screenshot = "Screenshot", lock = "Lock screen"
     package var icon: String {
         switch self {
         case .zoom: "plus.magnifyingglass"
@@ -36,6 +45,11 @@ package enum Action: String, Codable {
         case .window: "rectangle.lefthalf.filled"
         case .keys: "command"
         case .shortcut: "sparkles.rectangle.stack"
+        case .overview: "rectangle.3.group"
+        case .windows: "macwindow.on.rectangle"
+        case .reveal: "menubar.dock.rectangle"
+        case .screenshot: "camera.viewfinder"
+        case .lock: "lock.fill"
         case .off: "minus.circle"
         }
     }
@@ -177,7 +191,7 @@ package struct Config: Codable, Equatable {
     package var error: String? {
         guard version == 1, profiles.first?.id == "*", profiles.count <= 100,
               Set(profiles.map(\.id)).count == profiles.count, !profiles[0].excluded,
-              Trigger.allCases.allSatisfy({ profiles[0].bindings[$0] != nil }) else {
+              Trigger.allCases.allSatisfy({ Trigger.optional.contains($0) || profiles[0].bindings[$0] != nil }) else {
             return "Check the format, default rules and duplicate profiles."
         }
         guard (0.06...0.20).contains(width), (0...1).contains(start), (0...1).contains(end),

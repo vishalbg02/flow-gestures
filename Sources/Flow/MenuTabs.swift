@@ -1,0 +1,196 @@
+import AppKit
+import SwiftUI
+import FlowCore
+
+enum MenuTab: String, CaseIterable {
+    case controls = "Controls", gestures = "Gestures", feel = "Feel"
+}
+
+/// Change what each edge and corner does without leaving the menu bar.
+struct MenuGestures: View {
+    @EnvironmentObject private var m: Workspace
+    @Environment(\.colorScheme) private var scheme
+    let profile: Profile
+    let still: Bool
+    let allowed: () -> Bool
+    /// Actions with keys or a Shortcut to choose need the full editor.
+    let edit: (Trigger) -> Void
+    @State private var last: Trigger?
+
+    private func route(_ trigger: Trigger) -> LiveRoute {
+        LiveRoute(trigger,config:m.config,app:profile.id,pinned:nil,soundEnabled:true)
+    }
+    private func assign(_ action: Action, to trigger: Trigger) {
+        guard allowed() else { return }
+        var next = m.config
+        next.update(trigger,app:profile.id,action:action)
+        m.commit(next,quietly:true)
+        last = trigger
+    }
+
+    var body: some View {
+        VStack(spacing:8) {
+            VStack(spacing:0) {
+                HStack(spacing:6) { corner(.topLeft); picker(.top); corner(.corner) }
+                Spacer(minLength:8)
+                HStack(spacing:6) {
+                    picker(.left)
+                    Text(profile.id == "*" ? "All apps":profile.name).font(.system(size:12,weight:.semibold)).foregroundStyle(Ink.soft)
+                        .lineLimit(2).multilineTextAlignment(.center).frame(width:72)
+                    picker(.right)
+                }
+                Spacer(minLength:8)
+                HStack(spacing:6) { corner(.bottomLeft); picker(.bottom); corner(.bottomRight) }
+            }
+            .padding(9).frame(height:154).background(PadSlab(radius:14))
+            Text(hint).font(.system(size:12)).foregroundStyle(Ink.soft).lineLimit(2)
+                .frame(maxWidth:.infinity,minHeight:30,alignment:.topLeading).padding(.horizontal,4)
+            VStack(spacing:8) {
+                HStack {
+                    Text("Bottom double tap").font(.system(size:13,weight:.medium))
+                    Spacer()
+                    picker(.media).frame(width:158)
+                }
+                PaperSwitch(title:"Hold \(m.config.key.rawValue) for corner taps",value:Binding(get:{ needsKey },set:setKey))
+                    .help(needsKey ? "Keeps ordinary taps in a corner from doing anything.":"Slides without a key can’t start in a corner that has a double tap.")
+                HStack {
+                    Text("Left and right edges").font(.system(size:13,weight:.medium))
+                    Spacer()
+                    Button { if allowed() { m.commit(m.config.swappingSides(),quietly:true); last = .right } } label: {
+                        Label("Swap sides",systemImage:"arrow.left.arrow.right")
+                    }.buttonStyle(.quietSmall).help("Trade the left and right edges in every profile.")
+                }
+            }.font(.system(size:13,weight:.medium)).padding(12).background(FlowSurface(radius:12))
+        }
+    }
+
+    private var needsKey: Bool { m.config.tuning(for:.corner,app:"*").key != nil }
+    private func setKey(_ on: Bool) {
+        guard allowed() else { return }
+        var next = m.config
+        for corner in Trigger.corners {
+            next.update(corner,app:"*",tuning:Tuning(key:on ? next.key:nil,fresh:false,gain:1))
+            for index in next.profiles.indices.dropFirst() { next.profiles[index].tuning?[corner] = nil }
+        }
+        m.commit(next,quietly:true)
+    }
+
+    private var hint: String {
+        guard let last else { return "Choose an edge or corner to change what it does." }
+        let route = route(last), action = route.match.action
+        if action == .off { return "\(last.rawValue) is off." }
+        if let issue = MenuSession.issue(action,sound:m.sound.enabled,display:m.light != nil,playback:Playback.available) {
+            return "\(action.rawValue): \(issue)."
+        }
+        return "\(last.rawValue): " + route.movementHint
+    }
+
+    private func choices(_ trigger: Trigger, _ current: Action) -> some View {
+        Group {
+            ForEach(trigger.groups) { group in
+                Section(group.title) {
+                    ForEach(group.actions.filter { !$0.needsDetail || $0 == current },id:\.self) { action in
+                        Button { assign(action,to:trigger) } label: {
+                            Label(action.rawValue,systemImage:action == current ? "checkmark":action.icon)
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("More choices…") { edit(trigger) }
+        }
+    }
+    private func chip(_ trigger: Trigger, icon: Bool) -> some View {
+        let action = route(trigger).match.action, off = action == .off
+        return Menu { choices(trigger,action) } label: {
+            HStack(spacing:6) {
+                Image(systemName:off ? "plus":action.icon).font(.system(size:12,weight:.bold)).frame(width:16)
+                if !icon { Text(off ? "Off":action.shortName).font(.system(size:13,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.85) }
+            }
+            .foregroundStyle(off ? Ink.soft:action.warm ? LevelTone.ink:Color.white)
+            .padding(.leading,icon ? 8:9).padding(.trailing,icon ? 12:14).frame(height:32).frame(maxWidth:icon ? nil:.infinity)
+            .background(off ? Ink.card(scheme):action.warm ? Ink.amber:Ink.action,in:Cut(radius:8))
+            .overlay(Cut(radius:8).strokeBorder(off ? Ink.line(scheme):.clear,lineWidth:1))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .help(trigger.rawValue + " · " + action.rawValue)
+        .accessibilityLabel(trigger.rawValue).accessibilityValue(action.rawValue)
+    }
+    private func corner(_ trigger: Trigger) -> some View { chip(trigger,icon:true).fixedSize() }
+    private func picker(_ trigger: Trigger) -> some View { chip(trigger,icon:false) }
+}
+
+/// The settings people change by feel, next to the gestures they affect.
+struct MenuFeel: View {
+    @EnvironmentObject private var m: Workspace
+    let allowed: () -> Bool
+    @State private var login = false
+    @State private var problem = ""
+    var item = LoginItem()
+
+    private func change(_ edit: (inout Config) -> Void) {
+        guard allowed() else { return }
+        var next = m.config
+        edit(&next)
+        m.commit(next,quietly:true)
+    }
+    private func flag(_ key: WritableKeyPath<Config,Bool>) -> Binding<Bool> {
+        Binding(get:{ m.config[keyPath:key] },set:{ on in change { $0[keyPath:key] = on } })
+    }
+    private var haptics: Binding<String> {
+        Binding(get:{ m.config.haptics ? m.config.effectiveHapticStyle:"off" },set:{ style in
+            change {
+                $0.haptics = style != "off"
+                if style != "off" { $0.hapticStyle = style }
+            }
+            if style != "off" { m.feedback.tick(m.config) }
+        })
+    }
+    /// Only the four offered speeds light up. A custom one selects none.
+    static let speeds = [0.7,1,1.5,2]
+    private var speed: Binding<Double> {
+        Binding(get:{ m.config.speed(app:"*") ?? 0 },set:{ gain in
+            guard allowed() else { return }
+            m.commit(m.config.settingSpeed(gain),quietly:true)
+        })
+    }
+    private var reach: Binding<Double> {
+        Binding(get:{ m.config.start == 0 ? m.config.end:0 },set:{ end in change { $0.start = 0; $0.end = end } })
+    }
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:8) {
+            tabs("Slide speed",CutTabs("Slide speed",zip(Self.speeds,["Slow","Normal","Fast","Fastest"]).map { ($0,$1) },selection:speed,wide:true))
+            tabs("Haptics",CutTabs("Haptics",[("off","Off"),("light","Light"),("standard","Standard"),("strong","Strong")],selection:haptics,wide:true))
+            tabs("Part of the side edges in use, from the bottom",CutTabs("Active part of the side edges",[(1.0,"All"),(0.75,"¾"),(0.5,"½"),(0.25,"¼")],selection:reach,wide:true))
+            VStack(spacing:9) {
+                PaperSwitch(title:"Easy slides without a key",value:Binding(get:{ m.config.usesEasy },set:{ on in
+                    guard allowed() else { return }
+                    m.commit(m.config.settingEasy(on),quietly:true)
+                }))
+                PaperSwitch(title:"Keep the pointer still",value:Binding(get:{ m.keepsPointerStill && SystemAccess.trusted() },set:{ on in
+                    guard allowed() else { return }
+                    problem = on && !SystemAccess.trusted() ? CommandDriver.accessNote:""
+                    m.setPointerStill(on)
+                })).help("Hold the cursor in place while a slide changes a level.")
+                PaperSwitch(title:"Show levels on screen",value:flag(\.hud))
+                PaperSwitch(title:"Open at login",value:Binding(get:{ login },set:{ on in
+                    problem = ""
+                    do { try item.set(on) } catch { problem = "Couldn’t change Open at login." }
+                    login = item.on
+                }))
+                if !problem.isEmpty {
+                    Text(problem).font(.system(size:12)).foregroundStyle(.warning).frame(maxWidth:.infinity,alignment:.leading)
+                        .fixedSize(horizontal:false,vertical:true)
+                }
+            }.font(.system(size:13,weight:.medium)).padding(12).background(FlowSurface(radius:12))
+        }.onAppear { login = item.on }
+    }
+    private func tabs(_ title: String, _ control: some View) -> some View {
+        VStack(alignment:.leading,spacing:4) {
+            Text(title).font(.system(size:12,weight:.semibold)).foregroundStyle(Ink.soft).padding(.leading,4).accessibilityHidden(true)
+            control
+        }
+    }
+}

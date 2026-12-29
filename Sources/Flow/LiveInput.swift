@@ -52,6 +52,7 @@ extension Workspace {
     var sound: SoundSnapshot?
     var screen: ScreenLevel?
     var requested: Double?
+    var detents = Detents()
     init(sound: SoundSnapshot?,screen: ScreenLevel?) {
         self.sound = sound
         self.screen = screen
@@ -224,7 +225,8 @@ extension Workspace {
             else {
                 motion.close()
                 owner.stabilize = false
-                owner.notice = "Pointer stabilization unavailable. It needs Accessibility access and a built-in trackpad."
+                // It is on by default. Explain only when it was asked for.
+                if owner.asksPointerStill { owner.notice = "Pointer stabilization unavailable. It needs Accessibility access and a built-in trackpad." }
             }
         }
         let id = token
@@ -461,7 +463,7 @@ extension Workspace {
         if !wasDown && contacting {
             source = target
             if target.inControls {
-                guidance = EdgeGuidance(frame,config:owner.config,app:app,pin:owner.pinned,sound:owner.sound.enabled)
+                guidance = EdgeGuidance(frame,config:owner.config,app:app,pin:owner.pinned,sound:owner.sound.enabled,keys:keys)
             }
         }
         if !wasDown && !contacting { return }
@@ -516,8 +518,9 @@ extension Workspace {
                 if target.inControls { owner.gestureHint = volume ? owner.sound.status : owner.controlNote }
                 return
             }
-            if (volume ? active.sound != nil : active.screen != nil) && LevelPreview.crossesStep(from:previous,to:level,base:base,minimum:volume ? 0:levelDriver.minimum) {
-                pulse(.step,config:owner.config)
+            if volume ? active.sound != nil || owner.sound.pending : active.screen != nil,
+               let mark = active.detents.mark(from:previous,to:level,minimum:volume ? 0:levelDriver.minimum) {
+                pulse(mark == .end ? .confirmed:.step,config:owner.config)
             }
             return
         }
@@ -544,16 +547,28 @@ extension Workspace {
     }
 }
 
+/// Ticks sit at fixed levels, like the notches of a dial: every 5% and both
+/// ends. A finger resting on a notch cannot make it chatter.
+struct Detents {
+    enum Mark { case step, end }
+    private var last: Int?
+
+    mutating func mark(from previous: Double,to level: Double,minimum: Double) -> Mark? {
+        let old = Int((previous*100).rounded()), new = Int((level*100).rounded()), low = Int((minimum*100).rounded())
+        guard old != new else { return nil }
+        if let last, abs(new-last) >= 2 { self.last = nil }
+        let end = new >= 100 || new <= low
+        let notch = end ? new:new > old ? new/5*5:(new+4)/5*5
+        guard end || (new > old ? notch > old:notch < old), notch != last else { return nil }
+        last = notch
+        return end ? .end:.step
+    }
+}
+
 /// Two distinct steps at the clamp can round to the same percentage.
 struct LevelPreview: Equatable {
     let level: Double
     var percent: Int { Int((level*100).rounded()) }
-    /// Live levels move in fine steps. Feel one tick for every 1/16, and at the ends.
-    static func crossesStep(from previous: Double,to level: Double,base: Double,minimum: Double) -> Bool {
-        guard abs(level-previous) > 0.0001 else { return false }
-        func step(_ value: Double) -> Int { Int(((value-base)*16).rounded(.towardZero)) }
-        return step(previous) != step(level) || level >= 1 || level <= minimum
-    }
     func shouldTick(from previous: Double) -> Bool { abs(level-previous) > 0.0001 }
 }
 

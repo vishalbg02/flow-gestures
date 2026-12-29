@@ -24,7 +24,7 @@ final class LiveRouteTests: XCTestCase {
         XCTAssertEqual(run(bottom),[.media(.next)])
         var c = Config(); c.reverse = true
         XCTAssertEqual(run(bottom,c),[.media(.previous)])
-        XCTAssertEqual(run([bottom[0],bottom[1],Frame(1.08,0,0,count:0)]),[])
+        XCTAssertEqual(run([bottom[0],Frame(1.04,0.52,0.05),Frame(1.08,0,0,count:0)]),[])
         XCTAssertEqual(run([bottom[0],Frame(1.04,0.21,0.05),bottom[3]]),[.media(.previous)])
     }
     func testApplicationRoutingAndExplicitTarget() {
@@ -102,7 +102,7 @@ final class LiveRouteTests: XCTestCase {
                 XCTAssertLessThanOrEqual(eased,change + 1e-12)
                 XCTAssertLessThan(eased-last,0.006)
                 XCTAssertEqual(route.eased(-change),-eased,accuracy:1e-12)
-                if travel <= 0.12 { XCTAssertLessThanOrEqual(eased,1.0/16 + 1e-12) }
+                if travel <= 0.12 { XCTAssertLessThanOrEqual(eased,0.01 + 1e-12) }
                 if travel >= 0.33 { XCTAssertEqual(eased,change,accuracy:1e-12) }
                 last = eased
             }

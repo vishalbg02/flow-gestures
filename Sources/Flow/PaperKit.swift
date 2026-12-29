@@ -168,8 +168,9 @@ extension Trigger {
         case .left: return Path(CGRect(x:r.minX,y:r.minY,width:t,height:r.height))
         case .top: return Path(CGRect(x:r.minX,y:r.minY,width:r.width,height:t))
         case .bottom: return Path(CGRect(x:r.minX,y:r.maxY-t,width:r.width,height:t))
-        case .corner: return Path { p in
-            p.move(to:CGPoint(x:r.maxX-t*2.6,y:r.minY)); p.addLine(to:CGPoint(x:r.maxX,y:r.minY)); p.addLine(to:CGPoint(x:r.maxX,y:r.minY+t*2.6)); p.closeSubpath()
+        case .corner, .topLeft, .bottomLeft, .bottomRight: return Path { p in
+            let x = onRight ? r.maxX:r.minX, y = onTop ? r.minY:r.maxY
+            p.move(to:CGPoint(x:x+(onRight ? -1:1)*t*2.6,y:y)); p.addLine(to:CGPoint(x:x,y:y)); p.addLine(to:CGPoint(x:x,y:y+(onTop ? 1:-1)*t*2.6)); p.closeSubpath()
         }
         case .media: return Path { p in
             for x in [r.midX-t*1.5,r.midX+t*0.5] { p.addEllipse(in:CGRect(x:x,y:r.maxY-t*1.9,width:t*1.15,height:t*1.15)) }

@@ -111,7 +111,7 @@ struct EverydayResultView:View {
             Text(report.coverage).font(.callout).fixedSize(horizontal:false,vertical:true)
             HStack { Text("Gesture"); Spacer(); Text("Starts").frame(width:68); Text("Matches").frame(width:68) }
                 .font(.callout.bold())
-            ForEach(Studio.edges + [.corner,.media]) { trigger in
+            ForEach(Studio.edges + Studio.allTaps.filter { !Trigger.optional.contains($0) || counts.proposals[$0.rawValue] != nil }) { trigger in
                 HStack {
                     Text(trigger.rawValue)
                     Spacer()

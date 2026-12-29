@@ -16,7 +16,7 @@ package enum MediaCommand: Int32, Equatable {
 package enum LiveEffect: Equatable {
     case volume(Double), mute
     case brightness(Double), keylight(Double)
-    case microphone, keys(KeyStroke), shortcut(String)
+    case microphone, system(Action), keys(KeyStroke), shortcut(String)
     case app(Bool), desktop(Bool), window(WindowMove)
     case media(MediaCommand)
     case tools(Match)
@@ -56,9 +56,12 @@ package struct LiveRoute {
         default: true
         }
     }
+    var startsEarly: Bool { tuning.isEasy && match.action.isLevel }
+    package var minimumSlide: Double { startsEarly ? Tuning.earlySlide(trigger) : tuning.minimumSlide(trigger) }
+    package func reachedSlide(_ delta: Double) -> Bool { abs(delta) + 1e-12 >= minimumSlide }
     static func scaledChange(_ delta: Double, gain: Double) -> Double { delta * gain / 0.75 }
     func effect(delta: Double, config: Config) -> LiveEffect? {
-        guard trigger.doubleTap || tuning.reachedSlide(delta) else { return nil }
+        guard trigger.doubleTap || reachedSlide(delta) else { return nil }
         switch match.action {
         case .volume where soundEnabled: return .volume(Self.scaledChange(delta,gain:tuning.gain))
         case .mute where soundEnabled: return .mute
@@ -69,6 +72,7 @@ package struct LiveRoute {
         case .keylight: return .keylight(Self.scaledChange(delta,gain:tuning.gain))
         case .seek: return .media((delta > 0) != config.reverse ? .ahead : .back)
         case .mic: return .microphone
+        case .overview, .windows, .reveal, .screenshot, .lock: return .system(match.action)
         case .zoom: return .keys(delta > 0 ? LiveEffect.zoomIn : LiveEffect.zoomOut)
         case .apps: return .app(delta > 0)
         case .desktops: return .desktop(delta > 0)
@@ -87,15 +91,17 @@ package struct LiveRoute {
     /// Begin with one small step, run a little faster until the level has caught
     /// up with the finger, then follow it exactly.
     package func eased(_ change: Double) -> Double {
-        let first = Self.scaledChange(tuning.minimumSlide,gain:tuning.gain), size = abs(change)
-        let opening = min(1.0/16,first)
+        let first = Self.scaledChange(minimumSlide,gain:tuning.gain), size = abs(change)
+        let opening = min(0.01,first)
         guard first > 0, size.isFinite else { return change }
-        let moved = size <= first ? size*opening/first:min(size,opening+(size-first)*1.6)
+        let moved = size <= first ? size*opening/first:min(size,opening+(size-first)*2.2)
         return change < 0 ? -moved:moved
     }
-    /// Live slides use 1/64 steps. An output that rounds to wider steps keeps 1/16.
+    /// Live slides move in the 1% steps the display shows. An output that rounds
+    /// to wider steps keeps 1/16.
     package static func liveLevel(base: Double, change: Double, coarse: Bool, minimum: Double) -> Double {
-        level(base:base,change:change,precise:!coarse,minimum:minimum)
+        guard !coarse else { return level(base:base,change:change,precise:false,minimum:minimum) }
+        return max(minimum,(min(1,max(0,base+change))*100).rounded()/100)
     }
     package static func level(base: Double, change: Double, precise: Bool, minimum: Double = 0.05) -> Double {
         let steps = precise ? 64.0 : 16.0
@@ -123,6 +129,12 @@ package struct LiveRouter {
     private var first: Frame?
     private var sizes = [Double]()
     private var wideFrames = 0
+    /// Contact area in square millimeters. A fingertip measures about 57 and
+    /// a fast swipe can smear it to 119. A resting palm is above 370. A finger
+    /// that lands half on the edge starts far smaller, so growth alone says nothing.
+    static func isPalm(_ area: Double, normal: Double) -> Bool {
+        area > 250 || (area > 140 && area > normal * 2.4)
+    }
     private var peakSlide = 0.0
     package private(set) var precise = false
     /// Both keys held: a live level moves at half the speed of the finger.
@@ -207,14 +219,16 @@ package struct LiveRouter {
             precise = config.precise; slow = false; travel = 0; peakSlide = 0
             reason = "Move farther along the edge, then lift."
             guard frame.count == 1, !button else { reject(button ? "Click or drag ignored." : "Multiple contacts ignored.",button ? .click:.extraTouch); return nil }
-            guard let edge = detector.zone(frame,config) else { reject("Contact began outside the active zones.",.offEdge); return nil }
+            guard let edge = detector.zone(frame,config,corners:config.corners(app:app,pinned:pinned,press:current)) else { reject("Contact began outside the active zones.",.offEdge); return nil }
             let route = LiveRoute(edge,config:config,app:app,pinned:pinned,soundEnabled:soundEnabled)
             let mode = route.tuning
             let activation = mode.bottomTapKey != nil && current != .clear ? mode.tapMode : mode
             let wanted = activation.key.map(Press.one) ?? .clear
             let fresh = pressedAt.map { (-0.02...0.5).contains(frame.time-$0) } ?? false
             let chord = config.precisionChord == true && current == .precision && route.acceptsPrecisionChord
-            guard current == wanted || chord else {
+            // Precise top and bottom turns hold Option. Keep that habit working in Easy.
+            let habit = mode.isEasy && !edge.vertical && current == .one(.option)
+            guard current == wanted || chord || habit else {
                 reject("Expected " + route.instruction + ".",current == .clear && mode.key != nil ? .keyMissing : .key)
                 return nil
             }
@@ -236,20 +250,20 @@ package struct LiveRouter {
                 if sizes.count < 12 { sizes.append(frame.area) }
                 if sizes.count >= 4 {
                     let normal = sizes.sorted()[sizes.count/2]
-                    wideFrames = frame.area > normal * 2.4 ? wideFrames + 1 : 0
+                    wideFrames = Self.isPalm(frame.area,normal:normal) ? wideFrames + 1 : 0
                     if wideFrames >= 2 { reject("Contact widened. Lift your palm.",.extraTouch); return nil }
                 }
             }
             if let delay = route.tuning.holdMS, frame.time-start.time < Double(delay)/1000 {
                 if hypot(frame.x-start.x,frame.y-start.y) > 0.025 { reject("Moved before the hold finished."); return nil }
-                _ = detector.receive(frame,config:config,held:true,recent:true)
+                _ = detector.receive(frame,config:config,held:true,recent:true,start:route.trigger)
                 reason = "Hold still for \(delay) ms before sliding."
                 return nil
             }
         }
         let center = route.tuning.centerTurn && current == .clear
         let moved = frame.count > 0 && hypot(frame.x-start.x,frame.y-start.y) >= 0.03
-        if route.tuning.bottomTapKey != nil && current != .clear && moved {
+        if route.tuning.bottomTapKey != nil && current != .clear && moved && !(route.tuning.isEasy && current == .one(.option)) {
             reject("Release the key before a \(route.tuning.isEasy ? "slide" : "center turn"). The key is only for double taps.",.key)
             return nil
         }
@@ -265,15 +279,15 @@ package struct LiveRouter {
         // bottom taps in the same central area as the illustrated turn.
         var allowTap = current != .precision
         if route.tuning.isEasy && route.tuning.bottomTapKey != nil && current == .clear { allowTap = false }
-        if frame.count == 0 && (route.trigger == .bottom || route.trigger == .corner) {
+        if frame.count == 0 && (route.trigger == .bottom || route.trigger.isCorner) {
             let tap = route.tuning.tapMode
             if tap.key != nil && !tap.fresh {
                 allowTap = allowTap && frame.time - start.time >= 0.02 - 1e-12
-                    && (route.trigger != .bottom || Recognizer.insideTurn(start,edge:.bottom))
+                    && (route.trigger != .bottom || Recognizer.insideTap(start))
             }
         }
         let hit = detector.receive(frame,config:config,held:true,recent:true,turn:route.tuning.usesTurn,
-                                   centerTurn:center,allowTap:allowTap)
+                                   centerTurn:center,allowTap:allowTap,early:route.startsEarly,start:route.trigger)
         if frame.count > 0 {
             if let issue = detector.turnMiss { turnMiss = issue }
             if let hit, hit.trigger == route.trigger {
@@ -289,7 +303,7 @@ package struct LiveRouter {
                 case .brightness(let change), .volume(let change), .keylight(let change): preview = change
                 default: preview = nil
                 }
-                reason = !route.tuning.reachedSlide(hit.delta) ? (center ? "Slide at least 18% of the trackpad." : "Slide at least 12% of the trackpad.") : route.match.reason
+                reason = !route.reachedSlide(hit.delta) ? "Slide at least \(Int((route.minimumSlide*100).rounded()))% of the trackpad." : route.match.reason
             } else if displacement != nil {
                 // The path left its corridor after detection.
                 reject("Path left the edge corridor.")
@@ -302,10 +316,10 @@ package struct LiveRouter {
         }
         guard let amount = displacement else {
             if current == .precision { reason = "Shift + Option is for level slides only." }
-            else if route.trigger == .bottom || route.trigger == .corner { reason = detector.message }
+            else if route.trigger == .bottom || route.trigger.isCorner { reason = detector.message }
             return nil
         }
-        guard route.tuning.reachedSlide(amount) else { return nil }
+        guard route.reachedSlide(amount) else { return nil }
         matched = route.trigger
         return route.effect(delta:amount,config:config)
     }

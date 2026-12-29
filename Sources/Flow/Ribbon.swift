@@ -131,7 +131,7 @@ struct Ribbon: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
-            let low = edge == .top || edge == .corner
+            let low = edge == .top || edge.onTop
             PaperRibbon(lift:(value-0.5)*0.36+(still ? 0:impulse*0.12),reveal:still ? 1:reveal,warm:action.warm,
                         plain:action == .off || quiet ? Ink.line(scheme):nil)
                 .frame(width:w*0.80,height:h*0.98)

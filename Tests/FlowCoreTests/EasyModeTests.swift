@@ -58,9 +58,12 @@ final class EasyModeTests: XCTestCase {
                     for travel in [0.25,-0.25] {
                         XCTAssertEqual(run(slide(edge,travel:travel),config,app:profile.id),[edge])
                     }
-                    XCTAssertEqual(run(slide(edge,depth:0.06),config,app:profile.id),[edge])
-                    XCTAssertEqual(run(slide(edge,depth:0.065),config,app:profile.id),[])
-                    XCTAssertEqual(run(slide(edge),config,key:.one(.option),app:profile.id),[])
+                    let strip = Tuning.easyStrip(edge)
+                    XCTAssertEqual(run(slide(edge,depth:strip),config,app:profile.id),[edge])
+                    XCTAssertEqual(run(slide(edge,depth:strip+0.005),config,app:profile.id),[])
+                    // Precise top and bottom turns hold Option, so that habit still works.
+                    XCTAssertEqual(run(slide(edge),config,key:.one(.option),app:profile.id),edge.vertical ? []:[edge])
+                    XCTAssertEqual(run(slide(edge),config,key:.one(.command),app:profile.id),[])
                 }
             }
         }
@@ -209,13 +212,18 @@ final class EasyModeTests: XCTestCase {
         XCTAssertEqual(audits.map(\.matched),audits.map(\.intended))
         XCTAssertEqual(audits.map(\.ordinary),[34,34,34])
         // The audit points along the edge itself. No strip width can avoid that one.
-        XCTAssertEqual(audits.map(\.collisions),[0,4,4])
-        for row in audits[1].rows { XCTAssertEqual(row.collisions,row.id.doubleTap ? [] : ["Point without a key"]) }
-        // Strokes from anywhere on the pad: none, 1.8% and 3.4%.
+        XCTAssertEqual(audits.map(\.collisions),[0,8,4])
+        // Easy also accepts Option at the top and bottom, where Precise turns need it.
+        for row in audits[1].rows {
+            XCTAssertEqual(row.collisions,row.id.doubleTap ? [] : row.id.vertical ? ["Point without a key"] :
+                ["Point without a key","Point with a held key","Point just after a key press"])
+        }
+        // Strokes from anywhere on the pad: none, 5.5% and 6.6%. Starting 7 mm
+        // deep at the top and bottom, as at the sides, accounts for the difference.
         XCTAssertEqual(models.map(\.total),[82_484,82_484,82_484])
         XCTAssertEqual(models[0].hits,0)
-        XCTAssertEqual(Double(models[1].hits)/82_484,0.0177,accuracy:0.0005)
-        XCTAssertEqual(Double(models[2].hits)/82_484,0.0340,accuracy:0.0005)
+        XCTAssertEqual(Double(models[1].hits)/82_484,0.0554,accuracy:0.0005)
+        XCTAssertEqual(Double(models[2].hits)/82_484,0.0662,accuracy:0.0005)
     }
 
     func testRepeatedSlidesRecoverFromEveryInterruption() {
@@ -232,7 +240,7 @@ final class EasyModeTests: XCTestCase {
         let zones = PhysicalZones(Config.personal.settingEasy(true),app:"*")
         XCTAssertEqual(zones.start(x:0.97,y:0.5)?.slide,true)
         XCTAssertEqual(zones.start(x:0.92,y:0.5)?.slide,false)
-        XCTAssertEqual(zones.start(x:0.5,y:0.10),.init(owner:.bottom,slide:false,tap:.media))
+        XCTAssertEqual(zones.start(x:0.5,y:0.11),.init(owner:.bottom,slide:false,tap:.media))
     }
 
     func testPresetsFollowEasyModeAndKeepTheirOwnMovements() {
@@ -242,6 +250,43 @@ final class EasyModeTests: XCTestCase {
             XCTAssertNil(draft.error)
             for edge in Studio.edges { XCTAssertTrue(draft.tuning(for:edge,app:preset.apps[0].target).isEasy) }
             XCTAssertEqual(draft.settingEasy(false),preset.draft(in:Config.factory))
+        }
+    }
+}
+
+/// Distances and contact sizes in millimeters on a 125 x 77 mm pad.
+final class EdgeBalanceTests: XCTestCase {
+    private func stroke(_ edge: Trigger, depth: Double = 4, length: Double, lean: Double = 0, area: [Double] = [57]) -> [Trigger] {
+        let config = Config.personal.settingEasy(true)
+        var router = LiveRouter()
+        router.sample(.clear,at:0,button:false)
+        let path = (0...20).map { i -> Frame in
+            let along = length*Double(i)/20, inward = depth+along*tan(lean * .pi/180)
+            let x = edge.vertical ? inward/125 : 0.4+along/125, y = edge.vertical ? 0.4+along/77 : inward/77
+            return Frame(1+Double(i)*0.01,edge == .right ? 1-x:x,edge == .top ? 1-y:y,area:area[min(i,area.count-1)])
+        } + [Frame(1.21,0,0,count:0)]
+        return path.compactMap { router.receive($0,config:config,app:"*",current:.clear,soundEnabled:true) == nil ? nil:router.matched }
+    }
+
+    func testEveryEdgeAcceptsTheSameFingerMovement() {
+        for edge in Studio.edges {
+            for depth in [2.0,4,7] {
+                for lean in [0.0,8,15] { XCTAssertEqual(stroke(edge,depth:depth,length:26,lean:lean),[edge],"\(edge) \(depth) \(lean)") }
+            }
+            XCTAssertEqual(stroke(edge,length:14),[edge],"A short flick on \(edge)")
+            // A level may start early because it can still be corrected. One-time actions wait.
+            XCTAssertEqual(stroke(edge,length:2.5),[],"Too short on \(edge)")
+            XCTAssertEqual(stroke(edge,length:6),edge.vertical ? [edge]:[],"\(edge)")
+            XCTAssertEqual(stroke(edge,length:26,lean:50),[],"Pointing away from \(edge)")
+        }
+    }
+
+    func testAFingerLandingHalfOnTheEdgeIsNotAPalm() {
+        for edge in Studio.edges {
+            // 12 to 119 square millimeters: a partial contact, then a smeared fingertip.
+            XCTAssertEqual(stroke(edge,length:26,area:[12,14,16,18,30,57,90,119]),[edge])
+            XCTAssertEqual(stroke(edge,length:26,area:[57,57,57,57,57,380]),[],"A finger that becomes a palm")
+            XCTAssertEqual(stroke(edge,length:26,area:[380]),[],"A palm from the start")
         }
     }
 }

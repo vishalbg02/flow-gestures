@@ -6,8 +6,8 @@ struct EdgeGuidance {
     private let tap: LiveRoute?
     private let applyOnLift: Bool
 
-    init?(_ frame: Frame, config: Config, app: String, pin: String?, sound: Bool) {
-        guard frame.count == 1, let edge = Recognizer().zone(frame,config) else { return nil }
+    init?(_ frame: Frame, config: Config, app: String, pin: String?, sound: Bool, keys: Press = .clear) {
+        guard frame.count == 1, let edge = Recognizer().zone(frame,config,corners:config.corners(app:app,pinned:pin,press:keys)) else { return nil }
         route = LiveRoute(edge,config:config,app:app,pinned:pin,soundEnabled:sound)
         applyOnLift = config.applyOnLift == true
         tap = edge == .bottom ? LiveRoute(.media,config:config,app:app,pinned:pin,soundEnabled:sound) : nil
@@ -51,7 +51,7 @@ struct EdgeGuidance {
             return route.movementHint
         }
         if edge.doubleTap { return route.movementHint }
-        if adjusting || route.tuning.reachedSlide(router.travel) {
+        if adjusting || route.reachedSlide(router.travel) {
             switch route.match.action {
             case .tools: return "Lift to open Quick Tools."
             case .tracks: return "Lift to change tracks."

@@ -55,12 +55,22 @@ final class LiveFeedbackTests: XCTestCase {
         }
     }
 
-    func testLiveTicksFollowSixteenthsAndEnds() {
-        func tick(_ a:Double,_ b:Double) -> Bool { LevelPreview.crossesStep(from:a,to:b,base:0.5,minimum:0) }
-        XCTAssertTrue(tick(0.5+3.0/64,0.5+4.0/64))
-        XCTAssertFalse(tick(0.5+4.0/64,0.5+5.0/64))
-        XCTAssertTrue(tick(0.99,1)); XCTAssertTrue(tick(0.01,0))
-        XCTAssertFalse(tick(0.04,0.03)); XCTAssertFalse(tick(1,1))
+    func testLiveTicksSitOnFixedNotchesAndNeverChatter() {
+        func slide(_ levels:[Int],minimum:Double = 0) -> [Int:Detents.Mark] {
+            var d = Detents(), marks = [Int:Detents.Mark]()
+            for (a,b) in zip(levels,levels.dropFirst()) {
+                if let mark = d.mark(from:Double(a)/100,to:Double(b)/100,minimum:minimum) { marks[b] = mark }
+            }
+            return marks
+        }
+        XCTAssertEqual(slide(Array(48...61)),[50:.step,55:.step,60:.step])
+        XCTAssertEqual(slide(Array((39...52).reversed())),[50:.step,45:.step,40:.step])
+        XCTAssertEqual(slide([53,57,63]),[57:.step,63:.step],"A fast slide still ticks")
+        XCTAssertEqual(slide([97,98,99,100]),[100:.end])
+        XCTAssertEqual(slide([8,7,6,5],minimum:0.05),[5:.end])
+        var resting = Detents()
+        let marks = zip([54,55,54,55,54],[55,54,55,54,55]).compactMap { resting.mark(from:Double($0)/100,to:Double($1)/100,minimum:0) }
+        XCTAssertEqual(marks,[.step],"A finger resting on a notch")
     }
 
     func testDelayedResultCannotReplaceNewPreviewOrReopenDismissedHUD() {
@@ -129,7 +139,7 @@ final class LiveFeedbackTests: XCTestCase {
         let stale = driver.read()
         driver.level = 0.2
         sound.toggleMute(from:stale) { _ in XCTFail("Stale mute should not verify") }
-        XCTAssertEqual(sound.status,"Output changed. Try again.")
+        XCTAssertEqual(sound.status,SoundFailure.outside.message)
         XCTAssertEqual(sound.muteFeedback,sound.status)
         XCTAssertEqual(sound.feedbackSymbol,"exclamationmark.triangle")
         XCTAssertTrue(driver.writes.isEmpty)

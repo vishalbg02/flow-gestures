@@ -36,7 +36,7 @@ package struct Rehearsal: Identifiable {
             let travel = (up ? 0.24 : -0.24) * (turn ? max(0,(phase-0.30)/0.70) : phase)
             let x = edge.vertical ? (edge == .right ? 1-inset-offset : inset+offset) : 0.5+travel
             let y = edge.vertical ? max(0,min(1,y0+travel)) : (edge == .top ? 1-inset-offset : inset+offset)
-            let frame = Frame(1+t,x,y,count:test == .scroll ? 2:1,area:test == .palm && index > 14 ? 32:9)
+            let frame = Frame(1+t,x,y,count:test == .scroll ? 2:1,area:test == .palm && index > 14 ? 380:57)
             _ = router.receive(frame,config:config,app:app,pinned:pin,current:key,button:test == .drag,soundEnabled:true)
         }
         let result = router.receive(Frame(1+Double(count+1)/50,0,0,count:0),config:config,app:app,pinned:pin,current:key,soundEnabled:true)

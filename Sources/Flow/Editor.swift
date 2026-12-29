@@ -165,7 +165,7 @@ struct Editor: View {
                  "Swapping sides changes the actions. The gesture area and movement stay the same." :
                  "Swapping sides changes only this app.")
                 .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
-            Text("Choose Disabled to turn a gesture off. A double tap in the top-right corner takes priority.")
+            Text("Choose Disabled to turn a gesture off. A corner double tap that uses the same keys as a slide takes priority there.")
                 .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
         }
     }
@@ -243,7 +243,7 @@ struct Editor: View {
             }
             PaperSwitch(title:"Exclude the other three corners",value:Binding(
                 get:{ value.excludeCorners ?? false },set:{ value.excludeCorners = $0 }))
-                .help("Ignore starts in three corners. The top-right corner stays reserved for double taps.")
+                .help("Ignore slides that start in a corner. Corner double taps still work.")
             PaperLine()
             Text("Trackpad defaults").font(Ink.title(14)).accessibilityAddTraits(.isHeader)
             HStack {

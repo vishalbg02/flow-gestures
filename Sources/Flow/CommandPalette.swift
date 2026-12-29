@@ -44,7 +44,7 @@ struct FlowCommand: Identifiable, Equatable {
                 "reset undo previous factory")
         }
         if !m.paused {
-            for edge in Studio.edges + [.corner,.media] {
+            for edge in Studio.edges + Studio.taps(m.config,app:m.selected) {
                 let route = LiveRoute(edge,config:m.config,app:m.selected,pinned:nil)
                 add(.gesture(edge),"Edit " + edge.rawValue.lowercased(),
                     "\(m.profile.name) · \(route.match.title) · \(route.instruction)",route.match.action.icon,

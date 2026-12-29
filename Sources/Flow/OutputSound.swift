@@ -24,13 +24,14 @@ enum SoundChange: Equatable {
 }
 
 enum SoundFailure: Error {
-    case missing, fixed, unreadable, route, rejected, unverified
+    case missing, fixed, unreadable, route, outside, rejected, unverified
     var message: String {
         switch self {
         case .missing: "No active audio output."
         case .fixed: "Fixed output. Adjust volume on the device."
         case .unreadable: "Cannot read output volume or mute."
         case .route: "Output changed. Try again."
+        case .outside: "Volume changed outside FLOW. Another edge app may be running."
         case .rejected: "The output refused the change."
         case .unverified: "Change unverified. Check your sound settings."
         }
@@ -203,8 +204,12 @@ private struct SystemSoundDriver: SoundDriver {
     private func commit(_ change: SoundChange, from original: SoundSnapshot, verified: ((SoundSnapshot) -> Void)? = nil,
                         onDeferredResult: ((OutputSound) -> Void)?) -> String {
         guard let fresh = snapshot() else { return status }
-        guard fresh == original else {
-            status = SoundFailure.route.message
+        // While a slide runs, an output may still be settling on its own nearest
+        // step. A volume key moves farther than this and still ends the slide.
+        let settling = verified != nil && fresh.sameRoute(original) && fresh.muted == original.muted &&
+            fresh.canMute == original.canMute && abs(fresh.value-original.value) <= 0.0051
+        guard fresh == original || settling else {
+            status = (fresh.sameRoute(original) && fresh.muted == original.muted ? SoundFailure.outside : .route).message
             return status
         }
         switch change {
@@ -227,8 +232,9 @@ private struct SystemSoundDriver: SoundDriver {
             // repeating the write or reverting a change made outside FLOW.
             verification = Task { @MainActor [weak self] in
                 var last: Double?
-                for attempt in 1...8 {
-                    do { try await Task.sleep(for:.milliseconds(40)) } catch { return }
+                // Look again soon, so the next step of a slide is not held up.
+                for (attempt,wait) in zip(1...,[8,8,16,24,40,60,80,84]) {
+                    do { try await Task.sleep(for:.milliseconds(wait)) } catch { return }
                     guard let self, self.enabled, self.pending else { return }
                     let seen = last
                     last = (try? self.driver.read())?.value
@@ -263,14 +269,16 @@ private struct SystemSoundDriver: SoundDriver {
             switch change {
             case .level(let level):
                 guard actual.muted == original.muted else { throw SoundFailure.unverified }
+                // Half a live step is only the output's rounding.
                 guard abs(level-actual.value) < 0.002 ||
+                      (actual.value != original.value && abs(level-actual.value) <= 0.0051) ||
                       (settled && abs(level-actual.value) <= Self.coarsestStep + 0.002) else { return false }
             case .mute(let expected):
                 guard actual.value == original.value else { throw SoundFailure.unverified }
                 guard actual.muted == expected else { return false }
             }
             if case .level(let level) = change {
-                if abs(level-actual.value) >= 0.002 { coarse = actual.device }
+                if abs(level-actual.value) >= 0.02 { coarse = actual.device }
                 else if coarse == actual.device, (level*16).rounded() != level*16 { coarse = nil }
             }
             current = actual

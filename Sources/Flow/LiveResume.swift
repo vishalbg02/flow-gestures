@@ -6,6 +6,9 @@ struct LiveResume: Equatable {
     static let key = "live.resumeAfterQuit"
     static let startKey = "live.startAtLaunch"
     static let launchesKey = "live.unsettledLaunches"
+    /// Outlives a deliberate stop, so starting again brings back the same setup.
+    static let soundKey = "live.sound"
+    static let pointerKey = "pointer.still"
     static let retries = 5
     /// A wireless trackpad can take half a minute to connect after login.
     static let launchAttempts = -10
@@ -17,6 +20,7 @@ struct LiveResume: Equatable {
     /// so a restart or a power cut does not lose the choice.
     func save(_ preferences: UserDefaults?) {
         preferences?.set(["sound":sound,"stabilize":stabilize],forKey:Self.key)
+        preferences?.set(sound,forKey:Self.soundKey)
     }
     static func load(_ preferences: UserDefaults?) -> Self? {
         guard let saved = preferences?.dictionary(forKey:key) as? [String:Bool] else { return nil }
@@ -106,6 +110,30 @@ extension Workspace {
     func rememberSound() {
         guard live, resuming == nil, let saved = LiveResume.load(preferences), saved.sound != sound.enabled else { return }
         rememberLive()
+    }
+
+    /// Gestures connected before, so the first-run explanation was accepted.
+    var startedBefore: Bool { preferences?.object(forKey:LiveResume.soundKey) != nil }
+
+    /// Start again with the sound choice from the last session.
+    func startAgain() {
+        guard canEnableLive else { return }
+        if preferences?.bool(forKey:LiveResume.soundKey) == true && !sound.enabled { sound.resume() }
+        enableLive()
+    }
+
+    /// Holding the cursor makes a slide feel attached to the edge, so it is on
+    /// wherever FLOW already has Accessibility access.
+    var keepsPointerStill: Bool { preferences?.object(forKey:LiveResume.pointerKey) as? Bool ?? true }
+    var asksPointerStill: Bool { preferences?.object(forKey:LiveResume.pointerKey) as? Bool ?? (preferences == nil) }
+
+    /// The filter opens with the trackpad helper, so running gestures reconnect.
+    func setPointerStill(_ on: Bool) {
+        preferences?.set(on,forKey:LiveResume.pointerKey)
+        guard live else { stabilize = on && SystemAccess.trusted(); return }
+        rememberSound()
+        endLive("Reconnecting…",forget:false)
+        startAgain()
     }
 
     func rememberLive() {

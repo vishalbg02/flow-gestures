@@ -66,7 +66,10 @@ struct ProfileSearch: Equatable {
     func results(in config: Config, pinned: String?) -> [Result] {
         let words = query.lowercased().split { $0.isWhitespace || $0 == "-" || $0 == "/" }
         guard !words.isEmpty || query.allSatisfy(\.isWhitespace) else { return [] }
-        let triggers = trigger.map { [$0] } ?? Trigger.allCases
+        let triggers = trigger.map { [$0] } ?? Trigger.allCases.filter { edge in
+            // An extra corner that was never set up is not a disabled rule.
+            !Trigger.optional.contains(edge) || config.profiles.contains { $0.bindings[edge] != nil }
+        }
         return config.profiles.compactMap { profile in
             if scope == .pinned && profile.id != pinned { return nil }
             if scope == .excluded && !profile.excluded { return nil }

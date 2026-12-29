@@ -43,7 +43,8 @@ swiftc -package-name FLOW -parse-as-library -D FLOW_TURN_TESTS Sources/FlowCore/
     Scripts/ApplyRecommendedTurns.swift Scripts/TestApplyRecommendedTurns.swift -o "$d/check-migration"
 run_suite migration "$d/check-migration"
 run_suite package ./Scripts/build.sh
-run_suite release swift test -c release
+# Optimized code with the same test hooks as the debug suite. The app itself never has them.
+run_suite release swift test -c release -Xswiftc -DDEBUG
 codesign --verify --deep --strict .build/FLOW.app
 cmp .build/FLOW.app/Contents/Resources/FlowRibbon.icns Design/Brand/FLOW.icns
 .build/FLOW.app/Contents/Helpers/ContactSource --inventory | tee "$d/device.log"

@@ -67,12 +67,12 @@ struct FeedbackSettings: View {
                     }))
             }
             PreferenceSwitch(title:"Keep the pointer still",
-                detail:m.live ? "Turn gestures off in Controls to change this option." : "Keep the cursor in place while adjusting a level.",
-                value:Binding(get:{m.stabilize},set:{ value in
+                detail:"Keep the cursor in place while adjusting a level.",
+                value:Binding(get:{m.live ? m.stabilize:m.keepsPointerStill && AXIsProcessTrusted()},set:{ value in
                     if value && !AXIsProcessTrusted() {
                         m.issue = "To keep the pointer still, allow FLOW in System Settings → Privacy & Security → Accessibility, then reopen FLOW. Other gestures work without this permission."
-                    } else { m.stabilize = value }
-                }),disabled:m.live || m.paused || m.runtime.running)
+                    } else { m.setPointerStill(value) }
+                }),disabled:m.paused || m.runtime.running)
         }
     }
 }

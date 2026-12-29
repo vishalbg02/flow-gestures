@@ -151,8 +151,9 @@ package struct RuleReadiness {
         guard row.after.action != .off, row.trigger != .shortcut else { return [] }
         var notices = [String]()
         if !helper { notices.append("Trackpad input needs the bundled helper. Reinstall FLOW to use this gesture.") }
-        // Recognizer.zone reserves the top-right corner even when mute is off.
-        if row.trigger == .right && draft.start >= 1 - draft.width {
+        // A corner tap that uses the same keys as the slide keeps its corner.
+        if row.trigger == .right && draft.start >= 1 - draft.width &&
+            PhysicalZones(draft,app:row.app).sideLimits(.right) == nil {
             notices.append("The top-right corner covers the entire start zone. Extend the zone lower in Gestures.")
         }
         switch row.after.action {
@@ -184,6 +185,7 @@ package struct RuleReadiness {
 
 package struct BindingChange: Identifiable {
     package let trigger: Trigger
+    let app: String
     package var id: String { trigger.rawValue }
     package let before: Match
     package let after: Match
@@ -194,12 +196,12 @@ package struct BindingChange: Identifiable {
     package let zoneChanged: Bool
     package var changed: Bool { zoneChanged || before != after || actionChanged || (trigger != .shortcut && (oldTuning != newTuning || tuningChanged)) }
     package init(trigger: Trigger, app: String, old: Config, new: Config) {
-        self.trigger = trigger
+        self.trigger = trigger; self.app = app
         before = old.resolve(trigger,app:app)
         after = new.resolve(trigger,app:app)
         zoneChanged = trigger != .shortcut && after.action != .off &&
             (old.width != new.width || (trigger.vertical && (old.start != new.start || old.end != new.end)) ||
-             (trigger != .corner && (old.excludeCorners == true) != (new.excludeCorners == true)))
+             (!trigger.isCorner && (old.excludeCorners == true) != (new.excludeCorners == true)))
         let source: Trigger = trigger == .media ? .bottom : trigger
         // A bottom double tap shares the swipe's key, but never its bend or gain.
         // Compare only the settings that can change this trigger's behavior.

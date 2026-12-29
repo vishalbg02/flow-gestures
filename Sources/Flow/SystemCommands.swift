@@ -12,6 +12,8 @@ import FlowCore
     var app: (Bool) -> String? = SystemCommands.switchApp
     var desktop: (Bool) -> String? = SystemCommands.switchDesktop
     var window: (WindowMove) -> String = { SystemCommands.windows.move($0) }
+    /// Returns what went wrong, or nil.
+    var system: (Action) -> String? = SystemCommands.run
     var shortcut: (String, @escaping @MainActor (Bool) -> Void) -> Bool = SystemCommands.runShortcut
     var shortcutNames: () async -> [String] = SystemCommands.shortcutNames
     static let accessNote = "Allow FLOW in System Settings › Accessibility"
@@ -69,6 +71,27 @@ import FlowCore
         guard status == noErr, length > 0 else { return nil }
         let name = String(utf16CodeUnits:text,count:length).uppercased()
         return name.rangeOfCharacter(from:.controlCharacters.union(.whitespacesAndNewlines)) == nil ? name : nil
+    }
+
+    // MARK: Mac
+
+    /// Mission Control and Screenshot are ordinary Apple apps that need no
+    /// permission. The lock screen has no public call, so press its shortcut.
+    static func run(_ action: Action) -> String? {
+        if action == .lock { return press(KeyStroke(12,[.control,.command])) ? nil : CommandDriver.accessNote }
+        let folder = "/System/Applications/"
+        let (path,arguments): (String,[String]) = switch action {
+        case .windows: (folder + "Mission Control.app",["2"])
+        case .reveal: (folder + "Mission Control.app",["1"])
+        case .screenshot: (folder + "Utilities/Screenshot.app",[])
+        default: (folder + "Mission Control.app",[])
+        }
+        guard let program = Bundle(path:path)?.executableURL else { return "\(action.rawValue) is unavailable on this Mac" }
+        let process = Process()
+        process.executableURL = program; process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return "Couldn’t open \(action.rawValue)" }
+        return nil
     }
 
     // MARK: Desktops

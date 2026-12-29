@@ -75,7 +75,7 @@ extension EverydayReport {
               (0...min(30,seconds/60+1)).contains(counts.activeMinutes),
               total != 0 || counts.activeMinutes == 0,
               counts.starts.allSatisfy({ zones.contains($0.key) && (0...total).contains($0.value) }),
-              counts.proposals.allSatisfy({ (zones.contains($0.key) || $0.key == Trigger.media.rawValue)
+              counts.proposals.allSatisfy({ (zones.contains($0.key) || Studio.allTaps.map(\.rawValue).contains($0.key))
                   && (0...total).contains($0.value) }) else { return false }
         // Bound each counter before adding values decoded from disk.
         return counts.starts.values.reduce(0,+) <= total && counts.matches <= total

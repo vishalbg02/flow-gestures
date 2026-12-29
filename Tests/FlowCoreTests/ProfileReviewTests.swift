@@ -417,12 +417,11 @@ final class ProfileReviewTests: XCTestCase {
         XCTAssertEqual(local.warnings(for:row(.right),in:draft).count,1)
     }
 
-    func testGeometryOnlyImportWarnsAboutUnreachableRightEdgeEvenWithCornerOff() throws {
+    func testGeometryOnlyImportWarnsWhenACornerTapCoversTheRightEdge() throws {
         let old = Config()
         var draft = old
         draft.start = 0.8
         draft.width = 0.2
-        draft.profiles[0].bindings[.corner] = .off
         XCTAssertNil(draft.error)
         let local = RuleReadiness(helper:true,display:true,playback:true,sound:.volumeAndMute)
         let impact = try XCTUnwrap(draft.impacts(comparedTo:old).first { $0.id == "com.apple.finder" })
@@ -432,6 +431,9 @@ final class ProfileReviewTests: XCTestCase {
         XCTAssertEqual(local.warnings(for:right,in:draft).count,1)
         let left = try XCTUnwrap(impact.rows.first { $0.trigger == .left })
         XCTAssertTrue(local.warnings(for:left,in:draft).isEmpty)
+        var free = draft
+        free.profiles[0].bindings[.corner] = .off
+        XCTAssertTrue(local.warnings(for:right,in:free).isEmpty)
         draft.start = 0.6
         XCTAssertTrue(local.warnings(for:right,in:draft).isEmpty)
     }

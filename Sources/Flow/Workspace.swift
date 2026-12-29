@@ -399,6 +399,9 @@ enum Page: String, CaseIterable, Identifiable {
         return nil
     }
 
+    /// What was running when the user paused. Resume brings it back.
+    private var pausedLive: LiveResume?
+
     // The floating strip owns its scroll and drag until it closes.
     var menuPresented = false {
         didSet { if menuPresented != oldValue { input.invalidate(); everyday.interrupt() } }
@@ -489,7 +492,13 @@ enum Page: String, CaseIterable, Identifiable {
             paused = false
             recoveryNote = ""
             if started { refreshDevices(); registerKey() }
+            if let saved = pausedLive {
+                pausedLive = nil
+                pendingResume = saved
+                if !resumeLive() { scheduleResume() }
+            }
         } else {
+            pausedLive = live ? LiveResume(sound:sound.enabled,stabilize:stabilize) : pendingResume
             enterPause()
             completeStartup()
         }

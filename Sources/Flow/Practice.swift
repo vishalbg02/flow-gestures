@@ -14,7 +14,7 @@ struct Practice: View {
         return "Hold \(tuning.key?.rawValue ?? "Option") before touching the middle of the edge. Slide \(selected == .top ? "down" : "up") about 1–2 cm, then turn left or right. Lift before releasing the key."
     }
     var tapInstruction: String {
-        let spot = selected == .media ? "middle of the bottom edge" : "top-right corner"
+        let spot = selected == .media ? "middle of the bottom edge" : selected.spot
         let route = LiveRoute(selected,config:m.config,app:m.selected,pinned:nil)
         return route.instruction + " at the " + spot + ". Keep any required key held through both taps."
     }
@@ -39,7 +39,7 @@ struct Practice: View {
             CutTabs("Mode",[(true,"Guided confirmation"),(false,"Movement check")],selection:$m.guided).disabled(session.running)
             Spacer()
             if !guided {
-                Picker("Edge",selection:$m.edge) { ForEach(Studio.edges + [.corner,.media]) { Text($0.rawValue).tag($0) } }.labelsHidden().fixedSize().paperMenu().disabled(session.running)
+                Picker("Edge",selection:$m.edge) { ForEach(Studio.edges + Studio.taps(m.config,app:m.selected)) { Text($0.rawValue).tag($0) } }.labelsHidden().fixedSize().paperMenu().disabled(session.running)
             }
         }
         HStack(spacing:20) {

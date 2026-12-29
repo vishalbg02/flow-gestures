@@ -60,6 +60,7 @@ extension Workspace {
     func enableLive() {
         guard canEnableLive else { return }
         cancelResume()
+        if preferences != nil { stabilize = keepsPointerStill && SystemAccess.trusted() }
         lastAction = ""
         gestureHint = nil
         live = true; liveNote = "Connecting…"
@@ -91,6 +92,9 @@ extension Workspace {
             return (name,"rectangle.on.rectangle")
         case .desktop(let right):
             return (commands.desktop(right) ?? effect.title,"rectangle.split.3x1")
+        case .system(let action):
+            let problem = commands.system(action)
+            return (problem ?? effect.title,problem == nil ? action.icon:"exclamationmark.triangle")
         case .keys, .window:
             // FLOW's own window would receive the keys, including Quit.
             guard !target.inControls else { return ("Use this gesture in another app","info.circle") }
@@ -184,7 +188,7 @@ extension Workspace {
         case .microphone:
             label = commands.microphone()
             symbol = Self.microphoneSymbol(label)
-        case .keys, .window, .desktop, .app:
+        case .keys, .window, .desktop, .app, .system:
             (label,symbol) = runCommand(effect,in:target)
         case .shortcut(let name):
             symbol = "sparkles.rectangle.stack"

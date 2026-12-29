@@ -72,7 +72,7 @@ final class MenuPanelTests:XCTestCase {
 
     @MainActor func testMenuLayoutAndIdleSafety() async throws {
         _ = NSApplication.shared
-        for name in ["Dark","Light","Paused","Pinned","Corner","Bottom","Practice","Long"] {
+        for name in ["Dark","Light","Paused","Pinned","Corner","Bottom","Practice","Long","GesturesTab","FeelTab"] {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             let m = Workspace(file:file,appearance:name != "Light")
             #if DEBUG
@@ -91,9 +91,10 @@ final class MenuPanelTests:XCTestCase {
                 m.config.profiles[1].name = "An exceptionally long name for an application profile"
                 m.config.update(.bottom,app:"*",tuning:.bottomCenter(from:m.config.tuning(for:.bottom,app:"*")))
             }
+            if name == "GesturesTab" { m.config.update(.topLeft,app:"*",action:.overview); m.config.update(.bottomRight,app:"*",action:.lock) }
             let saved = m.config
             let initial: Trigger = name == "Corner" ? .corner : name == "Bottom" ? .media : name == "Long" ? .bottom : .right
-            let root = MenuContent(session:m.runtime,initialEdge:initial).environmentObject(m)
+            let root = MenuContent(session:m.runtime,initialEdge:initial,initialTab:name == "GesturesTab" ? .gestures:name == "FeelTab" ? .feel:.controls).environmentObject(m)
                 .environment(\.colorScheme,m.dark ? .dark:.light)
                 .background(m.dark ? Color(rgb:0x121620):Color(rgb:0xf6f7fc))
             let view = NSHostingView(rootView:root)
@@ -104,7 +105,7 @@ final class MenuPanelTests:XCTestCase {
             view.frame = frame
             view.layoutSubtreeIfNeeded()
             XCTAssertLessThanOrEqual(frame.width,370)
-            XCTAssertLessThanOrEqual(frame.height,570)
+            XCTAssertLessThanOrEqual(frame.height,name.hasSuffix("Tab") ? 600:570)
             let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in:view.bounds))
             view.cacheDisplay(in:view.bounds,to:bitmap)
             if let path = ProcessInfo.processInfo.environment["FLOW_RENDER_DIR"] {

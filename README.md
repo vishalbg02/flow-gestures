@@ -22,7 +22,7 @@ swift test
 open .build/FLOW.app
 ```
 
-On first launch, select **Try right edge** to practice on your own trackpad without changing your Mac. Choose **Turn on gestures…** when ready. You can also select **Open Controls → Turn on gestures**. Include volume and mute for sound control. Close the menu and use your built-in trackpad in Controls or in another app. You can pause from the menu bar. Pointer stabilization is optional and off by default.
+On first launch, select **Try right edge** to practice on your own trackpad without changing your Mac. Choose **Turn on gestures…** when ready. You can also select **Open Controls → Turn on gestures**. Include volume and mute for sound control. Close the menu and use your built-in trackpad in Controls or in another app. You can pause from the menu bar. FLOW keeps the pointer still during level slides when it has Accessibility access. Turn this off under **Feel** in the menu bar.
 
 To keep gestures active, choose **Keep running in menu bar** in Controls, click the red close button or press **⌘W**. Click the FLOW icon at the top of your screen and choose **Open FLOW** to reopen the window. **Quit FLOW** (**⌘Q**) exits the app. If gestures were on, they turn on again the next time FLOW opens, including after a restart or a power cut. If FLOW closes unexpectedly twice in a row, gestures stay off until you turn them on. **Settings → General → Menu bar only** hides the Dock icon and is optional.
 
@@ -34,11 +34,11 @@ With the default profile, touch the middle of the **right edge** lightly with on
 
 In **Settings → Feedback → Volume and brightness**, choose **Live** (default) or **On lift**. Live keeps the last applied level if the slide is interrupted. On lift lets you preview a change and applies it only when you finish. The timing also applies to slider drags and the floating volume strip. Practice never changes device levels.
 
-**Hold Option** before touching the top or bottom edge. Take your time. Move about 1–2 cm toward the center, then slide left or right about 2 cm and lift. Keep Option down to repeat. For mute or playback, hold Option through two quick taps in the top-right corner or at the bottom center. From 0.14.1, even older top and bottom turns accept Option for as long as it stays down. You still need two quick taps for playback. Timed rules for straight slides and other keys are unchanged.
+**Hold Option** before touching the top or bottom edge. Take your time. Move about 1–2 cm toward the center, then slide left or right about 2 cm and lift. Keep Option down to repeat. For mute or playback, hold Option through two quick taps in a corner or at the bottom center. From 0.14.1, even older top and bottom turns accept Option for as long as it stays down. You still need two quick taps for playback. Timed rules for straight slides and other keys are unchanged.
 
 **Easy mode**, at the top of Gestures and in Learn FLOW, replaces every turn with a plain slide that starts at the very edge, with no key to hold. It is easier to learn, but it can react when you point near an edge. Turn it off to get your earlier movements back. **Calibrate** measures a few comfortable slides and suggests a sensitivity.
 
-In **Gestures**, an edge can also skip 15 seconds, switch apps or desktops, arrange the front window, zoom, press keys you record or run an Apple Shortcut. A double tap can mute the microphone. Zoom, keys, desktops and windows need Accessibility access. FLOW asks before a gesture runs a Shortcut for the first time and remembers the answer only on this Mac. Remove approvals in **Settings → Quick Tools**. Some players ignore 15-second skips.
+In **Gestures**, an edge can also skip 15 seconds, switch apps or desktops, arrange the front window, zoom, press keys you record or run an Apple Shortcut. A double tap in any corner or at the bottom center can mute the sound or microphone, open Mission Control, show app windows or the desktop, take a screenshot or lock the screen. Zoom, keys, desktops, windows and the lock screen need Accessibility access. FLOW asks before a gesture runs a Shortcut for the first time and remembers the answer only on this Mac. Remove approvals in **Settings → Quick Tools**. Some players ignore 15-second skips.
 
 **Profiles** has presets for study, browsing, development, presenting, video editing and media. Each one opens as a draft to review.
 
@@ -50,9 +50,15 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current interface
 
+FLOW 0.18.0 puts everyday settings in the menu bar. **Controls** has levels, playback and Quick Tools. **Gestures** shows your trackpad: click an edge or corner to choose what it does, or swap the sides. **Feel** sets slide speed, haptics, Easy slides and the other settings you change by touch.
+
+Slides respond sooner and follow your finger. With Easy slides, volume, brightness and the keyboard light start after about 3 mm and move in 1% steps. Haptic ticks sit at every 5%, with a stronger one at each end. Easy slides start in the outer 7 mm of every edge, and other actions need about 9 mm at the sides or 12.5 mm at the top and bottom. A slide may start in a corner unless a double tap there uses the same keys. In a computer model of ordinary pointing, 5.5% of strokes start an Easy slide by accident. The modeled turns had none.
+
+Run only one trackpad edge app at a time. Two apps react to the same touch and change the level against each other.
+
 FLOW 0.17.0 uses one palette from its mark: the logo's blues, neutrals tinted with the same blue and gold for brightness. Large blocks share a slanted seam, and there are no gradients. Volume and brightness are now blocks you can drag anywhere on. Each page says what it is for, and every movement is shown as numbered steps. See the [visual style](Documentation/Planning/Visual-Style.md).
 
-Live slides start with a small step, move in 1/64 steps and then follow your finger. Haptics still tick about every 1/16. If Shift + Option is on in **Settings → Feedback → Accuracy**, holding both keys moves the level at half speed. Opening a new copy of FLOW closes an older one, so you see only one menu bar icon.
+If Shift + Option is on in **Settings → Feedback → Accuracy**, holding both keys moves the level at half speed. Opening a new copy of FLOW closes an older one, so you see only one menu bar icon.
 
 <img src="Documentation/Native-Preview/Ribbon-0.17.0/ControlsLight.png" alt="FLOW Controls in light mode with gestures on" width="820">
 

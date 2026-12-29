@@ -22,11 +22,11 @@ struct ZoneMap: View {
                     }
                     key(side,"Left · \(zones.action(.left).rawValue)    Right · \(zones.action(.right).rawValue)")
                     key(horizontal,"Top · \(zones.action(.top).rawValue)    Bottom · \(zones.action(.bottom).rawValue)")
-                    key(tap,"Double tap · \(zones.action(.corner).rawValue) at top right")
+                    key(tap,"Double taps · " + taps(zones))
                     key(inactive,"No assigned start")
                     Text(config.excludeCorners == true
-                         ? "Top right is reserved. Other corners are off."
-                         : "Top right is reserved. Elsewhere, the nearest edge wins overlaps.")
+                         ? "Slides can’t start in the corners."
+                         : "In a corner, the nearest edge wins.")
                         .foregroundStyle(Ink.soft)
                 }
                 .font(.callout)
@@ -39,7 +39,7 @@ struct ZoneMap: View {
                     Text("Center turns start in the middle third of the bottom 6%.")
                 }
                 if Studio.edges.contains(where:{ zones.action($0) != .off && zones.mode($0).isEasy }) {
-                    Text("Easy slides start in the outer \(percent(Tuning.easyStrip)) of an edge.")
+                    Text("Easy slides start in the outer 7 mm of an edge.")
                 }
                 if zones.action(.media) != .off {
                     let mode = zones.mode(.media)
@@ -73,6 +73,10 @@ struct ZoneMap: View {
         Label { Text(message) } icon: { Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.primary) }
     }
 
+    private func taps(_ zones: PhysicalZones) -> String {
+        let used = Studio.allTaps.filter { zones.action($0) != .off }
+        return used.isEmpty ? "None":used.map { "\(zones.action($0).shortName) \($0.place.lowercased())" }.joined(separator:", ")
+    }
     private func key(_ color: Color, _ label: String) -> some View {
         HStack(spacing:7) {
             Cut(radius:2).fill(color).frame(width:14,height:10)
