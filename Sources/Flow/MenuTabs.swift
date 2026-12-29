@@ -160,7 +160,7 @@ struct MenuFeel: View {
                 $0.haptics = style != "off"
                 if style != "off" { $0.hapticStyle = style }
             }
-            if style != "off" { m.feedback.tick(m.config) }
+            if style != "off" { m.feedback.sample(m.config) }
         })
     }
     /// Only the four offered speeds light up. A custom one selects none.
@@ -178,7 +178,7 @@ struct MenuFeel: View {
     var body: some View {
         VStack(alignment:.leading,spacing:8) {
             tabs("Slide speed",CutTabs("Slide speed",zip(Self.speeds,["Slow","Normal","Fast","Fastest"]).map { ($0,$1) },selection:speed,wide:true))
-            tabs("Haptics",CutTabs("Haptics",[("off","Off"),("light","Light"),("standard","Standard"),("strong","Strong")],selection:haptics,wide:true))
+            tabs("Haptics",CutTabs("Haptics",[("off","Off"),("light","Light"),("standard","Medium"),("strong","Strong")],selection:haptics,wide:true))
             tabs("Part of the side edges in use, from the bottom",CutTabs("Active part of the side edges",[(1.0,"All"),(0.75,"¾"),(0.5,"½"),(0.25,"¼")],selection:reach,wide:true))
             VStack(spacing:9) {
                 PaperSwitch(title:"Easy slides without a key",value:Binding(get:{ m.config.usesEasy },set:{ on in

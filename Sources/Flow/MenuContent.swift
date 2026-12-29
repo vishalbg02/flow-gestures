@@ -187,6 +187,9 @@ struct MenuContent: View {
                     .buttonStyle(PaperIconButton())
                     .disabled(busy).help("Settings").accessibilityLabel("Settings").keyboardShortcut(",")
                 options
+                Button { NSApp.terminate(nil) } label: { Image(systemName:"power").font(.system(size:14,weight:.bold)) }
+                    .buttonStyle(PaperIconButton()).keyboardShortcut("q")
+                    .help("Quit FLOW. Gestures stop until you open it again.").accessibilityLabel("Quit FLOW")
             }.foregroundStyle(.white).environment(\.colorScheme,.dark)
             stateSlab
             if review == nil && !guideExpanded && tab == .controls { AccessCard(compact:true) }
@@ -209,8 +212,11 @@ struct MenuContent: View {
                         Button(item.name) { if interactive { m.pinned = item.id } }
                     }
                 } label: {
-                    Text((m.pinned == nil ? "Auto · ":"Pinned · ") + profile.name).lineLimit(1)
-                }.menuStyle(.borderlessButton).frame(maxWidth:177,alignment:.trailing)
+                    HStack(spacing:5) {
+                        Text((m.pinned == nil ? "Auto · ":"Pinned · ") + profile.name).lineLimit(1)
+                        Image(systemName:"chevron.down").font(.system(size:9,weight:.bold))
+                    }.frame(height:28).padding(.leading,8).contentShape(Rectangle())
+                }.menuStyle(.button).buttonStyle(MenuPress(still:still)).menuIndicator(.hidden).frame(maxWidth:177,alignment:.trailing)
                 .disabled(locked || profile.excluded || review != nil)
                 .accessibilityLabel("Select live profile")
                 .help("Automatic follows the app you’re using. Choose a profile to pin its controls across apps, except excluded ones.")
@@ -356,12 +362,10 @@ struct MenuContent: View {
                 dismiss()
                 m.openSupport(using:open)
             }.disabled(!m.canOpenSupport || review != nil)
-            Divider()
-            Button(m.live ? "Quit FLOW and stop gestures" : "Quit FLOW") {
-                NSApp.terminate(nil)
-            }.keyboardShortcut("q")
-        } label: { Image(systemName:"ellipsis").font(.system(size:15,weight:.bold)).frame(width:26,height:30) }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More options")
+        } label: { Image(systemName:"ellipsis").font(.system(size:15,weight:.bold)) }
+            // The borderless style only answers on the dots themselves.
+            .menuStyle(.button).buttonStyle(PaperIconButton()).menuIndicator(.hidden).fixedSize()
+            .help("More options").accessibilityLabel("More options")
     }
 
     private func clearLevels() {

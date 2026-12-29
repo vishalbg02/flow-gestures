@@ -19,15 +19,15 @@ private final class FeedbackOutput: SoundDriver {
 
 final class LiveFeedbackTests: XCTestCase {
     @MainActor func testStrongConfirmationAndImmediateCancellation() async throws {
-        var events = [NSHapticFeedbackManager.FeedbackPattern]()
-        let feedback = Feedback { events.append($0) }
+        var events = [HapticPulse.Force]()
+        let feedback = Feedback { events.append($0.force) }
         var config = Config.personal
         config.hapticStyle = nil // Older profiles with no explicit preference.
         feedback.tick(config,cue:.bend)
         feedback.tick(config,cue:.confirmed)
-        XCTAssertEqual(events,[.generic,.generic])
+        XCTAssertEqual(events,[.strong,.strong])
         try await Task.sleep(for:.milliseconds(160))
-        XCTAssertEqual(events,[.generic,.generic,.generic])
+        XCTAssertEqual(events,[.strong,.strong,.strong])
         feedback.tick(config,cue:.confirmed)
         feedback.cancelTicks()
         config.haptics = false
@@ -37,7 +37,16 @@ final class LiveFeedbackTests: XCTestCase {
         config.haptics = true
         config.hapticStyle = "light"
         feedback.tick(config,cue:.step)
-        XCTAssertEqual(events.last,.alignment)
+        XCTAssertEqual(events.last,.light)
+        feedback.tick(config,cue:.confirmed)
+        XCTAssertEqual(events.last,.medium)
+        config.hapticStyle = "standard"
+        feedback.tick(config,cue:.step)
+        XCTAssertEqual(events.last,.medium)
+        events = []
+        feedback.sample(config)
+        try await Task.sleep(for:.milliseconds(700))
+        XCTAssertEqual(events,[.medium,.medium,.medium,.strong])
     }
 
     func testTickFollowsActualStepAtClampEvenWhenPercentDoesNotChange() {

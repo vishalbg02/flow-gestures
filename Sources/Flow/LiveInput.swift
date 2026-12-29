@@ -108,10 +108,10 @@ extension Workspace {
     private func pulse(_ cue: TouchCue, config: Config) {
         guard config.haptics else { return }
         if cue == .step {
-            // Fine adjustments can cross several steps in one input burst.
-            // Use delivery time so buffered frames cannot buzz in quick succession.
+            // Use delivery time so a burst of buffered frames cannot turn
+            // separate notches into one buzz.
             let now = time
-            if let lastStepPulse, now - lastStepPulse < (config.effectiveHapticStyle == "strong" ? 0.055 : 0.07) { return }
+            if let lastStepPulse, now - lastStepPulse < 0.03 { return }
             lastStepPulse = now
         }
         #if DEBUG
@@ -597,6 +597,16 @@ struct FeedbackTimeline {
 
 enum TouchCue: Equatable {
     case bend, firstTap, confirmed, step
+
+    /// Notches while sliding, with a firmer tap for a result or the end of a level.
+    func pulse(style: String?) -> HapticPulse {
+        let force: HapticPulse.Force = switch style {
+        case "light": self == .confirmed ? .medium:.light
+        case "strong": .strong
+        default: self == .confirmed ? .strong:.medium
+        }
+        return HapticPulse(force:force,spare:pattern(style:style))
+    }
 
     func pattern(style: String?) -> NSHapticFeedbackManager.FeedbackPattern {
         if style == "strong" { return .generic }

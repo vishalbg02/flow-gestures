@@ -345,7 +345,7 @@ extension Config {
         toggle("Flip vertical direction",old.flip,flip)
         toggle("Reverse tracks",old.reverse,reverse)
         toggle("Haptics",old.haptics,haptics)
-        add("Haptic pattern",old.effectiveHapticStyle,effectiveHapticStyle)
+        add("Haptic strength",old.effectiveHapticStyle,effectiveHapticStyle)
         add("Volume and brightness",old.applyOnLift == true ? "On lift" : "Live",
             applyOnLift == true ? "On lift" : "Live")
         toggle("Level meter",old.hud,hud)

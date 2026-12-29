@@ -41,7 +41,7 @@ struct HelpSupportView: View {
             case .profiles:
                 "A profile stores gestures and Quick Tools for an app. In Profiles, check whether the app has its own rules, is excluded, or uses Default. A pinned profile applies across apps except those you exclude."
             case .haptics:
-                "Turn on Haptics in Learn FLOW. On supported trackpads, open Settings → Feedback, choose Strong and click Try pattern. Practice leaves volume, brightness and playback unchanged."
+                "Turn on Haptics in Learn FLOW. On supported trackpads, open Settings → Feedback, choose Strong and click Try it. Practice leaves volume, brightness and playback unchanged."
             }
         }
     }

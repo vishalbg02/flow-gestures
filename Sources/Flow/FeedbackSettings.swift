@@ -47,12 +47,12 @@ struct FeedbackSettings: View {
             PreferenceSwitch(title:"Haptic feedback",detail:"Feel turns and level changes on supported trackpads. Practice also confirms the first tap and successful gestures.",value:toggle(\.haptics))
             if m.config.haptics {
                 HStack {
-                    Button("Try pattern") { m.feedback.tick(m.config,cue:m.config.effectiveHapticStyle == "strong" ? .confirmed : .step) }.buttonStyle(.quiet)
-                        .accessibilityLabel("Try the selected haptic pattern")
-                        .help("Feel the selected pattern without changing a level")
+                    Button("Try it") { m.feedback.sample(m.config) }.buttonStyle(.quiet)
+                        .accessibilityLabel("Try the selected haptic strength")
+                        .help("Feel a short slide without changing a level")
                     Spacer()
-                    CutTabs("Haptic pattern",[("light","Light"),("standard","Standard"),("strong","Strong")],selection:style(\.hapticStyle,Config.defaultHapticStyle))
-                        .help("Choose how taps feel. Strong adds a second pulse when FLOW confirms a gesture.")
+                    CutTabs("Haptic strength",[("light","Light"),("standard","Medium"),("strong","Strong")],selection:style(\.hapticStyle,Config.defaultHapticStyle))
+                        .help("Choose how firm the taps feel. Strong adds a second tap when FLOW confirms a gesture.")
                 }
             }
         }

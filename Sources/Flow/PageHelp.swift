@@ -55,7 +55,7 @@ struct PageHelp {
             case .feedback:
                 return Self(title:"Feedback",summary:"Choose when levels change and what you see and feel as you slide.",tips:[
                     ("Live or On lift","Live adjusts as you move. On lift waits for you to finish, so an interrupted slide leaves the level alone."),
-                    ("Haptics","Feel a tap on supported trackpads during gestures and practice. Try pattern leaves your levels alone."),
+                    ("Haptics","Feel a tap on supported trackpads during gestures and practice. Try it leaves your levels alone."),
                     ("Fine adjustments","Live levels start small and then follow your finger. This setting uses smaller steps for levels set on lift.")
                 ])
             case .tools:

@@ -50,7 +50,7 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current interface
 
-FLOW 0.19.0 puts everyday settings in the menu bar. **Controls** has levels, playback and Quick Tools. **Gestures** shows your trackpad: click an edge or corner to choose what it does, or swap the sides. **Feel** sets slide speed, haptics, Easy slides and the other settings you change by touch.
+FLOW 0.19.1 puts everyday settings in the menu bar. **Controls** has levels, playback and Quick Tools. **Gestures** shows your trackpad: click an edge or corner to choose what it does, or swap the sides. **Feel** sets slide speed, haptics, Easy slides and the other settings you change by touch.
 
 Slides respond sooner and follow your finger. With Easy slides, volume, brightness and the keyboard light start after about 3 mm and move in 1% steps. Haptic ticks sit at every 5%, with a stronger one at each end. Easy slides start in the outer 7 mm of every edge, and other actions need about 9 mm at the sides or 12.5 mm at the top and bottom. A slide may start in a corner unless a double tap there uses the same keys. In a computer model of ordinary pointing, 5.5% of strokes start an Easy slide by accident. The modeled turns had none.
 
@@ -68,7 +68,7 @@ If Shift + Option is on in **Settings → Feedback → Accuracy**, holding both 
 
 FLOW 0.14.1 adds **?** beside the page title and in Learn FLOW. Open it for a quick explanation of the current page or Settings section. Hover over a control for a tip. In **Profiles**, add an app to change its gestures and Quick Tools while keeping the rest of your setup. The Media preset now uses held Option turns on the top and bottom edges.
 
-FLOW 0.14.0 makes level adjustments live by default. **Settings → Feedback** also lets you try **Light**, **Standard** or **Strong** haptics. Strong uses a more frequent tick during level changes and two pulses when a practice gesture succeeds. Existing explicit choices are preserved.
+FLOW 0.14.0 makes level adjustments live by default. **Settings → Feedback** also lets you try **Light**, **Medium** or **Strong** haptics. Taps come straight from the built-in trackpad’s motor, one for every 5%. Strong adds a second tap at the end of a level and when a gesture succeeds. Existing explicit choices are preserved.
 
 [FLOW 0.13.1](Documentation/Native-Preview/Hold-0.13.1/README.md) adds an optional walkthrough of the actual app pages. Use **Back**, **Next** or **Skip tour** after the welcome lesson. Reopen **App tour** from Controls at any time. When practicing with a held key, the on-screen key shows a checkmark while FLOW detects it. Haptics mark turns, level changes, the first tap in a pair and a successful finish.
 

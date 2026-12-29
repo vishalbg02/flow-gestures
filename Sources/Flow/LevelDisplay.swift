@@ -250,20 +250,33 @@ struct LevelFace: View {
 
 @MainActor final class Feedback {
     private var followup: Task<Void,Never>?
-    private let emit: (NSHapticFeedbackManager.FeedbackPattern) -> Void
-    init(emit: @escaping (NSHapticFeedbackManager.FeedbackPattern) -> Void = {
-        NSHapticFeedbackManager.defaultPerformer.perform($0,performanceTime:.now)
-    }) {
+    private let emit: (HapticPulse) -> Void
+    /// Tests must not tap on the trackpad of whoever runs them.
+    nonisolated private static let testing = NSClassFromString("XCTestCase") != nil
+    init(emit: @escaping (HapticPulse) -> Void = { if !Feedback.testing { TrackpadMotor.shared.play($0) } }) {
         self.emit = emit
     }
     func tick(_ config: Config, cue: TouchCue = .step) {
         followup?.cancel()
         guard config.haptics else { return }
-        emit(cue.pattern(style:config.effectiveHapticStyle))
+        let pulse = cue.pulse(style:config.effectiveHapticStyle)
+        emit(pulse)
         if cue == .confirmed && config.effectiveHapticStyle == "strong" {
             followup = Task { @MainActor [weak self] in
                 do { try await Task.sleep(for:.milliseconds(85)) } catch { return }
-                self?.emit(.generic)
+                self?.emit(pulse)
+            }
+        }
+    }
+    /// Three notches and an end, as a short slide feels.
+    func sample(_ config: Config) {
+        followup?.cancel()
+        guard config.haptics else { return }
+        followup = Task { @MainActor [weak self] in
+            for cue in [TouchCue.step,.step,.step,.confirmed] {
+                guard let self else { return }
+                self.emit(cue.pulse(style:config.effectiveHapticStyle))
+                do { try await Task.sleep(for:.milliseconds(110)) } catch { return }
             }
         }
     }
