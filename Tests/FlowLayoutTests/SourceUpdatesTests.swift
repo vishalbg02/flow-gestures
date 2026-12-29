@@ -50,7 +50,7 @@ final class SourceUpdatesTests:XCTestCase {
         XCTAssertNil(config.httpCookieStorage)
         XCTAssertFalse(config.httpShouldSetCookies)
         XCTAssertNil(config.urlCache)
-        XCTAssertEqual(SourceRelease.endpoint.absoluteString,"https://api.github.com/repos/vishalbg02/flow-macos/releases/latest")
+        XCTAssertEqual(SourceRelease.endpoint.absoluteString,"https://api.github.com/repos/vishalbg02/flow-gestures/releases/latest")
     }
 
     func testIncrementalArchiveVerificationNeverChangesBytes() throws {

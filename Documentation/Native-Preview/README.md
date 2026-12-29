@@ -1,6 +1,6 @@
 # FLOW native design preview
 
-**Archive of earlier designs.** For the current app see the [README](../../README.md) and [guide](../Guide.md).
+**Archive of earlier designs.** For the current app see the [README](../../README.md) and [guide](../Guide.md). Links to logs and raw reports in this archive point to local files that are not published.
 
 [FLOW 0.12.0 first launch and controls](Personal-0.12.0/README.md)
 

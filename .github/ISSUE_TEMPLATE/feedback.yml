@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Your post may become public. Leave out names, settings files, screen contents and raw trackpad data. For security issues use [private reporting](https://github.com/vishalbg02/flow-macos/security/policy).
+        Your post may become public. Leave out names, settings files, screen contents and raw trackpad data. For security issues use [private reporting](https://github.com/vishalbg02/flow-gestures/security/policy).
   - type: dropdown
     id: area
     attributes:

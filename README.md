@@ -8,7 +8,7 @@ FLOW turns the edges of your MacBook trackpad into controls. Slide along an edge
 
 It lives in the menu bar, works offline and is free and open source.
 
-**[Download the latest release](https://github.com/vishalbg02/flow-macos/releases/latest)** · [User guide](Documentation/Guide.md) · [What’s new](CHANGELOG.md) · [Report a bug](https://github.com/vishalbg02/flow-macos/issues/new?template=bug.yml)
+**[Download the latest release](https://github.com/vishalbg02/flow-gestures/releases/latest)** · [User guide](Documentation/Guide.md) · [What’s new](CHANGELOG.md) · [Report a bug](https://github.com/vishalbg02/flow-gestures/issues/new?template=bug.yml)
 
 <img src="Documentation/Images/Controls.png" alt="FLOW Controls with a trackpad map, brightness, sound, playback and Quick Tools" width="820">
 
@@ -17,11 +17,11 @@ It lives in the menu bar, works offline and is free and open source.
 - A MacBook with Apple silicon and its built-in trackpad
 - macOS 15 or later
 
-FLOW is developed and tested on one MacBook Air with macOS 27. Magic Trackpad and external monitor support are included but have not been tried on real devices. Intel Macs are not supported.
+FLOW is developed and tested on one MacBook Air with macOS 27. Magic Trackpad and external monitor support are included but have not been tried on real devices. Intel Macs are not supported. A Windows version is planned.
 
 ## Install
 
-1. Download `FLOW-<version>-arm64.zip` from [Releases](https://github.com/vishalbg02/flow-macos/releases/latest) and open it.
+1. Download `FLOW-<version>-macos-arm64.zip` from [Releases](https://github.com/vishalbg02/flow-gestures/releases/latest) and open it.
 2. Move **FLOW** to your Applications folder and open it.
 3. macOS blocks it the first time, because this build is not notarized by Apple. If you trust it, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
@@ -74,8 +74,8 @@ Most of FLOW needs no permission. Only gestures that press keys, switch desktops
 You need Xcode with Swift 6.
 
 ```sh
-git clone https://github.com/vishalbg02/flow-macos.git
-cd flow-macos
+git clone https://github.com/vishalbg02/flow-gestures.git
+cd flow-gestures
 swift test
 ./Scripts/build.sh
 open .build/FLOW.app
@@ -83,9 +83,9 @@ open .build/FLOW.app
 
 ## Help and contributing
 
-Choose **Help → FLOW Help & Feedback** in the app for offline answers. On GitHub you can [report a bug](https://github.com/vishalbg02/flow-macos/issues/new?template=bug.yml), [request a feature](https://github.com/vishalbg02/flow-macos/issues/new?template=feature.yml) or [ask for help](https://github.com/vishalbg02/flow-macos/issues/new?template=feedback.yml). Issues are public, so leave private details out. For a security problem, follow the [security policy](SECURITY.md).
+Choose **Help → FLOW Help & Feedback** in the app for offline answers. On GitHub you can [report a bug](https://github.com/vishalbg02/flow-gestures/issues/new?template=bug.yml), [request a feature](https://github.com/vishalbg02/flow-gestures/issues/new?template=feature.yml) or [ask for help](https://github.com/vishalbg02/flow-gestures/issues/new?template=feedback.yml). Issues are public, so leave private details out. For a security problem, follow the [security policy](SECURITY.md).
 
-To work on FLOW, read the [contribution guide](CONTRIBUTING.md), the [source inventory](Documentation/Planning/Source-Inventory.md) and the [visual style](Documentation/Planning/Visual-Style.md). Earlier designs and test reports are in the [preview archive](Documentation/Native-Preview/README.md) and the [trackpad lab](TrackpadLab/README.md).
+To work on FLOW, read the [contribution guide](CONTRIBUTING.md), the [source inventory](Documentation/Planning/Source-Inventory.md) and the [visual style](Documentation/Planning/Visual-Style.md). Earlier designs and test reports, some of which mention local files that are not published, are in the [preview archive](Documentation/Native-Preview/README.md) and the [trackpad lab](TrackpadLab/README.md).
 
 ## License
 

@@ -5,7 +5,7 @@ path = Pathname.pwd/"Formula/flow-macos-source.rb"
 formula = Formulary.from_contents("flow-macos-source", path, path.read)
 archive, = Dir.glob("FLOW-*-source-*.tar.gz")
 version = archive.match(/\AFLOW-(\d+\.\d+\.\d+)-source-[0-9a-f]{12}\.tar\.gz\z/)[1]
-expected = "https://github.com/vishalbg02/flow-macos/releases/download/v#{version}/#{archive}"
+expected = "https://github.com/vishalbg02/flow-gestures/releases/download/v#{version}/#{archive}"
 raise "bad release URL" unless formula.stable.url == expected
 raise "bad release version" unless formula.version.to_s == version
 raise "wrong source archive" unless formula.stable.checksum.to_s == File.read("SHA256SUMS").split.first

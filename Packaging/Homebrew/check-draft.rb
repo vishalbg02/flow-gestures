@@ -36,7 +36,7 @@ draft.instance_eval(File.read(file), file)
 values = draft.values
 raise "version" unless values.fetch(:version) == expected
 raise "digest" unless values.fetch(:sha256) == digest && digest.match?(/\A[a-f0-9]{64}\z/)
-raise "URL" unless values.fetch(:url) == "https://github.com/vishalbg02/flow-macos/releases/download/v#{expected}/#{asset}"
+raise "URL" unless values.fetch(:url) == "https://github.com/vishalbg02/flow-gestures/releases/download/v#{expected}/#{asset}"
 raise "artifact" unless values.fetch(:app) == "FLOW.app"
 raise "uninstall" unless values.fetch(:uninstall) == { quit: identifier }
 raise "platform" unless values.fetch(:dependencies) == [{ arch: :arm64 }, { macos: :sequoia }]

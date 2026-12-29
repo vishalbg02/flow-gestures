@@ -10,7 +10,7 @@ cask = Cask::CaskLoader.from_content(File.read(draft))
 raise "token mismatch" unless cask.token == "flow-macos"
 raise "version mismatch" unless cask.version.to_s == version
 raise "checksum mismatch" unless cask.sha256.to_s == sha
-expected = "https://github.com/vishalbg02/flow-macos/releases/download/v#{version}/FLOW-#{version}-arm64.zip"
+expected = "https://github.com/vishalbg02/flow-gestures/releases/download/v#{version}/FLOW-#{version}-arm64.zip"
 raise "release URL mismatch" unless cask.url.to_s == expected
 mac = cask.depends_on.macos
 raise "macOS floor mismatch" unless mac.version.to_s == "15" && mac.comparator == ">="

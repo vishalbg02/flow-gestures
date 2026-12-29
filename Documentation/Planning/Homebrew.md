@@ -31,7 +31,7 @@ The older cask below is a separate path for a trusted, signed and notarized app.
 
 | Item | Proposed location |
 | --- | --- |
-| Project | https://github.com/vishalbg02/flow-macos |
+| Project | https://github.com/vishalbg02/flow-gestures |
 | Tap | https://github.com/vishalbg02/homebrew-flow |
 | Cask in the tap | `Casks/flow-macos.rb` |
 | Fully qualified cask | `vishalbg02/flow/flow-macos` |

@@ -4,8 +4,8 @@ import CryptoKit
 /// Only the public stable release and the source archive created by
 /// prepare-source-release.sh qualify. Never follow URLs from release metadata.
 struct SourceRelease:Equatable,Sendable {
-    static let repo = "https://github.com/vishalbg02/flow-macos"
-    static let endpoint = URL(string:"https://api.github.com/repos/vishalbg02/flow-macos/releases/latest")!
+    static let repo = "https://github.com/vishalbg02/flow-gestures"
+    static let endpoint = URL(string:"https://api.github.com/repos/vishalbg02/flow-gestures/releases/latest")!
     static let maximum = 512 * 1024
     let version:String
     let name:String
