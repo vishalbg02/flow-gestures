@@ -11,7 +11,8 @@ struct PadPreview {
         case .volume, .brightness, .keylight, .zoom, .tracks, .seek, .apps, .desktops, .window: true
         case .keys: match.detail?.backward != nil
         case .tools: match.tools.count > 1
-        case .off, .play, .mute, .mic, .shortcut, .overview, .windows, .reveal, .screenshot, .lock: false
+        case .off, .play, .mute, .mic, .shortcut, .overview, .windows, .reveal, .screenshot, .lock, .next, .previous, .launcher, .fullScreen, .minimize,
+             .copy, .paste, .undo, .newTab, .closeTab, .reopenTab, .spotlight, .awake, .displayOff: false
         }
     }
 
@@ -34,7 +35,8 @@ struct PadPreview {
             return max(0,min(1,current + Double(direction) * 0.5))
         // One of two results. There is no level between them.
         case .zoom, .seek, .apps, .desktops, .window, .keys: return increasing ? 1 : 0
-        case .off, .play, .mute, .mic, .shortcut, .overview, .windows, .reveal, .screenshot, .lock: return nil
+        case .off, .play, .mute, .mic, .shortcut, .overview, .windows, .reveal, .screenshot, .lock, .next, .previous, .launcher, .fullScreen, .minimize,
+             .copy, .paste, .undo, .newTab, .closeTab, .reopenTab, .spotlight, .awake, .displayOff: return nil
         }
     }
 }

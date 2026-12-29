@@ -201,7 +201,7 @@ package struct BindingChange: Identifiable {
         after = new.resolve(trigger,app:app)
         zoneChanged = trigger != .shortcut && after.action != .off &&
             (old.width != new.width || (trigger.vertical && (old.start != new.start || old.end != new.end)) ||
-             (!trigger.isCorner && (old.excludeCorners == true) != (new.excludeCorners == true)))
+             (!trigger.isSpot && !trigger.needsKey && (old.excludeCorners == true) != (new.excludeCorners == true)))
         let source: Trigger = trigger == .media ? .bottom : trigger
         // A bottom double tap shares the swipe's key, but never its bend or gain.
         // Compare only the settings that can change this trigger's behavior.

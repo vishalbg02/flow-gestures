@@ -68,7 +68,7 @@ extension EverydayReport {
               methods.count == Studio.edges.count, Studio.edges.allSatisfy({
                   Self.captions($0).contains(methods[$0.rawValue] ?? "")
               }) else { return false }
-        let zones = Set((Studio.edges + [.corner]).map(\.rawValue))
+        let zones = Set((Studio.edges + Trigger.spots).map(\.rawValue))
         let total = counts.episodes
         guard (0...1_000_000).contains(total),
               (0...total).contains(counts.multi), (0...total).contains(counts.previews),

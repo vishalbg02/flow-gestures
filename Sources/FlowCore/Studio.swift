@@ -44,6 +44,11 @@ package struct Tuning: Codable, Equatable {
     /// Older profiles could require a new Option press for each horizontal
     /// gesture. Resolve inherited and app-specific rules without rewriting the file.
     package func resolved(for edge:Trigger) -> Self {
+        if edge.needsKey {
+            var mode = Tuning(key:key ?? .option,fresh:false,gain:1)
+            mode.fresh = fresh && key != .option
+            return mode
+        }
         // Keep explicitly timed straight slides protected against ordinary pointing.
         guard usesTurn, edge == .top || edge == .bottom else { return self }
         var mode = self
@@ -111,10 +116,26 @@ extension Config {
     /// Corners that answer to the keys held right now. With any other keys the
     /// nearest edge keeps that corner, so a slide may begin at the very end.
     package func corners(app: String, pinned: String? = nil, press: Press) -> Set<Trigger> {
-        Set(Trigger.corners.filter { corner in
+        Set(Trigger.spots.filter { corner in
             resolve(corner,app:app,pinned:pinned).action != .off &&
                 (tuning(for:corner,app:pinned ?? app).key.map(Press.one) ?? .clear) == press
         })
+    }
+
+    /// The double tap in the middle of an edge, when these keys belong to it.
+    package func middle(_ edge: Trigger, app: String, pinned: String? = nil, press: Press) -> Trigger? {
+        guard let tap = edge.middleTap, tap.needsKey, resolve(tap,app:app,pinned:pinned).action != .off,
+              tuning(for:tap,app:pinned ?? app).key.map(Press.one) == press else { return nil }
+        return tap
+    }
+
+    /// A useful action for every double tap that is still off. Never replaces one.
+    package func suggestingTaps() -> Config {
+        var next = self
+        let ideas: [(Trigger,Action)] = [(.corner,.mute),(.media,.play),(.topLeft,.overview),(.topMiddle,.newTab),(.leftMiddle,.copy),
+            (.center,.spotlight),(.rightMiddle,.paste),(.bottomLeft,.screenshot),(.bottomRight,.reveal)]
+        for (tap,action) in ideas where (profiles[0].bindings[tap] ?? .off) == .off { next.update(tap,app:"*",action:action) }
+        return next
     }
 
     /// Trade the two sides in every profile, with their movements and details.
@@ -174,7 +195,7 @@ extension Config {
 package enum Studio {
     package static let edges: [Trigger] = [.right,.left,.bottom,.top]
     /// Every tap that can be chosen, corners first.
-    package static let allTaps: [Trigger] = Trigger.corners + [.media]
+    package static let allTaps: [Trigger] = Trigger.corners + [.media] + Trigger.middles + [.center]
     /// The original two taps always show. Other corners show once they do something.
     package static func taps(_ config: Config, app: String, pinned: String? = nil) -> [Trigger] {
         allTaps.filter { !Trigger.optional.contains($0) || config.resolve($0,app:app,pinned:pinned).action != .off }
@@ -220,7 +241,8 @@ package enum Studio {
         case .shortcut: return match.detail?.caption ?? "Not set up"
         case .mute: return "Toggle mute"
         case .mic: return "Toggle microphone"
-        case .overview, .windows, .reveal, .screenshot, .lock: return match.action.rawValue
+        case .overview, .windows, .reveal, .screenshot, .lock, .launcher, .fullScreen, .minimize, .copy, .paste, .undo,
+             .newTab, .closeTab, .reopenTab, .spotlight, .awake, .displayOff, .next, .previous: return match.action.rawValue
         case .play: return "Play / pause"
         case .off: return "Off"
         default: return "\(Int((level*100).rounded()))%"

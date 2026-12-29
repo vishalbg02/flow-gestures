@@ -103,6 +103,15 @@ package struct Recognizer {
     /// Bottom taps keep the central area shown in the illustration.
     static func insideTap(_ start: Frame) -> Bool { (0.25...0.75).contains(start.x) }
 
+    /// The same share of the other edges, as deep as every start zone.
+    package static func middle(_ f: Frame, _ width: Double) -> Trigger? {
+        let across = (0.25...0.75).contains(f.x), up = (0.25...0.75).contains(f.y)
+        if across && f.y >= 1-width { return .topMiddle }
+        if up && f.x <= width { return .leftMiddle }
+        return up && f.x >= 1-width ? .rightMiddle:nil
+    }
+    package static func insideCenter(_ f: Frame) -> Bool { (0.3...0.7).contains(f.x) && (0.3...0.7).contains(f.y) }
+
     /// Sideways room after a turn or along a straight slide, about 5.5 mm on
     /// every edge. Fingers swing in an arc, so a longer slide may drift more.
     private static func corridor(_ edge: Trigger, along: Double) -> Double {
@@ -113,6 +122,7 @@ package struct Recognizer {
     package func zone(_ f: Frame, _ c: Config, corners: Set<Trigger> = [.corner]) -> Trigger? {
         guard (0...1).contains(f.x), (0...1).contains(f.y) else { return nil }
         let w = c.width
+        if corners.contains(.center) && Self.insideCenter(f) { return .center }
         if (f.x <= w || f.x >= 1-w) && (f.y <= w || f.y >= 1-w) {
             let corner: Trigger = f.y >= 1-w ? (f.x >= 1-w ? .corner:.topLeft) : (f.x >= 1-w ? .bottomRight:.bottomLeft)
             if corners.contains(corner) { return corner }
@@ -125,7 +135,7 @@ package struct Recognizer {
     }
 
     // Only summaries leave this state machine. A contact can never re-arm after cancellation.
-    package mutating func receive(_ f: Frame, config: Config, held: Bool, recent: Bool, button: Bool = false, turn: Bool = false, centerTurn: Bool = false, allowTap: Bool = true, early: Bool = false, start owner: Trigger? = nil) -> Detection? {
+    package mutating func receive(_ f: Frame, config: Config, held: Bool, recent: Bool, button: Bool = false, turn: Bool = false, centerTurn: Bool = false, allowTap: Bool = true, early: Bool = false, start owner: Trigger? = nil, middle: Trigger? = nil) -> Detection? {
         defer { previous = f }
         if let last = previous, last.count > 0 && !(0...0.10).contains(f.time - last.time) {
             cancel("Contact interrupted. Lift to retry.")
@@ -134,9 +144,8 @@ package struct Recognizer {
             if let start = origin, let released = f.releasedID, released != start.id { cancel("Finger changed at lift.") }
             defer { origin = nil; turnAnchor = nil; lead = nil; turnColumn = nil; bendSampled = false; confirmationSlope = nil; peakApproach = 0; retreated = false; turnMiss = nil; verticalLeg = false; edge = nil; blocked = false; fired = false; maxTravel = 0 }
             guard allowTap, !centerTurn, !blocked, held, !button, let start = origin, let edge, !fired,
-                  f.time - start.time < 0.4, maxTravel < 0.03, edge.isCorner || edge == .bottom
+                  f.time - start.time < 0.4, maxTravel < 0.03, let tap = edge.isSpot ? edge:middle ?? (edge == .bottom ? .media:nil)
             else { if origin != nil { pending = nil }; return nil }
-            let tap: Trigger = edge.isCorner ? edge : .media
             if let (prior,p,firstFresh) = pending, prior == tap,
                (0...0.45).contains(f.time - p.time), hypot(start.x-p.x,start.y-p.y)<0.08 {
                 pending = nil
@@ -158,7 +167,7 @@ package struct Recognizer {
         let dx = f.x-start.x, dy = f.y-start.y
         maxTravel = max(maxTravel,hypot(dx,dy))
         if maxTravel >= 0.03 { pending = nil }
-        guard !edge.isCorner else { return nil }
+        guard !edge.isSpot else { return nil }
         if turn {
             // Confine keyless bottom input to the central third of a shallow strip.
             if centerTurn && !Self.insideCenterTurn(start,edge:edge) {

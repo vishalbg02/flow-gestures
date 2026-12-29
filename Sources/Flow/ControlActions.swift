@@ -93,7 +93,13 @@ extension Workspace {
         case .desktop(let right):
             return (commands.desktop(right) ?? effect.title,"rectangle.split.3x1")
         case .system(let action):
+            // FLOW's own window would receive these, including Close.
+            if action.pressesKeys && target.inControls { return ("Use this gesture in another app","info.circle") }
             let problem = commands.system(action)
+            if action == .awake && problem == nil {
+                let on = StayAwake.shared.on
+                return (on ? "Keeping your Mac awake":"Your Mac can sleep again",on ? action.icon:"moon.zzz.fill")
+            }
             return (problem ?? effect.title,problem == nil ? action.icon:"exclamationmark.triangle")
         case .keys, .window:
             // FLOW's own window would receive the keys, including Quit.

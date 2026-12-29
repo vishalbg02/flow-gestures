@@ -68,11 +68,14 @@ package struct LiveRoute {
         case .brightness: return .brightness(Self.scaledChange(delta,gain:tuning.gain))
         case .tracks: return .media((delta > 0) != config.reverse ? .next : .previous)
         case .play: return .media(.toggle)
+        case .next: return .media(.next)
+        case .previous: return .media(.previous)
         case .tools: return .tools(match)
         case .keylight: return .keylight(Self.scaledChange(delta,gain:tuning.gain))
         case .seek: return .media((delta > 0) != config.reverse ? .ahead : .back)
         case .mic: return .microphone
-        case .overview, .windows, .reveal, .screenshot, .lock: return .system(match.action)
+        case .overview, .windows, .reveal, .screenshot, .lock, .launcher, .fullScreen, .minimize, .copy, .paste, .undo,
+             .newTab, .closeTab, .reopenTab, .spotlight, .awake, .displayOff: return .system(match.action)
         case .zoom: return .keys(delta > 0 ? LiveEffect.zoomIn : LiveEffect.zoomOut)
         case .apps: return .app(delta > 0)
         case .desktops: return .desktop(delta > 0)
@@ -137,6 +140,9 @@ package struct LiveRouter {
     }
     private var peakSlide = 0.0
     package private(set) var precise = false
+    /// The double tap sharing this contact, and whether a slide is ruled out.
+    private var middle: Trigger?
+    private var tapOnly = false
     /// Both keys held: a live level moves at half the speed of the finger.
     package private(set) var slow = false
     package private(set) var reason = "Start on an edge."
@@ -219,7 +225,13 @@ package struct LiveRouter {
             precise = config.precise; slow = false; travel = 0; peakSlide = 0
             reason = "Move farther along the edge, then lift."
             guard frame.count == 1, !button else { reject(button ? "Click or drag ignored." : "Multiple contacts ignored.",button ? .click:.extraTouch); return nil }
-            guard let edge = detector.zone(frame,config,corners:config.corners(app:app,pinned:pinned,press:current)) else { reject("Contact began outside the active zones.",.offEdge); return nil }
+            let zone = detector.zone(frame,config,corners:config.corners(app:app,pinned:pinned,press:current))
+            // A tap in the middle also works where its slide may not begin.
+            middle = nil; tapOnly = false
+            if zone?.isSpot != true, let edge = Recognizer.middle(frame,config.width)?.tapEdge {
+                middle = config.middle(edge,app:app,pinned:pinned,press:current)
+            }
+            guard let edge = middle?.tapEdge ?? zone else { reject("Contact began outside the active zones.",.offEdge); return nil }
             let route = LiveRoute(edge,config:config,app:app,pinned:pinned,soundEnabled:soundEnabled)
             let mode = route.tuning
             let activation = mode.bottomTapKey != nil && current != .clear ? mode.tapMode : mode
@@ -228,11 +240,13 @@ package struct LiveRouter {
             let chord = config.precisionChord == true && current == .precision && route.acceptsPrecisionChord
             // Precise top and bottom turns hold Option. Keep that habit working in Easy.
             let habit = mode.isEasy && !edge.vertical && current == .one(.option)
-            guard current == wanted || chord || habit else {
+            tapOnly = middle != nil && (zone != edge || !(current == wanted || chord || habit))
+            guard current == wanted || chord || habit || tapOnly else {
                 reject("Expected " + route.instruction + ".",current == .clear && mode.key != nil ? .keyMissing : .key)
                 return nil
             }
-            guard !activation.fresh || fresh else { reject("Press the key within half a second before touching.",.keyEarly); return nil }
+            let timed = tapOnly ? config.tuning(for:middle!,app:pinned ?? app).fresh:activation.fresh
+            guard !timed || fresh else { reject("Press the key within half a second before touching.",.keyEarly); return nil }
             guard !app.isEmpty else { reject("No active app."); return nil }
             precise = config.precise || chord; slow = chord
             active = route
@@ -254,7 +268,7 @@ package struct LiveRouter {
                     if wideFrames >= 2 { reject("Contact widened. Lift your palm.",.extraTouch); return nil }
                 }
             }
-            if let delay = route.tuning.holdMS, frame.time-start.time < Double(delay)/1000 {
+            if let delay = route.tuning.holdMS, !tapOnly, frame.time-start.time < Double(delay)/1000 {
                 if hypot(frame.x-start.x,frame.y-start.y) > 0.025 { reject("Moved before the hold finished."); return nil }
                 _ = detector.receive(frame,config:config,held:true,recent:true,start:route.trigger)
                 reason = "Hold still for \(delay) ms before sliding."
@@ -263,6 +277,10 @@ package struct LiveRouter {
         }
         let center = route.tuning.centerTurn && current == .clear
         let moved = frame.count > 0 && hypot(frame.x-start.x,frame.y-start.y) >= 0.03
+        if tapOnly && moved {
+            reject("Release the key before a slide. The key is only for double taps.",.key)
+            return nil
+        }
         if route.tuning.bottomTapKey != nil && current != .clear && moved && !(route.tuning.isEasy && current == .one(.option)) {
             reject("Release the key before a \(route.tuning.isEasy ? "slide" : "center turn"). The key is only for double taps.",.key)
             return nil
@@ -279,7 +297,9 @@ package struct LiveRouter {
         // bottom taps in the same central area as the illustrated turn.
         var allowTap = current != .precision
         if route.tuning.isEasy && route.tuning.bottomTapKey != nil && current == .clear { allowTap = false }
-        if frame.count == 0 && (route.trigger == .bottom || route.trigger.isCorner) {
+        if middle != nil { allowTap = allowTap && (frame.count > 0 || frame.time - start.time >= 0.02 - 1e-12) }
+        else if !route.trigger.isSpot && route.trigger != .bottom { allowTap = false }
+        else if frame.count == 0 {
             let tap = route.tuning.tapMode
             if tap.key != nil && !tap.fresh {
                 allowTap = allowTap && frame.time - start.time >= 0.02 - 1e-12
@@ -287,7 +307,7 @@ package struct LiveRouter {
             }
         }
         let hit = detector.receive(frame,config:config,held:true,recent:true,turn:route.tuning.usesTurn,
-                                   centerTurn:center,allowTap:allowTap,early:route.startsEarly,start:route.trigger)
+                                   centerTurn:center,allowTap:allowTap,early:route.startsEarly,start:route.trigger,middle:middle)
         if frame.count > 0 {
             if let issue = detector.turnMiss { turnMiss = issue }
             if let hit, hit.trigger == route.trigger {
@@ -316,7 +336,7 @@ package struct LiveRouter {
         }
         guard let amount = displacement else {
             if current == .precision { reason = "Shift + Option is for level slides only." }
-            else if route.trigger == .bottom || route.trigger.isCorner { reason = detector.message }
+            else if route.trigger == .bottom || route.trigger.isSpot || middle != nil { reason = detector.message }
             return nil
         }
         guard route.reachedSlide(amount) else { return nil }

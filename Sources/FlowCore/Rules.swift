@@ -5,18 +5,34 @@ package enum Trigger: String, CaseIterable, Codable, Identifiable {
     case bottom = "Bottom edge", corner = "Top-right double tap", media = "Bottom double tap"
     case shortcut = "Quick Tools"
     case topLeft = "Top-left double tap", bottomLeft = "Bottom-left double tap", bottomRight = "Bottom-right double tap"
+    case topMiddle = "Top double tap", leftMiddle = "Left double tap", rightMiddle = "Right double tap", center = "Center double tap"
     package static let corners: [Trigger] = [.corner,.topLeft,.bottomLeft,.bottomRight]
     /// Files saved before 0.18 have no rule for these. They stay off.
-    package static let optional: Set<Trigger> = [.topLeft,.bottomLeft,.bottomRight]
+    package static let optional: Set<Trigger> = [.topLeft,.bottomLeft,.bottomRight,.topMiddle,.leftMiddle,.rightMiddle,.center]
+    /// Taps with a place of their own. The others share an edge with a slide.
+    package static let spots: [Trigger] = corners + [.center]
+    package static let middles: [Trigger] = [.topMiddle,.leftMiddle,.rightMiddle]
+    package var isSpot: Bool { Self.spots.contains(self) }
+    /// Ordinary taps land here all the time, so these always need a held key.
+    package var needsKey: Bool { self == .center || Self.middles.contains(self) }
+    /// The edge whose slide starts in the same place.
+    package var tapEdge: Trigger? {
+        switch self { case .media: .bottom; case .topMiddle: .top; case .leftMiddle: .left; case .rightMiddle: .right; default: nil }
+    }
+    package var middleTap: Trigger? {
+        switch self { case .bottom: .media; case .top: .topMiddle; case .left: .leftMiddle; case .right: .rightMiddle; default: nil }
+    }
     package var isCorner: Bool { Self.corners.contains(self) }
-    package var onRight: Bool { self == .corner || self == .bottomRight }
-    package var onTop: Bool { self == .corner || self == .topLeft }
+    package var onRight: Bool { self == .corner || self == .bottomRight || self == .rightMiddle }
+    package var onTop: Bool { self == .corner || self == .topLeft || self == .topMiddle }
     package var id: String { rawValue }
     package var vertical: Bool { self == .left || self == .right }
-    package var doubleTap: Bool { isCorner || self == .media }
+    package var doubleTap: Bool { isSpot || tapEdge != nil }
     package var choices: [Action] {
         if self == .shortcut { return [.tools, .off] }
-        if doubleTap { return [.mute, .mic, .play, .tools, .overview, .windows, .reveal, .screenshot, .lock, .keys, .shortcut, .off] }
+        if doubleTap { return [.mute, .mic, .play, .next, .previous, .tools, .overview, .windows, .reveal, .launcher, .fullScreen, .minimize,
+                                 .copy, .paste, .undo, .newTab, .closeTab, .reopenTab,
+                                 .spotlight, .screenshot, .awake, .displayOff, .lock, .keys, .shortcut, .off] }
         return [.volume, .brightness, .keylight, .tracks, .seek, .tools, .apps, .desktops, .window, .zoom, .keys, .shortcut, .off]
     }
 }
@@ -28,6 +44,11 @@ package enum Action: String, Codable {
     case desktops = "Switch desktop", window = "Arrange window", keys = "Press keys", shortcut = "Apple Shortcut"
     case overview = "Mission Control", windows = "App windows", reveal = "Show desktop"
     case screenshot = "Screenshot", lock = "Lock screen"
+    case next = "Next track", previous = "Previous track"
+    case launcher = "Open Apps", fullScreen = "Full screen", minimize = "Minimize window"
+    case copy = "Copy", paste = "Paste", undo = "Undo"
+    case newTab = "New tab", closeTab = "Close tab", reopenTab = "Reopen closed tab"
+    case spotlight = "Spotlight", awake = "Keep awake", displayOff = "Turn display off"
     package var icon: String {
         switch self {
         case .zoom: "plus.magnifyingglass"
@@ -50,6 +71,20 @@ package enum Action: String, Codable {
         case .reveal: "menubar.dock.rectangle"
         case .screenshot: "camera.viewfinder"
         case .lock: "lock.fill"
+        case .next: "forward.end.fill"
+        case .previous: "backward.end.fill"
+        case .launcher: "square.grid.3x3.fill"
+        case .fullScreen: "arrow.up.left.and.arrow.down.right"
+        case .minimize: "arrow.down.right.and.arrow.up.left"
+        case .copy: "doc.on.doc"
+        case .paste: "doc.on.clipboard"
+        case .undo: "arrow.uturn.backward"
+        case .newTab: "plus.square"
+        case .closeTab: "xmark.square"
+        case .reopenTab: "arrow.counterclockwise"
+        case .spotlight: "magnifyingglass"
+        case .awake: "cup.and.saucer.fill"
+        case .displayOff: "display"
         case .off: "minus.circle"
         }
     }

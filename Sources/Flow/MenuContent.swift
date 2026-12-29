@@ -31,6 +31,7 @@ private struct MenuStop: ButtonStyle {
 /// Selecting an edge inspects its current assignment. Only the labelled controls
 /// below the pad can change playback or levels.
 struct MenuContent: View {
+    @ObservedObject private var awake = StayAwake.shared
     @EnvironmentObject private var m:Workspace
     @ObservedObject var session:Session
     @AppStorage("theme.mode") private var theme = FlowTheme.system.rawValue
@@ -189,6 +190,14 @@ struct MenuContent: View {
             }.foregroundStyle(.white).environment(\.colorScheme,.dark)
             stateSlab
             if review == nil && !guideExpanded && tab == .controls { AccessCard(compact:true) }
+            if awake.on {
+                HStack(spacing:7) {
+                    Image(systemName:Action.awake.icon).font(.system(size:12,weight:.bold)).foregroundStyle(accent)
+                    Text("Keeping your Mac awake").fontWeight(.semibold)
+                    Spacer()
+                    Button("Turn off") { awake.stop() }.buttonStyle(.quietSmall)
+                }.font(.callout).padding(.horizontal,4)
+            }
             HStack(spacing:7) {
                 Image(systemName:m.pinned == nil ? "macwindow":"pin.fill").font(.system(size:12,weight:.bold)).foregroundStyle(accent)
                 Text(m.frontName).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)

@@ -84,6 +84,24 @@ final class CommandDriverTests: XCTestCase {
         }
     }
 
+    @MainActor func testKeyActionsFollowTheLayoutAndSpareFlowsWindow() async throws {
+        XCTAssertEqual(SystemCommands.keyCode("W",name:{ $0 == 13 ? "W":nil }),13)
+        // AZERTY swaps W and Z.
+        XCTAssertEqual(SystemCommands.keyCode("Z",name:{ $0 == 6 ? "W":$0 == 13 ? "Z":nil }),13)
+        XCTAssertEqual(SystemCommands.keyCode("C",name:{ _ in nil }),8)
+        for controls in [false,true] {
+            let (m,target) = try model(Calls(),controls:controls)
+            var ran = [Action]()
+            m.commands.system = { ran.append($0); return nil }
+            for action in [Action.copy,.closeTab,.fullScreen] { m.perform(.system(action),from:target,trigger:.center,baseline:nil) }
+            XCTAssertEqual(ran.count,controls ? 0:3)
+        }
+        XCTAssertNil(StayAwake.shared.toggle())
+        XCTAssertTrue(StayAwake.shared.on)
+        XCTAssertNil(StayAwake.shared.toggle())
+        XCTAssertFalse(StayAwake.shared.on)
+    }
+
     @MainActor func testShortcutRunsOnlyAfterApprovalAndApprovalStaysLocal() async throws {
         let suite = "test.flow." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName:suite))

@@ -53,12 +53,10 @@ struct MenuSession: Equatable {
         switch action {
         case .volume, .mute: sound ? nil : "Sound off"
         case .brightness: display ? nil : "No display control"
-        case .play, .tracks, .seek: playback ? nil : "Player unavailable"
+        case .play, .tracks, .seek, .next, .previous: playback ? nil : "Player unavailable"
         case .keylight: KeyboardLight.available ? nil : "No keyboard light"
-        case .keys, .zoom, .desktops, .window, .lock: access ? nil : "Needs Accessibility access"
-        case .mic, .apps, .shortcut, .overview, .windows, .reveal, .screenshot: nil
         case .off: "Off"
-        case .tools: nil
+        default: action.needsAccess && !access ? "Needs Accessibility access":nil
         }
     }
     var scope: SessionScope {

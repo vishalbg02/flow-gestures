@@ -89,9 +89,10 @@ extension Trigger {
     package var groups: [ActionGroup] {
         let all: [(String,[Action])] = [
             ("Levels",[.volume,.mute,.mic,.brightness,.keylight]),
-            ("Media",[.tracks,.seek,.play]),
-            ("Apps & windows",[.tools,.apps,.desktops,.window,.zoom,.overview,.windows,.reveal]),
-            ("Mac",[.screenshot,.lock]),
+            ("Media",[.tracks,.seek,.play,.next,.previous]),
+            ("Apps & windows",[.tools,.apps,.desktops,.window,.zoom,.overview,.windows,.reveal,.launcher,.fullScreen,.minimize]),
+            ("Editing & tabs",[.copy,.paste,.undo,.newTab,.closeTab,.reopenTab]),
+            ("Mac",[.spotlight,.screenshot,.awake,.displayOff,.lock]),
             ("Custom",[.keys,.shortcut]),
             ("Off",[.off])
         ]
@@ -130,13 +131,34 @@ extension Action {
         case .shortcut: "Shortcut"
         case .overview: "Overview"
         case .reveal: "Desktop"
+        case .next: "Next"
+        case .previous: "Previous"
+        case .launcher: "Apps"
+        case .minimize: "Minimize"
+        case .reopenTab: "Reopen tab"
+        case .displayOff: "Display off"
         default: rawValue
         }
     }
     /// These follow the finger. Every other action happens once, on lift.
     package var isLevel: Bool { self == .volume || self == .brightness || self == .keylight }
     /// Pressing keys and moving windows needs Accessibility access.
-    package var needsAccess: Bool { [.zoom,.keys,.desktops,.window,.lock].contains(self) }
+    package var needsAccess: Bool { [.zoom,.keys,.desktops,.window,.lock,.spotlight].contains(self) || pressesKeys }
+    /// Standard shortcuts of the app in front, by the letter on its key.
+    package var letter: (key: String, modifiers: [Key])? {
+        switch self {
+        case .copy: ("C",[.command])
+        case .paste: ("V",[.command])
+        case .undo: ("Z",[.command])
+        case .newTab: ("T",[.command])
+        case .closeTab: ("W",[.command])
+        case .reopenTab: ("T",[.shift,.command])
+        case .minimize: ("M",[.command])
+        case .fullScreen: ("F",[.control,.command])
+        default: nil
+        }
+    }
+    package var pressesKeys: Bool { letter != nil }
     package var needsDetail: Bool { self == .keys || self == .shortcut }
     package var summary: String {
         switch self {
@@ -145,7 +167,7 @@ extension Action {
         case .mic: "mute the microphone"
         case .brightness: "adjust brightness"
         case .keylight: "adjust the keyboard light"
-        case .tracks, .play, .seek: "control playback"
+        case .tracks, .play, .seek, .next, .previous: "control playback"
         case .zoom: "zoom in and out"
         case .apps: "switch apps"
         case .desktops: "switch desktops"
@@ -156,6 +178,13 @@ extension Action {
         case .overview, .windows, .reveal: "show your windows or desktop"
         case .screenshot: "take screenshots"
         case .lock: "lock the screen"
+        case .launcher: "open your apps"
+        case .fullScreen, .minimize: "resize windows"
+        case .copy, .paste, .undo: "copy, paste and undo"
+        case .newTab, .closeTab, .reopenTab: "open and close tabs"
+        case .spotlight: "open Spotlight"
+        case .awake: "keep your Mac awake"
+        case .displayOff: "turn the display off"
         case .off: ""
         }
     }

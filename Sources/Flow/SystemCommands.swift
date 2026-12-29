@@ -1,4 +1,5 @@
 import AppKit
+import IOKit.pwr_mgt
 import Carbon
 import CoreAudio
 import FlowCore
@@ -78,20 +79,48 @@ import FlowCore
     /// Mission Control and Screenshot are ordinary Apple apps that need no
     /// permission. The lock screen has no public call, so press its shortcut.
     static func run(_ action: Action) -> String? {
-        if action == .lock { return press(KeyStroke(12,[.control,.command])) ? nil : CommandDriver.accessNote }
+        if action == .lock { return press(KeyStroke(keyCode("Q"),[.control,.command])) ? nil : CommandDriver.accessNote }
+        if let (key,modifiers) = action.letter { return press(KeyStroke(keyCode(key),modifiers)) ? nil : CommandDriver.accessNote }
+        if action == .spotlight { return openSpotlight() }
+        if action == .awake { return StayAwake.shared.toggle() }
         let folder = "/System/Applications/"
         let (path,arguments): (String,[String]) = switch action {
         case .windows: (folder + "Mission Control.app",["2"])
         case .reveal: (folder + "Mission Control.app",["1"])
         case .screenshot: (folder + "Utilities/Screenshot.app",[])
+        case .displayOff: ("/usr/bin/pmset",["displaysleepnow"])
         default: (folder + "Mission Control.app",[])
         }
-        guard let program = Bundle(path:path)?.executableURL else { return "\(action.rawValue) is unavailable on this Mac" }
+        if action == .launcher {
+            // Named Launchpad before macOS 26.
+            guard let app = ["Apps.app","Launchpad.app"].map({ URL(fileURLWithPath:folder + $0) })
+                .first(where:{ FileManager.default.fileExists(atPath:$0.path) }) else { return "Your apps can’t be opened on this Mac" }
+            NSWorkspace.shared.openApplication(at:app,configuration:NSWorkspace.OpenConfiguration())
+            return nil
+        }
+        guard let program = path.hasPrefix("/usr/") ? URL(fileURLWithPath:path):Bundle(path:path)?.executableURL else { return "\(action.rawValue) is unavailable on this Mac" }
         let process = Process()
         process.executableURL = program; process.arguments = arguments
         process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { return "Couldn’t open \(action.rawValue)" }
         return nil
+    }
+
+    private static let letters: [String:UInt16] = ["Q":12,"C":8,"V":9,"Z":6,"T":17,"W":13,"M":46,"F":3]
+    /// Shortcuts follow the letter, which sits elsewhere on AZERTY or Dvorak.
+    static func keyCode(_ letter: String, name: @MainActor (UInt16) -> String? = { SystemCommands.layoutName($0) }) -> UInt16 {
+        let usual = letters[letter] ?? 0
+        if name(usual) == letter { return usual }
+        return (0...50).first { name($0) == letter } ?? usual
+    }
+
+    /// Spotlight has no public call either. Use its own shortcut.
+    private static func openSpotlight() -> String? {
+        let settings = UserDefaults(suiteName:"com.apple.symbolichotkeys")?.dictionary(forKey:"AppleSymbolicHotKeys")
+        guard let key = DesktopKey(entry:settings?["64"],code:49,flags:.maskCommand) else {
+            return "Turn on Spotlight’s shortcut in Keyboard settings"
+        }
+        return post(key.code,CGEventFlags(rawValue:key.flags)) ? nil : CommandDriver.accessNote
     }
 
     // MARK: Desktops
@@ -102,11 +131,13 @@ import FlowCore
         let code: UInt16
         let flags: UInt64
         init?(right: Bool, settings: [String:Any]?) {
-            let standard: UInt16 = right ? 124 : 123
-            let entry = settings?[right ? "81" : "79"] as? [String:Any]
+            self.init(entry:settings?[right ? "81" : "79"],code:right ? 124 : 123,flags:.maskControl)
+        }
+        init?(entry raw: Any?, code standard: UInt16, flags usual: CGEventFlags) {
+            let entry = raw as? [String:Any]
             if let on = entry?["enabled"] as? NSNumber, !on.boolValue { return nil }
             guard let values = (entry?["value"] as? [String:Any])?["parameters"] as? [NSNumber], values.count == 3 else {
-                code = standard; flags = CGEventFlags.maskControl.rawValue
+                code = standard; flags = usual.rawValue
                 return
             }
             guard (0...126).contains(values[1].intValue) else { return nil }
@@ -326,4 +357,26 @@ enum KeyboardLight {
         let set = NSSelectorFromString("setBrightness:forKeyboard:")
         return unsafeBitCast(client.method(for:set),to:Write.self)(client,set,Float(value),keyboard)
     },minimum:0,name:"Keyboard light",fades:true)
+}
+
+/// Holds the display on until it is switched off or FLOW quits. macOS drops
+/// the request by itself if FLOW ever stops.
+@MainActor final class StayAwake: ObservableObject {
+    static let shared = StayAwake()
+    @Published private(set) var on = false
+    private var request = IOPMAssertionID(0)
+
+    /// Returns a message only if macOS refuses.
+    func toggle() -> String? {
+        if on { stop(); return nil }
+        guard IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                                          "Keep awake in FLOW" as CFString,&request) == kIOReturnSuccess else { return "Couldn’t keep your Mac awake" }
+        on = true
+        return nil
+    }
+    func stop() {
+        guard on else { return }
+        IOPMAssertionRelease(request)
+        on = false
+    }
 }

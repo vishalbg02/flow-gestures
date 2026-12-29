@@ -60,7 +60,7 @@ struct GuidedLesson {
         if route.tuning.isEasy { return "Touch right at the \(route.trigger.rawValue.lowercased()) and slide along it." }
         let location: String
         switch route.trigger {
-        case .corner, .topLeft, .bottomLeft, .bottomRight: location = route.trigger.spot
+        case .corner, .topLeft, .bottomLeft, .bottomRight, .topMiddle, .leftMiddle, .rightMiddle, .center: location = route.trigger.spot
         case .media: location = "bottom center"
         default: location = "middle of the " + route.trigger.rawValue.lowercased()
         }
@@ -93,7 +93,7 @@ struct GuidedLesson {
         let selected = route.trigger
         if !down {
             let zone = Recognizer().zone(frame,config,corners:config.corners(app:app,pinned:pin,press:keys))
-            correctStart = zone == (selected == .media ? .bottom : selected)
+            correctStart = selected.needsKey && selected.tapEdge != nil ? Recognizer.middle(frame,config.width) == selected:zone == (selected == .media ? .bottom : selected)
             if route.tuning.isEasy, !route.trigger.doubleTap, !Recognizer.insideEasy(frame,edge:selected) { correctStart = false }
             if selected == .media, route.tuning.key != nil, !route.tuning.fresh, !(0.25...0.75).contains(frame.x) {
                 correctStart = false
@@ -120,7 +120,7 @@ struct GuidedLesson {
             return LessonFeedback(phase:.retry,text:"Lift your hand. Use one finger without clicking.",point:point)
         }
         guard correctStart else {
-            return LessonFeedback(phase:.retry,text:(selected == .media ? "Lift and try again. " : "Start closer to the edge. ") + start,point:point)
+            return LessonFeedback(phase:.retry,text:(selected == .media || selected.needsKey ? "Lift and try again. " : "Start closer to the edge. ") + start,point:point)
         }
         if let reason = router.turnMiss, [.keyMissing,.key,.keyEarly,.keyChanged].contains(reason) {
             let message = route.tuning.key.map { key in

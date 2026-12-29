@@ -9,6 +9,10 @@ extension Trigger {
         case .topLeft: "top-left corner"
         case .bottomLeft: "bottom-left corner"
         case .bottomRight: "bottom-right corner"
+        case .topMiddle: "middle of the top edge"
+        case .leftMiddle: "middle of the left edge"
+        case .rightMiddle: "middle of the right edge"
+        case .center: "center of the trackpad"
         default: "bottom center"
         }
     }
@@ -19,6 +23,10 @@ extension Trigger {
         case .topLeft: "Top left"
         case .bottomLeft: "Bottom left"
         case .bottomRight: "Bottom right"
+        case .topMiddle: "Top"
+        case .leftMiddle: "Left"
+        case .rightMiddle: "Right"
+        case .center: "Center"
         default: "Bottom"
         }
     }
@@ -96,6 +104,23 @@ struct StepList: View {
     }
 }
 
+/// The nine places for a double tap, laid out like the trackpad.
+struct TapGrid<Item:View>: View {
+    @ViewBuilder let item: (Trigger) -> Item
+    static var rows: [[Trigger]] { [[.topLeft,.topMiddle,.corner],[.leftMiddle,.center,.rightMiddle],[.bottomLeft,.media,.bottomRight]] }
+    var body: some View {
+        VStack(spacing:0) {
+            ForEach(Array(Self.rows.enumerated()),id:\.offset) { index,row in
+                if index > 0 { Spacer(minLength:0) }
+                ZStack {
+                    HStack(spacing:0) { item(row[0]); Spacer(minLength:0); item(row[2]) }
+                    item(row[1])
+                }
+            }
+        }
+    }
+}
+
 /// Every edge as a quiet strip. Only the chosen one is thick and in color.
 struct PadEdges: View {
     let edge: Trigger
@@ -105,7 +130,7 @@ struct PadEdges: View {
         if action == .off { return Ink.line(scheme) }
         if action.warm { return Ink.amber }
         switch edge {
-        case .right, .corner, .bottomRight: return Ink.blue
+        case .right, .corner, .bottomRight, .rightMiddle: return Ink.blue
         case .bottom, .media: return Ink.azure
         default: return scheme == .dark ? Ink.cyan:Ink.indigo
         }
@@ -174,14 +199,7 @@ struct EdgeMap: View {
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
                 if edge.doubleTap {
-                    VStack(spacing:0) {
-                        HStack { padButton(.topLeft); Spacer(minLength:0); padButton(.corner) }
-                        Spacer(minLength:0)
-                        HStack(spacing:0) {
-                            padButton(.bottomLeft); Spacer(minLength:0)
-                            padButton(.media); Spacer(minLength:0); padButton(.bottomRight)
-                        }
-                    }
+                    TapGrid { padButton($0) }
                 } else {
                     VStack(spacing:0) {
                         padButton(.top)
@@ -211,17 +229,17 @@ struct EdgeMap: View {
         let name = action == .play ? "Playback" : action.shortName
         return Button { edge = item } label: {
             HStack(spacing:5) {
-                Image(systemName:action.icon).frame(width:15)
-                if !active { Text(name).lineLimit(1) }
+                Image(systemName:item.doubleTap && action == .off ? "plus":action.icon).frame(width:15)
+                // Nine taps share the pad. Hovering or choosing one names it.
+                if !active && !item.doubleTap { Text(name).lineLimit(1) }
             }
             .font(.system(size:compact ? 12:13,weight:.semibold))
             .foregroundStyle(active ? (action.warm ? LevelTone.ink:.white):Color.primary)
-            .padding(.leading,8).padding(.trailing,active ? 11:13).frame(height:28)
+            .padding(.leading,8).padding(.trailing,active || item.doubleTap ? 11:13).frame(height:28)
             .background(active ? (action.warm ? Ink.amber:Ink.action):hover == item ? Ink.raised(scheme):Ink.card(scheme),in:Cut(radius:7))
             .overlay(Cut(radius:7).strokeBorder(active ? .clear:Ink.line(scheme),lineWidth:1))
             .padding(7)
             .padding(.top,active && item.vertical ? 68:0)
-            .padding(.trailing,active && !item.vertical ? (item == .media ? 104:item.onRight ? 72:0):0)
             .contentShape(Rectangle())
             .animation(still ? nil:Ink.quick,value:hover)
         }.buttonStyle(.plain)
@@ -246,14 +264,7 @@ struct EdgeMap: View {
                 PadEdges(edge:edge) { config.resolve($0,app:app,pinned:pin).action }
                     .clipShape(RoundedRectangle(cornerRadius:13,style:.continuous)).padding(1)
                 if edge.doubleTap {
-                    VStack(spacing:0) {
-                        HStack { target(.topLeft); Spacer(minLength:0); target(.corner) }
-                        Spacer()
-                        HStack(spacing:0) {
-                            target(.bottomLeft); Spacer(minLength:0)
-                            target(.media); Spacer(minLength:0); target(.bottomRight)
-                        }
-                    }
+                    TapGrid { target($0) }
                 } else {
                     VStack { target(.top); Spacer(); target(.bottom) }
                     HStack { target(.left); Spacer(); target(.right) }
@@ -287,9 +298,9 @@ struct EdgeMap: View {
         let action = match.action
         return Button { edge = item } label: {
             HStack(spacing:6) {
-                Image(systemName:action.icon)
-                // Five taps share the small pad. Only the chosen one spells out its place.
-                if !item.doubleTap || !compact || active { Text(item.doubleTap ? item.place:action.shortName).lineLimit(1).fixedSize() }
+                Image(systemName:item.doubleTap && action == .off ? "plus":action.icon)
+                // Nine taps share the small pad. Only the chosen one spells out its place.
+                if !item.doubleTap || active { Text(item.doubleTap ? item.place:action.shortName).lineLimit(1).fixedSize() }
             }
                 .font(.system(size:compact ? 12:13,weight:.semibold))
                 .padding(.vertical,compact ? 5:8).padding(.leading,8).padding(.trailing,13)

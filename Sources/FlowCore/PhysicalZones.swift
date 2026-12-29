@@ -24,13 +24,15 @@ package struct PhysicalZones {
     package func start(x: Double, y: Double) -> Start? {
         let frame = Frame(0,x,y)
         let edge = detector.zone(frame,config,corners:[])
-        let corner = detector.zone(frame,config,corners:Set(Trigger.corners.filter { action($0) != .off })).flatMap { $0.isCorner ? $0:nil }
+        let corner = detector.zone(frame,config,corners:Set(Trigger.spots.filter { action($0) != .off })).flatMap { $0.isSpot ? $0:nil }
+        let middle = corner == nil ? Recognizer.middle(frame,config.width).flatMap { action($0) != .off ? $0:nil } : nil
         // Different keys let a slide and a double tap share the same corner.
         let owner: Trigger
         if let corner { owner = edge.map { shares(corner,with:$0) ? $0:corner } ?? corner }
         else if let edge { owner = edge }
+        else if let middle { return Start(owner:middle.tapEdge!,slide:false,tap:middle) }
         else { return nil }
-        let tap = corner ?? (owner == .bottom && action(.media) != .off ? .media:nil)
+        let tap = corner ?? middle ?? (owner == .bottom && action(.media) != .off ? .media:nil)
         let tuning = mode(owner)
         let slide = !owner.doubleTap && action(owner) != .off
             && (!tuning.usesTurn || Recognizer.insideTurn(frame,edge:owner))

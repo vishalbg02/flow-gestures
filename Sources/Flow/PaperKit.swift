@@ -172,8 +172,10 @@ extension Trigger {
             let x = onRight ? r.maxX:r.minX, y = onTop ? r.minY:r.maxY
             p.move(to:CGPoint(x:x+(onRight ? -1:1)*t*2.6,y:y)); p.addLine(to:CGPoint(x:x,y:y)); p.addLine(to:CGPoint(x:x,y:y+(onTop ? 1:-1)*t*2.6)); p.closeSubpath()
         }
-        case .media: return Path { p in
-            for x in [r.midX-t*1.5,r.midX+t*0.5] { p.addEllipse(in:CGRect(x:x,y:r.maxY-t*1.9,width:t*1.15,height:t*1.15)) }
+        case .media, .topMiddle, .leftMiddle, .rightMiddle, .center: return Path { p in
+            let y = self == .media ? r.maxY-t*1.9:self == .topMiddle ? r.minY+t*0.75:r.midY-t*0.55
+            let mid = self == .leftMiddle ? r.minX+t*2.2:self == .rightMiddle ? r.maxX-t*2.2:r.midX
+            for x in [mid-t*1.5,mid+t*0.5] { p.addEllipse(in:CGRect(x:x,y:y,width:t*1.15,height:t*1.15)) }
         }
         case .shortcut: return Path { p in
             for x in [0.2,0.44,0.68] { p.addRect(CGRect(x:r.minX+r.width*x,y:r.midY-t*0.5,width:t,height:t)) }

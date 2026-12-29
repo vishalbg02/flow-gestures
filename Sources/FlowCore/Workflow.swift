@@ -190,7 +190,7 @@ package struct Workflow {
                 warnings.append("Requires enabled sound controls and a mute-capable output.")
             case .brightness where !capabilities.brightness:
                 warnings.append("Requires an adjustable display.")
-            case .tracks where !capabilities.media, .play where !capabilities.media:
+            case .tracks where !capabilities.media, .play where !capabilities.media, .next where !capabilities.media, .previous where !capabilities.media:
                 warnings.append("Media controls are unavailable.")
             case .seek where !capabilities.media:
                 warnings.append("Media controls are unavailable.")

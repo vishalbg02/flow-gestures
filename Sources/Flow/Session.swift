@@ -394,7 +394,8 @@ import FlowCore
         if !guided {
             if !wasDown && occupied {
                 startLevel = level; observedMulti = false; observedDrag = false; proposed = nil
-                observedStart = f.count == 1 ? Recognizer().zone(f,config,corners:selectedEdge.isCorner ? [selectedEdge]:[]) : nil
+                observedStart = f.count == 1 ? Recognizer().zone(f,config,corners:selectedEdge.isSpot ? [selectedEdge]:[]) : nil
+                if f.count == 1, selectedEdge.needsKey, let edge = selectedEdge.tapEdge, Recognizer.middle(f,config.width) == selectedEdge { observedStart = edge }
             }
             observedMulti = observedMulti || f.count > 1
             observedDrag = observedDrag || button
@@ -668,7 +669,7 @@ import FlowCore
             status = rehearsal.reason
             return
         }
-        guard let edge = rehearsal.matched, edge == selectedEdge || (edge == .media && selectedEdge == .bottom) else {
+        guard let edge = rehearsal.matched, edge == selectedEdge || (edge.tapEdge != nil && edge.tapEdge == selectedEdge) else {
             level = startLevel
             result = "Blocked • " + (rehearsal.matched == nil ? rehearsal.reason : "Different edge")
             explanation = "Testing \(selectedEdge.rawValue) only. No action sent."

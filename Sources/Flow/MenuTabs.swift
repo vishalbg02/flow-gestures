@@ -16,6 +16,11 @@ struct MenuGestures: View {
     /// Actions with keys or a Shortcut to choose need the full editor.
     let edit: (Trigger) -> Void
     @State private var last: Trigger?
+    @State private var taps: Bool
+    init(profile: Profile, still: Bool, taps: Bool = false, allowed: @escaping () -> Bool, edit: @escaping (Trigger) -> Void) {
+        self.profile = profile; self.still = still; self.allowed = allowed; self.edit = edit
+        _taps = State(initialValue:taps)
+    }
 
     private func route(_ trigger: Trigger) -> LiveRoute {
         LiveRoute(trigger,config:m.config,app:profile.id,pinned:nil,soundEnabled:true)
@@ -30,8 +35,12 @@ struct MenuGestures: View {
 
     var body: some View {
         VStack(spacing:8) {
-            VStack(spacing:0) {
-                HStack(spacing:6) { corner(.topLeft); picker(.top); corner(.corner) }
+            CutTabs("Gesture type",[(false,"Slides"),(true,"Double taps")],selection:$taps,wide:true)
+            if taps {
+                TapGrid { trigger in picker(trigger).frame(width:100) }
+                    .padding(9).frame(height:154).background(PadSlab(radius:14))
+            } else { VStack(spacing:0) {
+                picker(.top).frame(width:150)
                 Spacer(minLength:8)
                 HStack(spacing:6) {
                     picker(.left)
@@ -40,26 +49,31 @@ struct MenuGestures: View {
                     picker(.right)
                 }
                 Spacer(minLength:8)
-                HStack(spacing:6) { corner(.bottomLeft); picker(.bottom); corner(.bottomRight) }
+                picker(.bottom).frame(width:150)
             }
-            .padding(9).frame(height:154).background(PadSlab(radius:14))
+            .padding(9).frame(height:154).background(PadSlab(radius:14)) }
             Text(hint).font(.system(size:12)).foregroundStyle(Ink.soft).lineLimit(2)
                 .frame(maxWidth:.infinity,minHeight:30,alignment:.topLeading).padding(.horizontal,4)
             VStack(spacing:8) {
-                HStack {
-                    Text("Bottom double tap").font(.system(size:13,weight:.medium))
-                    Spacer()
-                    picker(.media).frame(width:158)
-                }
-                PaperSwitch(title:"Hold \(m.config.key.rawValue) for corner taps",value:Binding(get:{ needsKey },set:setKey))
+                if taps {
+                    if m.config.suggestingTaps() != m.config {
+                        HStack {
+                            Text("Empty spots").font(.system(size:13,weight:.medium))
+                            Spacer()
+                            Button { if allowed() { m.commit(m.config.suggestingTaps(),quietly:true); last = nil } } label: {
+                                Label("Use suggestions",systemImage:"wand.and.rays")
+                            }.buttonStyle(.quietSmall).help("Copy, paste, new tab, Spotlight, Mission Control, screenshot and show desktop. Taps you already set stay the same.")
+                        }
+                    }
+                    PaperSwitch(title:"Hold \(m.config.key.rawValue) for corner taps",value:Binding(get:{ needsKey },set:setKey))
                     .help(needsKey ? "Keeps ordinary taps in a corner from doing anything.":"Slides without a key can’t start in a corner that has a double tap.")
-                HStack {
+                } else { HStack {
                     Text("Left and right edges").font(.system(size:13,weight:.medium))
                     Spacer()
                     Button { if allowed() { m.commit(m.config.swappingSides(),quietly:true); last = .right } } label: {
                         Label("Swap sides",systemImage:"arrow.left.arrow.right")
                     }.buttonStyle(.quietSmall).help("Trade the left and right edges in every profile.")
-                }
+                } }
             }.font(.system(size:13,weight:.medium)).padding(12).background(FlowSurface(radius:12))
         }
     }
@@ -76,7 +90,7 @@ struct MenuGestures: View {
     }
 
     private var hint: String {
-        guard let last else { return "Choose an edge or corner to change what it does." }
+        guard let last else { return taps ? "Choose a spot to give it a double tap. The middle and center always use \(m.config.key.rawValue).":"Choose an edge to change what it does." }
         let route = route(last), action = route.match.action
         if action == .off { return "\(last.rawValue) is off." }
         if let issue = MenuSession.issue(action,sound:m.sound.enabled,display:m.light != nil,playback:Playback.available) {
@@ -100,15 +114,18 @@ struct MenuGestures: View {
             Button("More choices…") { edit(trigger) }
         }
     }
-    private func chip(_ trigger: Trigger, icon: Bool) -> some View {
+    private func name(_ action: Action) -> String {
+        switch action { case .play: "Play"; case .screenshot: "Capture"; case .windows: "Windows"; case .lock: "Lock"; default: action.shortName }
+    }
+    private func chip(_ trigger: Trigger) -> some View {
         let action = route(trigger).match.action, off = action == .off
         return Menu { choices(trigger,action) } label: {
             HStack(spacing:6) {
                 Image(systemName:off ? "plus":action.icon).font(.system(size:12,weight:.bold)).frame(width:16)
-                if !icon { Text(off ? "Off":action.shortName).font(.system(size:13,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.85) }
+                Text(off ? "Off":name(action)).font(.system(size:13,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(off ? Ink.soft:action.warm ? LevelTone.ink:Color.white)
-            .padding(.leading,icon ? 8:9).padding(.trailing,icon ? 12:14).frame(height:32).frame(maxWidth:icon ? nil:.infinity)
+            .padding(.leading,9).padding(.trailing,14).frame(height:32).frame(maxWidth:.infinity)
             .background(off ? Ink.card(scheme):action.warm ? Ink.amber:Ink.action,in:Cut(radius:8))
             .overlay(Cut(radius:8).strokeBorder(off ? Ink.line(scheme):.clear,lineWidth:1))
             .contentShape(Rectangle())
@@ -117,8 +134,7 @@ struct MenuGestures: View {
         .help(trigger.rawValue + " · " + action.rawValue)
         .accessibilityLabel(trigger.rawValue).accessibilityValue(action.rawValue)
     }
-    private func corner(_ trigger: Trigger) -> some View { chip(trigger,icon:true).fixedSize() }
-    private func picker(_ trigger: Trigger) -> some View { chip(trigger,icon:false) }
+    private func picker(_ trigger: Trigger) -> some View { chip(trigger) }
 }
 
 /// The settings people change by feel, next to the gestures they affect.

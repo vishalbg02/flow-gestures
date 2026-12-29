@@ -38,7 +38,7 @@ In **Settings → Feedback → Volume and brightness**, choose **Live** (default
 
 **Easy mode**, at the top of Gestures and in Learn FLOW, replaces every turn with a plain slide that starts at the very edge, with no key to hold. It is easier to learn, but it can react when you point near an edge. Turn it off to get your earlier movements back. **Calibrate** measures a few comfortable slides and suggests a sensitivity.
 
-In **Gestures**, an edge can also skip 15 seconds, switch apps or desktops, arrange the front window, zoom, press keys you record or run an Apple Shortcut. A double tap in any corner or at the bottom center can mute the sound or microphone, open Mission Control, show app windows or the desktop, take a screenshot or lock the screen. Zoom, keys, desktops, windows and the lock screen need Accessibility access. FLOW asks before a gesture runs a Shortcut for the first time and remembers the answer only on this Mac. Remove approvals in **Settings → Quick Tools**. Some players ignore 15-second skips.
+In **Gestures**, an edge can also skip 15 seconds, switch apps or desktops, arrange the front window, zoom, press keys you record or run an Apple Shortcut. Double taps have nine places: the four corners, the middle of each edge and the center. The top, left, right and center ones always need a held key, so ordinary taps never set them off. A double tap can copy, paste, undo, open or close a tab, open Spotlight or your apps, minimize a window or make it full screen, keep the Mac awake, turn the display off, mute the sound or microphone, open Mission Control, show app windows or the desktop, take a screenshot or lock the screen. Zoom, keys, desktops, windows and the lock screen need Accessibility access. FLOW asks before a gesture runs a Shortcut for the first time and remembers the answer only on this Mac. Remove approvals in **Settings → Quick Tools**. Some players ignore 15-second skips.
 
 **Profiles** has presets for study, browsing, development, presenting, video editing and media. Each one opens as a draft to review.
 
@@ -50,7 +50,7 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current interface
 
-FLOW 0.18.2 puts everyday settings in the menu bar. **Controls** has levels, playback and Quick Tools. **Gestures** shows your trackpad: click an edge or corner to choose what it does, or swap the sides. **Feel** sets slide speed, haptics, Easy slides and the other settings you change by touch.
+FLOW 0.19.0 puts everyday settings in the menu bar. **Controls** has levels, playback and Quick Tools. **Gestures** shows your trackpad: click an edge or corner to choose what it does, or swap the sides. **Feel** sets slide speed, haptics, Easy slides and the other settings you change by touch.
 
 Slides respond sooner and follow your finger. With Easy slides, volume, brightness and the keyboard light start after about 3 mm and move in 1% steps. Haptic ticks sit at every 5%, with a stronger one at each end. Easy slides start in the outer 7 mm of every edge, and other actions need about 9 mm at the sides or 12.5 mm at the top and bottom. A slide may start in a corner unless a double tap there uses the same keys. In a computer model of ordinary pointing, 5.5% of strokes start an Easy slide by accident. The modeled turns had none.
 

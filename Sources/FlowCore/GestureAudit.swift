@@ -104,8 +104,8 @@ package struct GestureAudit:Identifiable {
         router.sample(.clear,at:0,button:false)
         router.sample(key,at:0.95,button:false)
         let inset = config.width*0.35
-        let x = route.trigger.isCorner ? (route.trigger.onRight ? 1-inset:inset) : 0.5
-        let y = route.trigger.onTop ? 1-inset : inset
+        let x = route.trigger.isCorner || route.trigger.tapEdge?.vertical == true ? (route.trigger.onRight ? 1-inset:inset) : 0.5
+        let y = route.trigger == .center || route.trigger.tapEdge?.vertical == true ? 0.5:route.trigger.onTop ? 1-inset : inset
         var hits = [Trigger]()
         for time in trial == .single ? [1.0] : [1.0,trial == .late ? 1.6 : 1.18] {
             let frames = [Frame(time,x,y),Frame(time+0.03,x-(trial == .drift ? 0.04:0),y,count:trial == .multiple ? 2:1),
