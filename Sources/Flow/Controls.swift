@@ -145,6 +145,7 @@ struct Controls: View {
         let session = OverviewSession(m)
         VStack(alignment:.leading,spacing:Block.gap) {
             gestures(session)
+            AccessCard()
             Seam(height:ControlRow.level) { display } right: { SoundCard(sound:m.sound) }
             Seam(height:ControlRow.tools) { media } right: { tools }
             if !m.controlNote.isEmpty {
@@ -279,6 +280,7 @@ struct Controls: View {
                 guard m.live, m.draft == nil, m.picker == nil else { return }
                 m.input.invalidate()
                 dismissWindow(id:"main")
+                m.returnFocus()
             } label: { Text("Keep running in menu bar") }
                 .buttonStyle(BoardButton(on:true))
                 .disabled(m.draft != nil || m.picker != nil)

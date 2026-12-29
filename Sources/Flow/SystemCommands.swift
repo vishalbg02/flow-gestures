@@ -221,6 +221,11 @@ import FlowCore
 /// Accessibility access, replaceable in tests so results never depend on the Mac.
 enum SystemAccess {
     nonisolated(unsafe) static var trusted: () -> Bool = { AXIsProcessTrusted() }
+    static let askedKey = "access.asked"
+    /// Shows the macOS question. Only the installed app may ask it.
+    nonisolated(unsafe) static var request: () -> Bool = {
+        AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt":true] as CFDictionary)
+    }
     static let settings = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
 }
 

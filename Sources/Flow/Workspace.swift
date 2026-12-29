@@ -108,6 +108,8 @@ enum Page: String, CaseIterable, Identifiable {
     let screenEdge = ScreenEdgeController()
     let sourceUpdates = SourceUpdates()
     @Published var stabilize = false
+    /// True until launch has asked macOS, so previews show no request.
+    @Published var accessAllowed = true
     private var soundUpdates: Any?
     let feedback = Feedback()
     var reading = UUID()
@@ -147,7 +149,7 @@ enum Page: String, CaseIterable, Identifiable {
     private var pauseObservers: [NSObjectProtocol] = []
     private let quickToolsKey: QuickToolsShortcut
     @Published private(set) var voiceOverEnabled: Bool
-    private var lastApp = ""
+    private(set) var lastApp = ""
     private var started = false
     private var previous: Config?
     var showPicker: (() -> Void)?
@@ -292,6 +294,8 @@ enum Page: String, CaseIterable, Identifiable {
             forName:Notification.Name("com.apple.screenIsUnlocked"),object:nil,queue:.main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.scheduleResume() }
             })
+        watchWindows()
+        watchAccess()
         startShortcutMonitoring()
         Task { @MainActor [weak self] in
             // Keep the marker through the first render and startup callbacks.

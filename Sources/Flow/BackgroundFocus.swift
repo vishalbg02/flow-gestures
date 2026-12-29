@@ -1,0 +1,127 @@
+import AppKit
+import SwiftUI
+import FlowCore
+
+/// macOS keeps FLOW in front after its last window closes. The next gesture
+/// would then belong to an app with nothing on screen, so give the front back.
+@MainActor enum BackgroundFocus {
+    /// Menus, level displays and the menu bar panel do not count.
+    static func hasWindow(_ windows: [NSWindow]? = nil) -> Bool {
+        (windows ?? NSApp?.windows ?? []).contains { $0.isVisible && !$0.isMiniaturized && $0.styleMask.contains(.titled) && !$0.styleMask.contains(.nonactivatingPanel) }
+    }
+    /// The app to return to. After a lock the last one can be the login window.
+    static func behind(_ last: String, own: String?) -> String {
+        last.isEmpty || last == own || last == "com.apple.loginwindow" ? "com.apple.finder":last
+    }
+    static func isPicker(_ window: NSWindow?) -> Bool { window?.identifier?.rawValue.contains("picker") == true }
+}
+
+extension LiveTarget {
+    /// With every FLOW window closed, the app used before it is the real target.
+    @MainActor static func current(front: String?, own: String?, last: String, dashboard: Bool, windowOpen: Bool, shown: String) -> Self? {
+        guard front == own, !windowOpen else {
+            return Self(foreground:front,ownID:own,dashboard:dashboard,shown:shown)
+        }
+        return Self(foreground:BackgroundFocus.behind(last,own:own),ownID:own,dashboard:false,shown:"")
+    }
+}
+
+extension Workspace {
+    /// Quick Tools opens other apps itself, so it is left alone.
+    func watchWindows() {
+        NotificationCenter.default.addObserver(forName:NSWindow.willCloseNotification,object:nil,queue:.main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let window = note.object as? NSWindow, window.styleMask.contains(.titled), !BackgroundFocus.isPicker(window) else { return }
+                self?.returnFocus()
+            }
+        }
+        NotificationCenter.default.addObserver(forName:NSWindow.didMiniaturizeNotification,object:nil,queue:.main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.returnFocus() }
+        }
+    }
+
+    /// Wait for the closing window to leave the screen first.
+    func returnFocus() {
+        Task { @MainActor [weak self] in
+            do { try await Task.sleep(for:.milliseconds(120)) } catch { return }
+            guard let self, NSApp.isActive, !BackgroundFocus.hasWindow(), !self.menuPresented, self.picker == nil else { return }
+            // A practice page nobody can see must not hold gestures back.
+            if self.page.isPracticePage { self.page = .controls }
+            let next = [BackgroundFocus.behind(self.lastApp,own:Bundle.main.bundleIdentifier),"com.apple.finder"].lazy.compactMap { id in
+                NSRunningApplication.runningApplications(withBundleIdentifier:id).first { !$0.isTerminated }
+            }.first
+            guard let next else { return }
+            NSApp.yieldActivation(to:next)
+            next.activate()
+        }
+    }
+
+    // MARK: Accessibility
+
+    /// macOS announces a changed permission, but not to whom it belongs.
+    func watchAccess() {
+        refreshAccess()
+        DistributedNotificationCenter.default().addObserver(forName:Notification.Name("com.apple.accessibility.api"),object:nil,queue:.main) { [weak self] _ in
+            // The new answer arrives shortly after the message.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for:.milliseconds(600))
+                self?.refreshAccess()
+            }
+        }
+        NotificationCenter.default.addObserver(forName:NSApplication.didBecomeActiveNotification,object:nil,queue:.main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshAccess() }
+        }
+    }
+
+    func refreshAccess() {
+        let allowed = SystemAccess.trusted()
+        guard allowed != accessAllowed else { return }
+        accessAllowed = allowed
+        // Start holding the pointer right away instead of after the next restart.
+        if allowed && live && keepsPointerStill && !stabilize { reconnectLive() }
+    }
+
+    /// Ask once by itself, as gestures first connect. Later only on a click.
+    func askForAccessOnce() {
+        guard preferences === UserDefaults.standard, !SystemAccess.trusted(),
+              preferences?.bool(forKey:SystemAccess.askedKey) != true else { return }
+        requestAccess(openSettings:false)
+    }
+    func requestAccess(openSettings: Bool = true) {
+        preferences?.set(true,forKey:SystemAccess.askedKey)
+        // Adds FLOW to the list in System Settings and shows the macOS question.
+        if !SystemAccess.request(), openSettings { _ = openDestination(SystemAccess.settings) }
+        refreshAccess()
+    }
+
+    /// Restart the helper with the same setup. Never leaves gestures off.
+    func reconnectLive() {
+        guard live else { return }
+        let saved = LiveResume(sound:sound.enabled,stabilize:stabilize)
+        endLive("Reconnecting…",forget:false)
+        pendingResume = saved
+        if !resumeLive() { scheduleResume() }
+    }
+}
+
+/// One plain reason and one button, shown until macOS allows FLOW.
+struct AccessCard: View {
+    @EnvironmentObject private var m: Workspace
+    @Environment(\.colorScheme) private var scheme
+    var compact = false
+    var body: some View {
+        if !m.accessAllowed {
+            HStack(spacing:12) {
+                Image(systemName:"hand.raised.fill").font(.system(size:15,weight:.bold)).foregroundStyle(Ink.accent(scheme)).accessibilityHidden(true)
+                VStack(alignment:.leading,spacing:2) {
+                    Text("Allow Accessibility").font(.system(size:compact ? 13:14,weight:.bold))
+                    Text(compact ? "Keeps the pointer still as you slide. Already on? Turn it off and on.":
+                            "Keeps the pointer still while you slide, and lets gestures press keys, arrange windows and lock the screen. If FLOW is already on in the list, turn it off and on again.")
+                        .font(.system(size:12)).foregroundStyle(Ink.soft).fixedSize(horizontal:false,vertical:true)
+                }.frame(maxWidth:.infinity,alignment:.leading)
+                Button("Allow…") { m.requestAccess() }.buttonStyle(PrimaryButton())
+                    .help("Open Privacy & Security › Accessibility in System Settings.")
+            }.padding(.horizontal,14).padding(.vertical,10).background(FlowSurface(radius:12))
+        }
+    }
+}

@@ -68,9 +68,11 @@ struct FeedbackSettings: View {
             }
             PreferenceSwitch(title:"Keep the pointer still",
                 detail:"Keep the cursor in place while adjusting a level.",
-                value:Binding(get:{m.live ? m.stabilize:m.keepsPointerStill && AXIsProcessTrusted()},set:{ value in
-                    if value && !AXIsProcessTrusted() {
-                        m.issue = "To keep the pointer still, allow FLOW in System Settings → Privacy & Security → Accessibility, then reopen FLOW. Other gestures work without this permission."
+                value:Binding(get:{m.live ? m.stabilize:m.keepsPointerStill && m.accessAllowed},set:{ value in
+                    if value && !SystemAccess.trusted() {
+                        // Remember the choice, so it applies as soon as macOS allows it.
+                        m.preferences?.set(true,forKey:LiveResume.pointerKey)
+                        m.requestAccess()
                     } else { m.setPointerStill(value) }
                 }),disabled:m.paused || m.runtime.running)
         }

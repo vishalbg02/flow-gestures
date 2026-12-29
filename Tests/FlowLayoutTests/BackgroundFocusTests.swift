@@ -1,0 +1,66 @@
+import AppKit
+import XCTest
+import FlowCore
+@testable import Flow
+
+final class BackgroundFocusTests: XCTestCase {
+    private let own = "local.flow.studio"
+
+    @MainActor func testClosedWindowTargetsTheAppBehindFlow() throws {
+        // Closing the window leaves FLOW in front with nothing on screen.
+        let behind = try XCTUnwrap(LiveTarget.current(front:own,own:own,last:"example.app",dashboard:false,windowOpen:false,shown:"example.app"))
+        XCTAssertEqual(behind.foreground,"example.app")
+        XCTAssertEqual(behind.profileApp,"example.app")
+        XCTAssertFalse(behind.inControls)
+        for last in ["",own,"com.apple.loginwindow"] {
+            XCTAssertEqual(LiveTarget.current(front:own,own:own,last:last,dashboard:false,windowOpen:false,shown:"")?.foreground,"com.apple.finder")
+        }
+    }
+
+    @MainActor func testOpenWindowAndLockScreenKeepTheirRules() {
+        XCTAssertNil(LiveTarget.current(front:own,own:own,last:"example.app",dashboard:false,windowOpen:true,shown:"example.app"))
+        XCTAssertEqual(LiveTarget.current(front:own,own:own,last:"example.app",dashboard:true,windowOpen:true,shown:"example.app")?.inControls,true)
+        XCTAssertEqual(LiveTarget.current(front:"other.app",own:own,last:"",dashboard:false,windowOpen:false,shown:"")?.foreground,"other.app")
+        XCTAssertNil(LiveTarget.current(front:"com.apple.loginwindow",own:own,last:"example.app",dashboard:false,windowOpen:false,shown:""))
+        XCTAssertNil(LiveTarget.current(front:nil,own:own,last:"example.app",dashboard:false,windowOpen:false,shown:""))
+    }
+
+    @MainActor func testOnlyRealWindowsCount() {
+        _ = NSApplication.shared
+        let box = NSRect(x:-4000,y:-4000,width:80,height:80)
+        let window = NSWindow(contentRect:box,styleMask:[.titled,.closable],backing:.buffered,defer:false)
+        let panel = NSPanel(contentRect:box,styleMask:[.titled,.nonactivatingPanel],backing:.buffered,defer:false)
+        let display = NSWindow(contentRect:box,styleMask:[.borderless],backing:.buffered,defer:false)
+        for item in [window,panel,display] { item.isReleasedWhenClosed = false }
+        XCTAssertFalse(BackgroundFocus.hasWindow([window]))
+        window.orderBack(nil); panel.orderBack(nil); display.orderBack(nil)
+        XCTAssertTrue(BackgroundFocus.hasWindow([window]))
+        XCTAssertFalse(BackgroundFocus.hasWindow([panel,display]))
+        window.close(); panel.close(); display.close()
+        XCTAssertFalse(BackgroundFocus.hasWindow([window]))
+    }
+
+    @MainActor func testAccessIsRequestedOnClickAndNeverByItselfInTests() throws {
+        let trusted = SystemAccess.trusted, request = SystemAccess.request
+        defer { SystemAccess.trusted = trusted; SystemAccess.request = request }
+        var asked = 0, opened = [URL]()
+        SystemAccess.trusted = { false }
+        SystemAccess.request = { asked += 1; return false }
+        let suite = "test.flow." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName:suite))
+        defer { defaults.removePersistentDomain(forName:suite) }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let m = Workspace(file:file,preferences:defaults)
+        m.openDestination = { opened.append($0); return true }
+        m.askForAccessOnce()
+        XCTAssertEqual(asked,0)
+        m.refreshAccess()
+        XCTAssertFalse(m.accessAllowed)
+        m.requestAccess()
+        XCTAssertEqual(asked,1)
+        XCTAssertEqual(opened,[SystemAccess.settings])
+        SystemAccess.trusted = { true }
+        m.refreshAccess()
+        XCTAssertTrue(m.accessAllowed)
+    }
+}

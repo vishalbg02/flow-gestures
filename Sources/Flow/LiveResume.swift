@@ -98,6 +98,7 @@ extension Workspace {
     func resumeConnected() {
         resuming = nil
         rememberLive()
+        askForAccessOnce()
         settleTask?.cancel()
         settleTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(for:.seconds(60)) } catch { return }
@@ -131,9 +132,7 @@ extension Workspace {
     func setPointerStill(_ on: Bool) {
         preferences?.set(on,forKey:LiveResume.pointerKey)
         guard live else { stabilize = on && SystemAccess.trusted(); return }
-        rememberSound()
-        endLive("Reconnecting…",forget:false)
-        startAgain()
+        reconnectLive()
     }
 
     func rememberLive() {

@@ -41,8 +41,8 @@ extension KeyStroke {
     }
 }
 
-/// Shown only while access is missing. Opens System Settings on a click and
-/// never sends the macOS permission prompt.
+/// Shown only while access is missing. Asks macOS and opens System
+/// Settings on a click.
 struct AccessNotice:View {
     @EnvironmentObject private var m:Workspace
     @Environment(\.appearsActive) private var active
@@ -51,10 +51,10 @@ struct AccessNotice:View {
         Group {
             if !trusted {
                 HStack(alignment:.firstTextBaseline,spacing:10) {
-                    Label("Allow FLOW in Accessibility to use this action. If FLOW isn’t listed, add it with +.",systemImage:"exclamationmark.triangle")
+                    Label("Allow FLOW in Accessibility to use this action. If FLOW is already on there, turn it off and on again.",systemImage:"exclamationmark.triangle")
                         .foregroundStyle(.warning).fixedSize(horizontal:false,vertical:true)
                     Spacer(minLength:0)
-                    Button("Open Settings") { _ = m.openDestination(SystemAccess.settings) }.buttonStyle(.quietSmall)
+                    Button("Open Settings") { m.requestAccess() }.buttonStyle(.quietSmall)
                         .accessibilityLabel("Open Accessibility settings")
                         .help("Open Privacy & Security › Accessibility in System Settings.")
                 }.font(.callout).padding(.bottom,6)

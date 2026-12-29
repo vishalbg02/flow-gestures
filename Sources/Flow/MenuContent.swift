@@ -115,6 +115,7 @@ struct MenuContent: View {
         guard m.live else { return }
         dismiss()
         m.menuPresented = false
+        m.returnFocus()
     }
     private func sessionButton() {
         guard m.menuPresented else { return }
@@ -135,6 +136,7 @@ struct MenuContent: View {
         guard m.live else { return }
         dismiss()
         m.menuPresented = false
+        m.returnFocus()
     }
 
     private var headline:String {
@@ -186,6 +188,7 @@ struct MenuContent: View {
                 options
             }.foregroundStyle(.white).environment(\.colorScheme,.dark)
             stateSlab
+            if review == nil && !guideExpanded && tab == .controls { AccessCard(compact:true) }
             HStack(spacing:7) {
                 Image(systemName:m.pinned == nil ? "macwindow":"pin.fill").font(.system(size:12,weight:.bold)).foregroundStyle(accent)
                 Text(m.frontName).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
@@ -246,9 +249,9 @@ struct MenuContent: View {
             }
         }
         .animation(still ? nil:Ink.glide,value:edge)
-        .onAppear { m.menuPresented = true; if !locked && m.canRefreshDevices { m.refreshDevices() } }
-        .background(PanelWatch { m.menuPresented = $0 })
-        .onDisappear { m.menuPresented = false; guideExpanded = false; cancelReview() }
+        .onAppear { m.menuPresented = true; if m.canRefreshDevices { m.refreshAccess() }; if !locked && m.canRefreshDevices { m.refreshDevices() } }
+        .background(PanelWatch { open in m.menuPresented = open; if !open { m.returnFocus() } })
+        .onDisappear { m.menuPresented = false; m.returnFocus(); guideExpanded = false; cancelReview() }
         .onChange(of:locked) { _,off in if off { cancelReview() } }
         .onChange(of:m.live) { _,_ in cancelReview() }
         .onChange(of:m.pinned) { _,_ in clearLevels() }

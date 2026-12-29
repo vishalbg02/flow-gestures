@@ -42,7 +42,8 @@ extension Workspace {
         let dashboard = local && page == .controls && NSApp.isActive &&
             controlsWindow.window?.isKeyWindow == true && controlsWindow.window?.attachedSheet == nil &&
             NSApp.modalWindow == nil
-        return LiveTarget(foreground:app,ownID:own,dashboard:dashboard,shown:local ? front : "")
+        return LiveTarget.current(front:app,own:own,last:local ? lastApp:"",dashboard:dashboard,
+                                  windowOpen:local && BackgroundFocus.hasWindow(),shown:local ? front : "")
     }
 }
 

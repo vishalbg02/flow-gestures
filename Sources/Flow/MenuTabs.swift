@@ -169,10 +169,10 @@ struct MenuFeel: View {
                     guard allowed() else { return }
                     m.commit(m.config.settingEasy(on),quietly:true)
                 }))
-                PaperSwitch(title:"Keep the pointer still",value:Binding(get:{ m.keepsPointerStill && SystemAccess.trusted() },set:{ on in
+                PaperSwitch(title:"Keep the pointer still",value:Binding(get:{ m.keepsPointerStill && m.accessAllowed },set:{ on in
                     guard allowed() else { return }
-                    problem = on && !SystemAccess.trusted() ? CommandDriver.accessNote:""
                     m.setPointerStill(on)
+                    if on && !SystemAccess.trusted() { m.requestAccess() }
                 })).help("Hold the cursor in place while a slide changes a level.")
                 PaperSwitch(title:"Show levels on screen",value:flag(\.hud))
                 PaperSwitch(title:"Open at login",value:Binding(get:{ login },set:{ on in
