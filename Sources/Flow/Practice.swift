@@ -212,7 +212,7 @@ struct PreferenceContent:View {
 struct Diagnostics: View {
     @EnvironmentObject var m: Workspace
     var body: some View {
-        Heading("System status","Local development build • \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        Heading("System status","FLOW \(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "") • \(ProcessInfo.processInfo.operatingSystemVersionString)")
         DeviceStatus()
         Card {
             LabeledContent("Input source",value:FileManager.default.isExecutableFile(atPath:Bundle.main.bundlePath+"/Contents/Helpers/ContactSource") ? "Bundled":"Unavailable")

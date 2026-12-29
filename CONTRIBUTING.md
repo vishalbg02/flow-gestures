@@ -1,6 +1,6 @@
 # Contributing to FLOW
 
-FLOW is in private development. Redistribution terms and artwork rights are still under review. Check the [source inventory](Documentation/Planning/Source-Inventory.md) before proposing new dependencies, recordings or bundled assets.
+FLOW is open source under the [MIT license](LICENSE). By contributing, you agree that your work is shared under it. Check the [source inventory](Documentation/Planning/Source-Inventory.md) before proposing new dependencies, recordings or bundled assets.
 
 ## Start with a reproducible case
 
@@ -18,6 +18,6 @@ Keep physical tests user-started. Name any proposed change to sound, display bri
 
 ## Conduct and privacy
 
-Give specific, respectful feedback about behavior and code. Keep personal details, harassment and discriminatory language out of discussions. Raise sensitive concerns privately with the repository owner. Remove unrelated names, device identifiers, screenshots, paths and user data from reports.
+Give specific, respectful feedback about behavior and code. Keep personal details, harassment and discriminatory language out of discussions. Raise sensitive concerns through [private reporting](SECURITY.md). Remove unrelated names, device identifiers, screenshots, paths and user data from reports.
 
 For security concerns, follow [private reporting](SECURITY.md). Do not include contact recordings, real settings or signing material in commits.

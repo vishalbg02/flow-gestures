@@ -2,7 +2,7 @@
 
 ## Source formula for the first public release
 
-The planned Homebrew route is an optional third-party tap that compiles the [source release](Source-Release.md) on Apple silicon. The private repository and development builds remain private during qualification. No public install command is available today.
+The planned Homebrew route is an optional third-party tap that compiles the [source release](Source-Release.md) on Apple silicon. The tap is not published yet, so no `brew` command is available today.
 
 Run these from a clean repository checkout.
 

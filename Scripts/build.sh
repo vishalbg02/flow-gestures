@@ -22,6 +22,8 @@ xcrun clang -O2 -mmacosx-version-min=15.0 TrackpadLab/Sources/ContactSource.c -f
 cp Design/Brand/FLOW.icns "$app/Contents/Resources/FlowRibbon.icns"
 rm -f "$app/Contents/Resources/Flow.icns"
 cp Design/Brand/FLOW{,-Menu,-Wordmark,-Icon}.png "$app/Contents/Resources/"
+# Copies of the app must carry both notices.
+cp LICENSE NOTICE.md "$app/Contents/Resources/"
 # One lasting signature lets macOS recognize the next build as the same app and
 # keep its permissions. Without the certificate, the signature fits this build only.
 identity="${FLOW_SIGN_IDENTITY:-}"
