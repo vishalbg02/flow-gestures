@@ -3,8 +3,14 @@ import AppKit
 /// One tap from the trackpad's own motor. The standard macOS feedback call is
 /// faint and drops taps that follow each other quickly, so it is only the spare.
 struct HapticPulse: Equatable {
-    /// Actuation numbers of the built-in motor, from a light tap to a full click.
-    enum Force: Int32 { case light = 3, medium = 4, strong = 6 }
+    /// Measured on the built-in motor. Its taps differ in shape, and a gain of 2
+    /// is the most it plays. A softer shape can't be felt under a moving finger.
+    enum Force: Int, Comparable {
+        case soft, firm, full
+        var shape: Int32 { self == .soft ? 4:6 }
+        var gain: Float { self == .full ? 2:1 }
+        static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+    }
     let force: Force
     let spare: NSHapticFeedbackManager.FeedbackPattern
 }
@@ -40,7 +46,7 @@ final class TrackpadMotor: @unchecked Sendable {
     private func fire(_ force: HapticPulse.Force) -> Bool {
         if motor == nil { motor = connect() }
         guard let motor, let actuate = symbol("MTActuatorActuate",Actuate.self) else { return false }
-        return actuate(motor,force.rawValue,0,0,0) == 0
+        return actuate(motor,force.shape,0,0,force.gain) == 0
     }
     /// Gestures come from the built-in trackpad, so the taps do too.
     private func connect() -> CFTypeRef? {

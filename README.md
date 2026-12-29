@@ -24,7 +24,7 @@ open .build/FLOW.app
 
 On first launch, select **Try right edge** to practice on your own trackpad without changing your Mac. Choose **Turn on gestures…** when ready. You can also select **Open Controls → Turn on gestures**. Include volume and mute for sound control. Close the menu and use your built-in trackpad in Controls or in another app. You can pause from the menu bar. FLOW keeps the pointer still during level slides. Turn this off under **Feel** in the menu bar.
 
-To keep gestures active, choose **Keep running in menu bar** in Controls, click the red close button or press **⌘W**. Click the FLOW icon at the top of your screen and choose **Open FLOW** to reopen the window. **Quit FLOW** (**⌘Q**) exits the app. If gestures were on, they turn on again the next time FLOW opens, including after a restart or a power cut. If FLOW closes unexpectedly twice in a row, gestures stay off until you turn them on. **Settings → General → Menu bar only** hides the Dock icon and is optional.
+To keep gestures active, choose **Keep running in menu bar** in Controls, click the red close button or press **⌘W**. Click the FLOW icon at the top of your screen and choose **Open FLOW** to reopen the window. **Quit FLOW** (**⌘Q** or the power button in the menu bar) asks first, then exits the app. If gestures were on, they turn on again the next time FLOW opens, including after a restart or a power cut. If FLOW closes unexpectedly twice in a row, gestures stay off until you turn them on. **Settings → General → Menu bar only** hides the Dock icon and is optional.
 
 Most of FLOW needs no permission. Only gestures that press keys, zoom, undo, switch tabs or desktops, move windows, open Spotlight or lock the screen do, and FLOW never asks by itself. macOS 27.3 moved this permission. Click **Allow…** in Controls, then in **System Settings → Privacy & Security → System & App Protection Override** click **+**, choose FLOW under **Recently Requested**, choose **Override System Protections** and confirm. Choosing single apps is not enough. Earlier versions list FLOW under **Accessibility** or **Device Control and Data Access**.
 
@@ -54,7 +54,7 @@ Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native re
 
 ## Current interface
 
-FLOW 0.20.0 puts everyday settings in the menu bar. **Controls** has levels, playback and Quick Tools. **Gestures** shows your trackpad: click an edge or corner to choose what it does, or swap the sides. **Feel** sets slide speed, Easy slides and the other settings you change by touch. **Haptics** sets how firmly the trackpad taps back: Off, Light, Medium or Strong.
+FLOW 0.20.1 puts everyday settings in the menu bar. **Controls** has levels, playback and Quick Tools. **Gestures** shows your trackpad: click an edge or corner to choose what it does, or swap the sides. **Feel** sets slide speed, Easy slides and the other settings you change by touch. **Haptics** sets how firmly the trackpad taps back: Off, Light, Medium or Strong.
 
 Slides respond sooner and follow your finger. With Easy slides, levels start after about 3 mm and move in 1% steps. Haptic ticks sit at every 5%, with a stronger one at each end. Easy slides start in the outer 7 mm of every edge, and other actions need about 9 mm at the sides or 12.5 mm at the top and bottom. A slide may start in a corner unless a double tap there uses the same keys. In a computer model of ordinary pointing, 5.5% of strokes start an Easy slide by accident. The modeled turns had none.
 
@@ -72,7 +72,7 @@ If Shift + Option is on in **Settings → Feedback → Accuracy**, holding both 
 
 FLOW 0.14.1 adds **?** beside the page title and in Learn FLOW. Open it for a quick explanation of the current page or Settings section. Hover over a control for a tip. In **Profiles**, add an app to change its gestures and Quick Tools while keeping the rest of your setup. The Media preset now uses held Option turns on the top and bottom edges.
 
-FLOW 0.14.0 makes level adjustments live by default. **Settings → Feedback** also lets you try **Light**, **Medium** or **Strong** haptics. Taps come straight from the built-in trackpad’s motor, one for every 5%. Strong adds a second tap at the end of a level and when a gesture succeeds. Existing explicit choices are preserved.
+FLOW 0.14.0 makes level adjustments live by default. **Settings → Feedback** also lets you try **Light**, **Medium** or **Strong** haptics. Taps come straight from the built-in trackpad’s motor, one as a slide starts and at every 5%, and one when any other gesture is ready or done. Strong adds a second tap at the end of a level and when a gesture succeeds. Existing explicit choices are preserved.
 
 [FLOW 0.13.1](Documentation/Native-Preview/Hold-0.13.1/README.md) adds an optional walkthrough of the actual app pages. Use **Back**, **Next** or **Skip tour** after the welcome lesson. Reopen **App tour** from Controls at any time. When practicing with a held key, the on-screen key shows a checkmark while FLOW detects it. Haptics mark turns, level changes, the first tap in a pair and a successful finish.
 

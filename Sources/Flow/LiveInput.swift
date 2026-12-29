@@ -481,12 +481,14 @@ extension Workspace {
             }
         }
         if !wasDown && !contacting { return }
-        let wasReady = router.turnReady
+        let wasReady = router.turnReady, wasArmed = router.armed
         let effect = router.receive(frame,config:owner.config,app:app,pinned:owner.pinned,
                                     current:keys,button:clicking,soundEnabled:owner.sound.enabled)
         if !wasReady && router.turnReady && router.activeSupported {
             pulse(.bend,config:owner.config)
         }
+        // The finger is still down here, so this is the tap people feel.
+        if !wasArmed && router.armed { pulse(.confirmed,config:owner.config) }
         if let guidance {
             let adjusting = stroke != nil && router.continuedLevelChange != nil
             let tip = guidance.hint(router:router,down:contacting,
@@ -517,6 +519,7 @@ extension Workspace {
             } else { holdPointer(owner) }
             let level = LiveRoute.liveLevel(base:base,change:router.eased(change),coarse:volume && owner.sound.coarse == soundBase?.device,
                                             minimum:volume ? 0:levelDriver.minimum)
+            let began = stroke == nil
             let active = stroke ?? LevelStroke(sound:volume ? soundBase:nil,screen:volume ? nil:baseline)
             stroke = active
             guard active.requested != level, owner.liveTarget == target else { return }
@@ -534,7 +537,10 @@ extension Workspace {
                 return
             }
             if volume ? active.sound != nil || owner.sound.pending : active.screen != nil,
-               let mark = active.detents.mark(from:previous,to:level,minimum:volume ? 0:levelDriver.minimum) {
+               let mark = active.detents.mark(from:previous,to:level,minimum:volume ? 0:levelDriver.minimum) ??
+                (began ? (abs(level-previous) < 0.005 ? .end:.step):nil) {
+                // Every slide starts with a tap, even a short one between two
+                // notches or one that is already at its end.
                 pulse(mark == .end ? .confirmed:.step,config:owner.config)
             }
             return
@@ -558,6 +564,10 @@ extension Workspace {
             if lastHUD != nil && effect == nil { owner.feedback.closePreview(); lastHUD = nil }
         }
         guard let effect, let trigger = router.matched, !contacting else { return }
+        // The router has let go of its action by now. One-time slides already
+        // tapped before the lift.
+        let settled: Bool = switch effect { case .volume, .brightness, .dial: true; default: false }
+        if trigger.doubleTap || settled { pulse(.confirmed,config:owner.config) }
         owner.perform(effect,from:target,trigger:trigger,baseline:baseline,soundBase:soundBase,precise:router.precise,display:levelDriver)
     }
 }
@@ -615,9 +625,9 @@ enum TouchCue: Equatable {
     /// Notches while sliding, with a firmer tap for a result or the end of a level.
     func pulse(style: String?) -> HapticPulse {
         let force: HapticPulse.Force = switch style {
-        case "light": self == .confirmed ? .medium:.light
-        case "strong": .strong
-        default: self == .confirmed ? .strong:.medium
+        case "light": self == .confirmed ? .firm:.soft
+        case "strong": .full
+        default: self == .confirmed ? .full:.firm
         }
         return HapticPulse(force:force,spare:pattern(style:style))
     }

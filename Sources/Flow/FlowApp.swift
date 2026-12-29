@@ -3,6 +3,7 @@ import FlowCore
 
 @main
 struct FlowApp: App {
+    @NSApplicationDelegateAdaptor(QuitGuard.self) private var quitGuard
     @StateObject private var model = Workspace(initialConfig:.personal)
     @Environment(\.scenePhase) private var phase
     @Environment(\.openWindow) private var openWindow

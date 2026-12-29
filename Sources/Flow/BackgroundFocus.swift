@@ -29,6 +29,8 @@ extension LiveTarget {
 extension Workspace {
     /// Quick Tools opens other apps itself, so it is left alone.
     func watchWindows() {
+        QuitGuard.live = { [weak self] in self?.live == true }
+        QuitGuard.stayed = { [weak self] in self?.returnFocus() }
         NotificationCenter.default.addObserver(forName:NSWindow.willCloseNotification,object:nil,queue:.main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let window = note.object as? NSWindow, window.styleMask.contains(.titled), !BackgroundFocus.isPicker(window) else { return }

@@ -7,12 +7,16 @@ private final class LoopSound: SoundDriver {
     var level = 0.44
     var delayed = false
     var muted = false
+    var mutes = false
     var writes = [Double]()
     func read() throws -> SoundSnapshot {
         SoundSnapshot(device:1,property:2,value:level,muted:muted,canMute:true)
     }
     func write(_ change:SoundChange, on output:SoundSnapshot) throws {
-        guard case .level(let value) = change else { return XCTFail("Unexpected mute change") }
+        guard case .level(let value) = change else {
+            if mutes { muted.toggle() } else { XCTFail("Unexpected mute change") }
+            return
+        }
         writes.append(value)
         if !delayed { level = value }
     }
@@ -359,6 +363,121 @@ private final class LoopSound: SoundDriver {
             XCTAssertEqual(freed,1)
             XCTAssertEqual(h.owner.notice,"")
         }
+    }
+
+    func testEveryActionOnEveryEdgeGivesHaptics() async throws {
+        _ = NSApplication.shared
+        // Each edge has its own harness, so the four run side by side.
+        try await withThrowingTaskGroup(of:Void.self) { group in
+            for (edge,near) in [(Trigger.right,0.96),(.left,0.04),(.top,0.96),(.bottom,0.04)] {
+                group.addTask { @MainActor in
+                    for action in edge.choices where action != .off { try await self.feel(action,on:edge,near:near) }
+                }
+            }
+            try await group.waitForAll()
+        }
+    }
+    private func feel(_ action: Action, on edge: Trigger, near: Double) async throws {
+        let h = Harness(sound:OutputSound(driver:LoopSound()))
+        defer { h.owner.endLive() }
+        try await h.connected(1)
+        h.owner.config = Config.personal.settingEasy(true)
+        h.owner.config.haptics = true; h.owner.config.hud = false
+        h.owner.config.update(edge,app:"*",action:action,detail:action == .shortcut ? ActionDetail(shortcut:"Focus"):ActionDetail(forward:KeyStroke(0,[.command])))
+        var cues = [TouchCue](), down = true, felt = 0
+        h.owner.input.testPulse = { cues.append($0); if down { felt += 1 } }
+        stub(h)
+        h.owner.sound.enabled = true
+        h.owner.input.testTarget = { [controls] in controls }
+        func at(_ along: Double) -> String { edge.vertical ? "\(near) \(along)":"\(along) \(near)" }
+        h.now = 101
+        try h.send("F 1 100.50 1 9 3 \(at(0.4)) 0")
+        for i in 1...12 {
+            h.now = 100.5+Double(i)*0.04
+            try h.send("F \(i+1) \(h.now) 1 9 4 \(at(0.4+Double(i)*0.025)) 0")
+            try await Task.sleep(for:.milliseconds(33))
+        }
+        try await Task.sleep(for:.milliseconds(30))
+        down = false
+        h.now = 101.03
+        try h.send("F 14 101.02 0 0 0 0 0 0")
+        try await Task.sleep(for:.milliseconds(40))
+        let name = edge.rawValue + " " + action.rawValue
+        XCTAssertGreaterThan(felt,0,name + " while the finger is down")
+        if action.isLevel { XCTAssertGreaterThanOrEqual(felt,4,name) } else { XCTAssertEqual(cues,[.confirmed],name) }
+    }
+
+    /// Nothing in these tests reaches the Mac that runs them.
+    private func stub(_ h: Harness) {
+        h.owner.openDestination = { _ in true }
+        h.owner.commands = CommandDriver(trusted:{ true },press:{ _ in true },microphone:{ "" },app:{ _ in "Notes" },desktop:{ _ in nil },
+                                         window:{ $0.title },system:{ _ in nil },shortcut:{ _,_ in true },shortcutNames:{ [] })
+        func driver() -> BrightnessDriver {
+            var level = 0.5
+            return BrightnessDriver(read:{ ScreenLevel(display:7,value:level) },write:{ value,_ in level = value; return true },minimum:0,fades:true)
+        }
+        h.owner.input.displayDriver = driver(); h.owner.input.keyboardDriver = driver()
+        h.owner.input.microphoneDriver = driver(); h.owner.input.warmthDriver = driver()
+    }
+
+    func testEveryDoubleTapGivesHaptics() async throws {
+        _ = NSApplication.shared
+        let places: [(Trigger,String)] = [(.corner,"0.97 0.96"),(.topLeft,"0.03 0.96"),(.bottomLeft,"0.03 0.04"),(.bottomRight,"0.97 0.04"),
+            (.media,"0.5 0.04"),(.topMiddle,"0.5 0.96"),(.leftMiddle,"0.04 0.5"),(.rightMiddle,"0.96 0.5"),(.center,"0.5 0.5")]
+        XCTAssertEqual(Set(places.map(\.0)),Set(Trigger.allCases.filter(\.doubleTap)))
+        try await withThrowingTaskGroup(of:Void.self) { group in
+            for (spot,point) in places {
+                group.addTask { @MainActor in
+                    let speaker = LoopSound()
+                    speaker.mutes = true
+                    let h = Harness(sound:OutputSound(driver:speaker))
+                    defer { h.owner.endLive() }
+                    try await h.connected(1)
+                    self.stub(h)
+                    h.owner.sound.enabled = true
+                    h.owner.input.testTarget = { [controls = self.controls] in controls }
+                    var cues = [TouchCue](), clock = 100.0, number = 0
+                    h.owner.input.testPulse = { cues.append($0) }
+                    for action in spot.choices where action != .off {
+                        h.owner.config = .personal
+                        h.owner.config.haptics = true; h.owner.config.hud = false
+                        h.owner.config.update(spot,app:"*",action:action,detail:action == .shortcut ? ActionDetail(shortcut:"Focus"):ActionDetail(forward:KeyStroke(0,[.command])))
+                        h.owner.input.testModifiers = h.owner.config.tuning(for:spot,app:"*").key.map { .one($0) } ?? .clear
+                        cues = []; clock += 3
+                        for frame in [(0.50,"1 9 3 \(point) 0"),(0.54,"0 0 0 0 0 0"),(0.68,"1 9 3 \(point) 0"),(0.72,"0 0 0 0 0 0")] {
+                            number += 1
+                            h.now = clock + frame.0 + 0.005
+                            try h.send("F \(number) \(clock+frame.0) \(frame.1)")
+                            try await Task.sleep(for:.milliseconds(30))
+                        }
+                        try await Task.sleep(for:.milliseconds(30))
+                        XCTAssertEqual(cues,[.confirmed],spot.rawValue + " " + action.rawValue)
+                        // An open Quick Tools or shortcut review holds gestures.
+                        h.owner.toolReview = nil; h.owner.picker = nil
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+    }
+
+    func testALevelSetOnLiftIsConfirmed() async throws {
+        let h = Harness()
+        defer { h.owner.endLive() }
+        try await h.connected(1)
+        stub(h)
+        h.owner.config.haptics = true; h.owner.config.applyOnLift = true
+        var cues = [TouchCue]()
+        h.owner.input.testPulse = { cues.append($0) }
+        h.owner.input.testTarget = { [controls] in controls }
+        h.now = 101
+        try h.send("F 1 100.93 1 9 3 0.04 0.50 0")
+        try h.send("F 2 100.94 1 9 4 0.12 0.50 0")
+        try h.send("F 3 100.95 1 9 4 0.12 0.70 0")
+        try await h.wait { cues.contains(.step) }
+        XCTAssertFalse(cues.contains(.confirmed))
+        try h.send("F 4 100.98 0 0 0 0 0 0")
+        try await h.wait { cues.last == .confirmed }
     }
 
     func testLiveBrightnessAndOnLiftUseTheSameFinalTarget() async throws {

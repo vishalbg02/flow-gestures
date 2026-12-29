@@ -163,6 +163,11 @@ package struct LiveRouter {
     package var pendingTap: Trigger? { detector.pendingTap }
     package var activeSupported: Bool { active?.supported == true }
     package var turnReady: Bool { detector.turnReady && !blocked }
+    /// A one-time action that would run if the finger lifted now.
+    package var armed: Bool {
+        guard !cancelled, let active, active.supported, !active.match.action.isLevel, !active.trigger.doubleTap, let displacement else { return false }
+        return active.reachedSlide(displacement)
+    }
     package var cancelled: Bool { blocked || detector.cancelled }
     package var zone: Trigger? { active?.trigger }
     package private(set) var turnMiss: TurnMiss?

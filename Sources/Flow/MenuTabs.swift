@@ -142,8 +142,8 @@ struct MenuHaptics: View {
     @EnvironmentObject private var m: Workspace
     @Environment(\.colorScheme) private var scheme
     let allowed: () -> Bool
-    static let choices = [("off","Off","No taps from the trackpad."),("light","Light","A soft tap you can just feel."),
-                          ("standard","Medium","A clear tap, firmer at the ends."),("strong","Strong","A full click, twice at the ends.")]
+    static let choices = [("off","Off","No taps from the trackpad."),("light","Light","A soft tap, firmer at the ends."),
+                          ("standard","Medium","A clear click, stronger at the ends."),("strong","Strong","The strongest click, twice at the ends.")]
     private var current: String { m.config.haptics ? m.config.effectiveHapticStyle:"off" }
     func choose(_ style: String) {
         guard allowed() else { return }
@@ -156,7 +156,7 @@ struct MenuHaptics: View {
 
     var body: some View {
         VStack(alignment:.leading,spacing:8) {
-            Text("Feel a tap at every 5% as you slide, and when a gesture is recognized.")
+            Text("Feel a tap when a slide starts, at every 5%, and when any other gesture is ready.")
                 .font(.system(size:12,weight:.medium)).foregroundStyle(Ink.soft).padding(.leading,4).fixedSize(horizontal:false,vertical:true)
             ForEach(Array(Self.choices.enumerated()),id:\.offset) { index,choice in
                 let on = choice.0 == current

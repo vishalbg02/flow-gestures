@@ -25,9 +25,9 @@ final class LiveFeedbackTests: XCTestCase {
         config.hapticStyle = nil // Older profiles with no explicit preference.
         feedback.tick(config,cue:.bend)
         feedback.tick(config,cue:.confirmed)
-        XCTAssertEqual(events,[.strong,.strong])
+        XCTAssertEqual(events,[.full,.full])
         try await Task.sleep(for:.milliseconds(160))
-        XCTAssertEqual(events,[.strong,.strong,.strong])
+        XCTAssertEqual(events,[.full,.full,.full])
         feedback.tick(config,cue:.confirmed)
         feedback.cancelTicks()
         config.haptics = false
@@ -37,16 +37,16 @@ final class LiveFeedbackTests: XCTestCase {
         config.haptics = true
         config.hapticStyle = "light"
         feedback.tick(config,cue:.step)
-        XCTAssertEqual(events.last,.light)
+        XCTAssertEqual(events.last,.soft)
         feedback.tick(config,cue:.confirmed)
-        XCTAssertEqual(events.last,.medium)
+        XCTAssertEqual(events.last,.firm)
         config.hapticStyle = "standard"
         feedback.tick(config,cue:.step)
-        XCTAssertEqual(events.last,.medium)
+        XCTAssertEqual(events.last,.firm)
         events = []
         feedback.sample(config)
         try await Task.sleep(for:.milliseconds(700))
-        XCTAssertEqual(events,[.medium,.medium,.medium,.strong])
+        XCTAssertEqual(events,[.firm,.firm,.firm,.full])
     }
 
     func testTickFollowsActualStepAtClampEvenWhenPercentDoesNotChange() {

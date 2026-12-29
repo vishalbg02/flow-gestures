@@ -6,6 +6,7 @@ struct StartupSettings:View {
     @EnvironmentObject private var m:Workspace
     @Environment(\.scenePhase) private var phase
     @AppStorage(SetupCoordinator.menuKey) private var menuOnly = false
+    @AppStorage(QuitGuard.askKey) private var asksToQuit = true
     @State private var status = SMAppService.mainApp.status
     @State private var resumes = true
     @State private var problem = ""
@@ -26,6 +27,7 @@ struct StartupSettings:View {
                 get:{ resumes },set:{ resumes = $0; m.preferences?.set($0,forKey:LiveResume.startKey) }))
             PreferenceSwitch(title:"Menu bar only",detail:"Hide the Dock icon and open FLOW from the menu bar.",value:Binding(
                 get:{ menuOnly },set:setMenuOnly))
+            PreferenceSwitch(title:"Ask before quitting",detail:"Confirm before FLOW quits, because your gestures stop with it.",value:$asksToQuit)
         }
         .onAppear { status = item.status(); resumes = LiveResume.startsAtLaunch(m.preferences) }
         // The user can change this in System Settings while FLOW is open.
