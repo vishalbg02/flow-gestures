@@ -44,10 +44,10 @@ struct FlowCommand: Identifiable, Equatable {
                 "reset undo previous factory")
         }
         if !m.paused {
-            for edge in Studio.edges + [.corner,.media] {
+            for edge in Studio.edges + Studio.taps(m.config,app:m.selected) {
                 let route = LiveRoute(edge,config:m.config,app:m.selected,pinned:nil)
                 add(.gesture(edge),"Edit " + edge.rawValue.lowercased(),
-                    "\(m.profile.name) · \(route.match.action.rawValue) · \(route.instruction)",route.match.action.icon,
+                    "\(m.profile.name) · \(route.match.title) · \(route.instruction)",route.match.action.icon,
                     edge.doubleTap ? "try test doubletap" : "try test slide swipe")
             }
             if m.pinned != nil { add(.pin(nil),"Use automatic profiles","Follow the frontmost app","pin.slash","unpin release pin") }
@@ -130,17 +130,18 @@ struct CommandSelection {
 struct CommandPalette: View {
     @EnvironmentObject private var m:Workspace
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
     @State private var query = ""
     @State private var selection = CommandSelection()
     @FocusState private var focused:Bool
     var body:some View {
         let commands = FlowCommand.results(query,in:m)
         let index = selection.index(in:commands)
-        VStack(spacing:12) {
+        VStack(spacing:0) {
             HStack(spacing:12) {
-                Image(systemName:"magnifyingglass").foregroundStyle(Color.flow).font(.title2).accessibilityHidden(true)
+                Image(systemName:"magnifyingglass").foregroundStyle(Ink.accent(scheme)).font(.system(size:18,weight:.bold)).accessibilityHidden(true)
                 TextField("Search for help, a gesture or a setting",text:$query)
-                    .font(.title3).textFieldStyle(.plain).focused($focused)
+                    .font(.system(size:18,weight:.medium)).textFieldStyle(.plain).focused($focused)
                     .accessibilityLabel("Search FLOW")
                     .accessibilityHint(index.map { "\(commands[$0].title), \($0+1) of \(commands.count). Use arrow keys to select and Return to choose." } ?? "No selection")
                     .onSubmit { if let index { run(commands[index]) } }
@@ -150,58 +151,61 @@ struct CommandPalette: View {
                         return .handled
                     }
                 if !query.isEmpty {
-                    Button { query = ""; focused = true } label: { Image(systemName:"xmark.circle.fill") }
-                        .buttonStyle(.plain).accessibilityLabel("Clear search")
+                    Button { query = ""; focused = true } label: { Image(systemName:"xmark").font(.system(size:11,weight:.bold)) }
+                        .buttonStyle(PaperIconButton(side:26)).accessibilityLabel("Clear search").help("Clear search")
                 }
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
-            }.padding(.horizontal,6).padding(.top,4)
-            Divider()
+                Button("Close") { dismiss() }.buttonStyle(.quietSmall).keyboardShortcut(.cancelAction)
+            }.padding(.horizontal,20).frame(height:62).background(Ink.card(scheme))
+            rule
             ScrollViewReader { scroll in
                 ScrollView {
                     if commands.isEmpty {
                         Text(m.paused ? "FLOW is paused. Search for “resume” or “settings”." :
                                 "No matches. Try “help”, “right edge” or “dark mode”.")
-                            .foregroundStyle(.secondary).padding(.top,40)
+                            .foregroundStyle(Color.soft).padding(.top,40)
                     }
-                    LazyVStack(spacing:3) {
+                    LazyVStack(spacing:2) {
                         ForEach(Array(commands.enumerated()),id:\.element.id) { n,command in
+                            let on = n == index
                             Button { run(command) } label: {
                                 HStack(spacing:12) {
-                                    Image(systemName:command.icon).font(.title3).foregroundStyle(Color.flow).frame(width:26).accessibilityHidden(true)
-                                    VStack(alignment:.leading,spacing:3) {
-                                        Text(command.title).font(.headline)
-                                        Text(command.detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                                    Image(systemName:command.icon).font(.system(size:14,weight:.bold))
+                                        .foregroundStyle(on ? Color.white:Ink.accent(scheme)).frame(width:32,height:32)
+                                        .background(on ? Color.white.opacity(0.18):Ink.raised(scheme),in:RoundedRectangle(cornerRadius:9,style:.continuous))
+                                        .accessibilityHidden(true)
+                                    VStack(alignment:.leading,spacing:2) {
+                                        Text(command.title).font(.system(size:14,weight:.semibold))
+                                        Text(command.detail).font(.system(size:12)).opacity(on ? 0.9:0.7).lineLimit(1)
                                     }
-                                    Spacer()
-                                    if n == index { Image(systemName:"return").foregroundStyle(.secondary).accessibilityHidden(true) }
-                                }.padding(10).contentShape(Rectangle())
-                                    .background(Color.flow.opacity(n == index ? 0.14:0),in:RoundedRectangle(cornerRadius:10))
-                            }.buttonStyle(.plain).id(n)
+                                    Spacer(minLength:4)
+                                    if on { Image(systemName:"return").font(.system(size:13,weight:.bold)).accessibilityHidden(true) }
+                                }.frame(minHeight:50).contentShape(Rectangle())
+                            }.buttonStyle(PaperRow(selected:on,still:m.reduce)).id(n)
                                 .accessibilityLabel(command.title)
                                 .accessibilityValue(command.detail)
-                                .accessibilityAddTraits(n == index ? .isSelected : [])
+                                .accessibilityAddTraits(on ? .isSelected : [])
                                 .help(command.detail)
                         }
-                    }
-                }
+                    }.padding(.horizontal,12)
+                }.contentMargins(.vertical,10,for:.scrollContent)
                 .onChange(of:query,initial:true) { _,_ in
                     selection = CommandSelection(first:commands.first)
                     scroll.scrollTo(0,anchor:.top)
                 }
                 .onChange(of:index) { _,i in if let i { scroll.scrollTo(i) } }
             }
-            Divider()
+            rule
             HStack(spacing:16) {
-                Text("↑ ↓   Select")
-                Text("Return   Choose")
-                Text("Esc   Close")
+                HStack(spacing:4) { KeyCap("↑"); KeyCap("↓"); Text("Select").padding(.leading,3) }
+                HStack(spacing:7) { KeyCap("↩"); Text("Choose") }
+                HStack(spacing:7) { KeyCap("esc"); Text("Close") }
                 Spacer()
                 if let index { Text("\(index + 1) of \(commands.count)").monospacedDigit() }
-            }
-                .font(.callout).foregroundStyle(.secondary)
-        }.padding(18).frame(width:540,height:452)
+            }.font(.callout).foregroundStyle(Color.soft).padding(.horizontal,20).frame(height:46).background(Ink.card(scheme))
+        }.frame(width:540,height:452).background(FlowCanvas())
             .onAppear { focused = true }
     }
+    private var rule:some View { Rectangle().fill(Ink.line(scheme)).frame(height:1).accessibilityHidden(true) }
     private func run(_ command:FlowCommand) {
         dismiss()
         command.perform(in:m)

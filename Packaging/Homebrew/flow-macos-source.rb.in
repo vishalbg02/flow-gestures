@@ -1,7 +1,7 @@
 class FlowMacosSource < Formula
   desc "Physical trackpad gestures and app-specific controls for macOS"
-  homepage "https://github.com/vishalbg02/flow-macos"
-  url "https://github.com/vishalbg02/flow-macos/releases/download/v@VERSION@/@ARCHIVE@"
+  homepage "https://github.com/vishalbg02/flow-gestures"
+  url "https://github.com/vishalbg02/flow-gestures/releases/download/v@VERSION@/@ARCHIVE@"
   version "@VERSION@"
   sha256 "@SHA256@"
 

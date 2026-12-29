@@ -6,11 +6,13 @@ struct EdgeGuidance {
     private let tap: LiveRoute?
     private let applyOnLift: Bool
 
-    init?(_ frame: Frame, config: Config, app: String, pin: String?, sound: Bool) {
-        guard frame.count == 1, let edge = Recognizer().zone(frame,config) else { return nil }
+    init?(_ frame: Frame, config: Config, app: String, pin: String?, sound: Bool, keys: Press = .clear) {
+        guard frame.count == 1, let edge = Recognizer().zone(frame,config,corners:config.corners(app:app,pinned:pin,press:keys)) else { return nil }
         route = LiveRoute(edge,config:config,app:app,pinned:pin,soundEnabled:sound)
         applyOnLift = config.applyOnLift == true
-        tap = edge == .bottom ? LiveRoute(.media,config:config,app:app,pinned:pin,soundEnabled:sound) : nil
+        // While its key is held, a middle tap is what the finger is here for.
+        let shared = edge == .bottom ? Trigger.media:config.middle(edge,app:app,pinned:pin,press:keys)
+        tap = shared.map { LiveRoute($0,config:config,app:app,pinned:pin,soundEnabled:sound) }
     }
 
     func hint(router: LiveRouter, down: Bool, matched: Bool, adjusting: Bool = false) -> String? {
@@ -18,7 +20,7 @@ struct EdgeGuidance {
         let edge = route.trigger
         let along = edge.vertical ? "up or down" : "left or right"
         let inward = route.inwardMove
-        let binding = router.matched == .media ? tap ?? route : route
+        let binding = router.matched?.tapEdge != nil ? tap ?? route : route
         if !binding.supported {
             switch binding.match.action {
             case .volume, .mute: return "Turn on Sound below to use \(binding.trigger.rawValue.lowercased())."
@@ -36,6 +38,7 @@ struct EdgeGuidance {
         case .earlyTurn, .tooShort: return "\(inward) first, then slide \(along) without lifting."
         case .tooFar: return "Turn sooner. \(inward), then slide \(along)."
         case .drift, .wrongDirection: return "After the bend, slide straight \(along) and lift."
+        case .offEdge where route.tuning.isEasy: return "Start closer to the edge. " + route.movementHint
         case .offEdge: return "Start closer to the middle of the \(edge.rawValue.lowercased())."
         case .interrupted: return "Lift and start again. " + route.movementHint
         case .shortSlide: return "Slide farther \(along) before lifting."
@@ -43,18 +46,27 @@ struct EdgeGuidance {
         }
         if router.cancelled { return "Lift and start again. " + route.movementHint }
         if !down {
-            if edge.doubleTap || (tap?.supported == true && router.pendingTap == .media) {
+            if edge.doubleTap || (tap?.supported == true && router.pendingTap == tap?.trigger) {
                 return router.reason
             }
             if router.travel != 0 { return "Slide farther \(along) before lifting." }
             return route.movementHint
         }
         if edge.doubleTap { return route.movementHint }
-        if adjusting || route.tuning.reachedSlide(router.travel) {
+        if adjusting || route.reachedSlide(router.travel) {
             switch route.match.action {
             case .tools: return "Lift to open Quick Tools."
             case .tracks: return "Lift to change tracks."
-            case .volume, .brightness:
+            case .seek: return "Lift to skip 15 seconds."
+            case .apps: return "Lift to switch apps."
+            case .desktops: return "Lift to switch desktops."
+            case .window: return "Lift to arrange the window."
+            case .zoom: return "Lift to zoom."
+            case .tabs: return "Lift to switch tabs."
+            case .history: return "Lift to undo or redo."
+            case .keys: return "Lift to press the keys."
+            case .shortcut: return "Lift to run the shortcut."
+            case .volume, .brightness, .keylight, .micLevel, .warmth:
                 let level = route.match.action.rawValue.lowercased()
                 return applyOnLift ? "Lift to apply the new \(level)." : "Slide to adjust \(level). Lift to finish."
             default: return route.movementHint

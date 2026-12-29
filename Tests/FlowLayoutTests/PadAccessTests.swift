@@ -46,12 +46,12 @@ final class PadAccessTests: XCTestCase {
         XCTAssertEqual(Studio.readout(match,level:previous),"Previous")
     }
 
-    func testZoomChangesVisiblePercentageWithoutLeavingRange() throws {
+    func testZoomShowsItsDirectionWithoutLeavingRange() throws {
         var config = Config()
         config.update(.right,app:"*",action:.zoom)
         let preview = PadPreview(match:config.resolve(.right,app:"*"),precise:true)
         let level = try XCTUnwrap(preview.step(from:0.5,increasing:true))
-        XCTAssertEqual(Studio.readout(preview.match,level:level),"128%")
+        XCTAssertEqual(Studio.readout(preview.match,level:level),"Zoom in")
         XCTAssertEqual(preview.step(from:0,increasing:false),0)
         XCTAssertEqual(preview.step(from:1,increasing:true),1)
     }

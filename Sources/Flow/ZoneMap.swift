@@ -5,10 +5,10 @@ struct ZoneMap: View {
     let config: Config
     let app: String
 
-    private let side = Color(rgb:0x37cfe8)
-    private let horizontal = Color(rgb:0x528eff)
-    private let tap = Color(rgb:0xffb759)
-    private let inactive = Color(rgb:0x445269)
+    private let side = Ink.azure
+    private let horizontal = Ink.indigo
+    private let tap = Ink.cyan
+    private let inactive = Color(rgb:0x474d7e)
 
     var body: some View {
         let zones = PhysicalZones(config,app:app)
@@ -18,16 +18,16 @@ struct ZoneMap: View {
                 VStack(alignment:.leading,spacing:5) {
                     HStack {
                         Text("Start zones").font(.headline)
-                        Text("Shared layout").foregroundStyle(.secondary)
+                        Text("Shared layout").foregroundStyle(Ink.soft)
                     }
                     key(side,"Left · \(zones.action(.left).rawValue)    Right · \(zones.action(.right).rawValue)")
                     key(horizontal,"Top · \(zones.action(.top).rawValue)    Bottom · \(zones.action(.bottom).rawValue)")
-                    key(tap,"Double tap · \(zones.action(.corner).rawValue) at top right")
+                    key(tap,"Double taps · " + taps(zones))
                     key(inactive,"No assigned start")
                     Text(config.excludeCorners == true
-                         ? "Top right is reserved. Other corners are off."
-                         : "Top right is reserved. Elsewhere, the nearest edge wins overlaps.")
-                        .foregroundStyle(.secondary)
+                         ? "Slides can’t start in the corners."
+                         : "In a corner, the nearest edge wins.")
+                        .foregroundStyle(Ink.soft)
                 }
                 .font(.callout)
                 .fixedSize(horizontal:false,vertical:true)
@@ -38,11 +38,14 @@ struct ZoneMap: View {
                 if zones.action(.bottom) != .off, zones.mode(.bottom).centerTurn {
                     Text("Center turns start in the middle third of the bottom 6%.")
                 }
+                if Studio.edges.contains(where:{ zones.action($0) != .off && zones.mode($0).isEasy }) {
+                    Text("Easy slides start in the outer 7 mm of an edge.")
+                }
                 if zones.action(.media) != .off {
                     let mode = zones.mode(.media)
                     let key = mode.key.map { "\($0.rawValue) + " } ?? ""
                     Text("\(key)Double tap anywhere in the bottom zone · \(zones.action(.media).rawValue)")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.soft)
                 }
                 if config.start < config.end {
                     if zones.action(.right) != .off, zones.sideLimits(.right) == nil, config.excludeCorners != true {
@@ -67,12 +70,16 @@ struct ZoneMap: View {
     }
 
     private func warning(_ message: String) -> some View {
-        Label { Text(message) } icon: { Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange) }
+        Label { Text(message) } icon: { Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.primary) }
     }
 
+    private func taps(_ zones: PhysicalZones) -> String {
+        let used = Studio.allTaps.filter { zones.action($0) != .off }
+        return used.isEmpty ? "None":used.map { "\(zones.action($0).shortName) \($0.place.lowercased())" }.joined(separator:", ")
+    }
     private func key(_ color: Color, _ label: String) -> some View {
         HStack(spacing:7) {
-            Circle().fill(color).frame(width:9,height:9)
+            Cut(radius:2).fill(color).frame(width:14,height:10)
             Text(label).lineLimit(1).minimumScaleFactor(0.9)
         }
     }
@@ -106,7 +113,7 @@ struct ZoneMap: View {
             }
         }
         .frame(width:212,height:124)
-        .background(Color(rgb:0x112640))
+        .background(inactive)
         .clipShape(shape)
         .overlay { ZoneInspector(zones:zones,width:config.width) }
     }

@@ -10,7 +10,7 @@ package struct GestureAudit:Identifiable {
         package let intended, matched, ordinary:Int
         package let collisions:[String]
         package let misses:[String]
-        package var needsReview:Bool { !collisions.isEmpty || !misses.isEmpty || action == .zoom }
+        package var needsReview:Bool { !collisions.isEmpty || !misses.isEmpty || (action.needsDetail && intended == 0) }
     }
     package let id:String
     package let name:String
@@ -23,7 +23,7 @@ package struct GestureAudit:Identifiable {
     package init(_ profile:Profile, config:Config, pinned:String? = nil) {
         id = profile.id
         name = profile.name
-        rows = (Studio.edges + [.corner,.media]).map { edge in
+        rows = (Studio.edges + Studio.taps(config,app:profile.id,pinned:pinned)).map { edge in
             let route = LiveRoute(edge,config:config,app:profile.id,pinned:pinned,soundEnabled:true)
             let action = route.match.action
             let rule = route.match.reason + (action == .off ? "" : " · " + route.instruction)
@@ -52,7 +52,7 @@ package struct GestureAudit:Identifiable {
               !before.conflicts.isEmpty, !before.tuning.usesTurn,
               config.profiles.contains(where:{ $0.id == app }) else { return nil }
         let mode = edge == .bottom && centerBottom ? Tuning.bottomCenter(from:before.tuning) :
-            Tuning(key:edge.vertical ? nil:before.tuning.key ?? .option,
+            Tuning(key:edge.vertical ? nil:before.tuning.bottomTapKey ?? before.tuning.key ?? .option,
                           fresh:!edge.vertical,gain:before.tuning.gain,inward:true)
         var draft = config
         draft.update(edge,app:app,tuning:mode)
@@ -104,8 +104,8 @@ package struct GestureAudit:Identifiable {
         router.sample(.clear,at:0,button:false)
         router.sample(key,at:0.95,button:false)
         let inset = config.width*0.35
-        let x = route.trigger == .corner ? 1-inset : 0.5
-        let y = route.trigger == .corner ? 1-inset : inset
+        let x = route.trigger.isCorner || route.trigger.tapEdge?.vertical == true ? (route.trigger.onRight ? 1-inset:inset) : 0.5
+        let y = route.trigger == .center || route.trigger.tapEdge?.vertical == true ? 0.5:route.trigger.onTop ? 1-inset : inset
         var hits = [Trigger]()
         for time in trial == .single ? [1.0] : [1.0,trial == .late ? 1.6 : 1.18] {
             let frames = [Frame(time,x,y),Frame(time+0.03,x-(trial == .drift ? 0.04:0),y,count:trial == .multiple ? 2:1),

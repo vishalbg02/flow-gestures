@@ -8,7 +8,7 @@ struct EverydayMenu:View {
             Label(session.running ? session.remaining + " left" : (session.report == nil ? "Open FLOW for the test" : "Results ready in FLOW"),systemImage:"timer")
                 .font(.headline).monospacedDigit()
             Spacer()
-            if session.running { Button("Stop test") { session.stop() }.foregroundStyle(.orange) }
+            if session.running { Button("Stop test") { session.stop() }.buttonStyle(.quietSmall) }
         }.padding(.vertical,10)
     }
 }
@@ -21,28 +21,28 @@ struct EverydayView:View {
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
             HStack {
-                Label("Everyday use",systemImage:"hand.raised").font(.title2.bold())
+                Text("Everyday use").font(Ink.title(20)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Label("Actions off",systemImage:"lock.shield").foregroundStyle(.secondary)
+                Label("Actions off",systemImage:"lock.shield").foregroundStyle(.soft)
             }
             if let report = session.report {
                 EverydayResultView(report:report)
-                Text(session.message).font(.callout).foregroundStyle(.secondary)
+                Text(session.message).font(.callout).foregroundStyle(.soft)
             } else {
                 VStack(alignment:.leading,spacing:12) {
                     Text(session.running ? "Time remaining" : "30-minute trackpad check")
-                        .font(.headline).foregroundStyle(.cyan)
+                        .font(.headline).foregroundStyle(.ink)
                     if session.running {
-                        Text(session.remaining).font(.system(size:42,weight:.medium,design:.rounded)).monospacedDigit()
-                        ProgressView(value:Double(session.seconds),total:Double(EverydayRun.duration)).tint(.cyan)
+                        Text(session.remaining).font(Ink.title(38)).monospacedDigit()
+                        ProgressView(value:Double(session.seconds),total:Double(EverydayRun.duration)).tint(Ink.action)
                     } else {
-                        Text("Use your Mac as usual.").font(.system(size:26,weight:.semibold,design:.rounded))
+                        Text("Use your Mac as usual.").font(Ink.title(22))
                     }
-                    Text(session.running ? (session.connected ? "Switch to another app now. Only everyday trackpad use in other apps counts." : "Connecting to the built-in trackpad…") :
+                    Text(session.running ? (session.connected ? "Switch to another app now. Only everyday trackpad use in other apps counts." : "Connecting to the trackpad…") :
                         "FLOW will check whether normal movements would trigger your saved gestures.")
                         .fixedSize(horizontal:false,vertical:true)
-                }.padding(20).frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white)
-                    .background(LinearGradient(colors:[Color(rgb:0x0c1c38),Color(rgb:0x104880)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:18))
+                }.padding(20).frame(maxWidth:.infinity,alignment:.leading)
+                    .background(FlowSurface(radius:16))
                 if session.running {
                     HStack(spacing:24) {
                         metric("Touches",session.counts.episodes)
@@ -56,22 +56,22 @@ struct EverydayView:View {
                     instruction("3.circle","Leave FLOW open. It stops automatically after 30 minutes. Come back here for your results.")
                 }
                 Text("No sound, display, media, pointer or tool actions. Only counts, timing and rule labels are saved locally. No app names, keystrokes or touch paths.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
                 if !session.running && !m.canStartEveryday {
-                    Text("Close this panel and resume FLOW in Controls before starting.").foregroundStyle(.orange)
+                    Text("Close this panel and resume FLOW in Controls before starting.").foregroundStyle(.warning)
                 }
             }
-            Divider()
+            PaperLine()
             HStack(spacing:14) {
                 if session.running {
-                    Text("Stop early to save partial counts.").font(.callout).foregroundStyle(.secondary)
+                    Text("Stop early to save partial counts.").font(.callout).foregroundStyle(.soft)
                     Spacer()
-                    Button("Stop and save") { session.stop() }.controlSize(.large)
+                    Button("Stop and save") { session.stop() }.buttonStyle(.quiet)
                 } else {
-                    Button("Close") { dismiss() }.controlSize(.large).keyboardShortcut(.cancelAction)
+                    Button("Close") { dismiss() }.buttonStyle(.quiet).keyboardShortcut(.cancelAction)
                     Spacer()
                     if session.report != nil {
-                        Button("New test") { session.reset() }.controlSize(.large)
+                        Button("New test") { session.reset() }.buttonStyle(.quiet)
                     } else {
                         Button("Start",systemImage:"play.fill") { session.start(m) }
                             .buttonStyle(PrimaryButton()).disabled(!m.canStartEveryday)
@@ -79,20 +79,20 @@ struct EverydayView:View {
                 }
             }
         }
-        .padding(24).frame(width:540)
+        .padding(24).frame(width:540).background(FlowCanvas())
         .interactiveDismissDisabled(session.running)
         .onDisappear { session.stop(.closed) }
     }
 
     private func metric(_ name:String,_ value:Int) -> some View {
         VStack(alignment:.leading) {
-            Text(name).font(.callout).foregroundStyle(.secondary)
+            Text(name).font(.callout).foregroundStyle(.soft)
             Text("\(value)").font(.title2.bold()).monospacedDigit()
         }
     }
     private func instruction(_ icon:String,_ text:String) -> some View {
         HStack(alignment:.top,spacing:10) {
-            Image(systemName:icon).foregroundStyle(Color.flow).font(.title3)
+            Image(systemName:icon).foregroundStyle(.ink).font(.title3)
             Text(text).fixedSize(horizontal:false,vertical:true)
         }
     }
@@ -107,11 +107,11 @@ struct EverydayResultView:View {
             let counts = report.counts
             let minutes = counts.activeMinutes == 1 ? "1 active minute" : "\(counts.activeMinutes) active minutes"
             Text("\(report.seconds / 60) min \(report.seconds % 60) s  ·  \(minutes)  ·  \(report.touchLabel)")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.soft)
             Text(report.coverage).font(.callout).fixedSize(horizontal:false,vertical:true)
             HStack { Text("Gesture"); Spacer(); Text("Starts").frame(width:68); Text("Matches").frame(width:68) }
                 .font(.callout.bold())
-            ForEach(Studio.edges + [.corner,.media]) { trigger in
+            ForEach(Studio.edges + Studio.allTaps.filter { !Trigger.optional.contains($0) || counts.proposals[$0.rawValue] != nil }) { trigger in
                 HStack {
                     Text(trigger.rawValue)
                     Spacer()
@@ -122,7 +122,7 @@ struct EverydayResultView:View {
             let multi = counts.multi == 1 ? "1 multi-touch movement" : "\(counts.multi) multi-touch movements"
             let previews = counts.previews == 1 ? "1 level preview" : "\(counts.previews) level previews"
             Text("\(multi) · \(previews). Bottom taps share bottom starts. No actions ran.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
         }
     }
 }

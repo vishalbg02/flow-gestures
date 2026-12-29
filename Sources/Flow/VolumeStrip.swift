@@ -39,7 +39,7 @@ struct StripWheel {
         var awaiting = false
     }
     private var active: Drag?
-    private var applyOnLift = false
+    private(set) var applyOnLift = false
 
     func close() {
         monitor?.cancel(); monitor = nil
@@ -241,40 +241,61 @@ private struct StripFace: View {
     @ObservedObject var sound: OutputSound
     let reduce: Bool
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         let level = strip.draft ?? sound.current?.value ?? 0
-        let muted = sound.current?.muted == true
-        VStack(spacing:12) {
+        StripBody(level:level,muted:sound.current?.muted == true,waiting:strip.draft != nil && strip.applyOnLift,
+                  still:still || reduce,close:strip.close) {
+            StripDragSurface(strip:strip).accessibilityHidden(true)
+        } nudge: { strip.nudge($0) }
+    }
+}
+
+/// The ribbon stood on its end. Kept apart from the live output so it can be
+/// drawn at any level.
+struct StripBody<Surface: View>: View {
+    let level: Double
+    let muted: Bool
+    var waiting = false
+    var still = false
+    let close: () -> Void
+    @ViewBuilder let surface: () -> Surface
+    let nudge: (Int) -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        let percent = Int((level*100).rounded()), outline = RoundedRectangle(cornerRadius:16,style:.continuous)
+        VStack(spacing:10) {
             HStack {
-                Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:24,height:24)
+                FlowMark().frame(width:22,height:19)
                 Spacer()
-                Button { strip.close() } label: {
-                    Image(systemName:"xmark.circle.fill").font(.title3).foregroundStyle(.secondary)
-                }.buttonStyle(.plain).accessibilityLabel("Close volume strip")
+                Button(action:close) { Image(systemName:"xmark").font(.system(size:11,weight:.bold)) }
+                    .buttonStyle(PaperIconButton(side:24)).accessibilityLabel("Close volume strip").help("Close volume strip")
             }
-            Text(muted ? "Muted" : "\(Int((level*100).rounded()))%")
-                .font(.headline.monospacedDigit()).contentTransition(.numericText())
+            Text(muted ? "Muted" : "\(percent)%").font(Ink.title(18).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+                .contentTransition(still ? .identity:.numericText(value:Double(percent)))
+                .animation(still ? nil:Ink.quick,value:percent)
             GeometryReader { area in
-                let height = area.size.height
-                ZStack(alignment:.bottom) {
-                    Capsule().fill(.primary.opacity(0.1))
-                    Capsule().fill(LinearGradient(colors:[.cyan,.flow,.indigo],startPoint:.top,endPoint:.bottom))
-                        .frame(height:max(0,height*level)).opacity(muted ? 0.35 : 1)
-                    Image(systemName:muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .foregroundStyle(level > 0.23 && !muted ? Color.white : Color.primary).padding(.bottom,15)
-                }
-                .animation(still || reduce || strip.draft != nil ? nil : .easeOut(duration:0.13),value:level)
-                .overlay(StripDragSurface(strip:strip).accessibilityHidden(true))
-                .accessibilityElement(children:.ignore).accessibilityLabel("Volume")
-                .accessibilityValue(muted ? "Muted" : "\(Int((level*100).rounded())) percent")
-                .accessibilityAdjustableAction { strip.nudge($0 == .increment ? 1 : -1) }
-            }.frame(width:46)
+                PaperLevel(value:level,muted:muted,waiting:waiting,still:still)
+                    .frame(width:area.size.height,height:area.size.width)
+                    .rotationEffect(.degrees(-90))
+                    .frame(width:area.size.width,height:area.size.height)
+                    .overlay(alignment:.bottom) {
+                        Image(systemName:muted ? "speaker.slash.fill" : "speaker.wave.3.fill",variableValue:level)
+                            .font(.system(size:15,weight:.bold))
+                            .foregroundStyle(level > 0.2 && !muted ? Color.white : Color.primary).padding(.bottom,14)
+                    }
+                    .overlay(surface())
+                    .accessibilityElement(children:.ignore).accessibilityLabel("Volume")
+                    .accessibilityValue(muted ? "Muted" : "\(percent) percent")
+                    .accessibilityAdjustableAction { nudge($0 == .increment ? 1 : -1) }
+            }.frame(width:52)
             Text(muted ? "Unmute in Controls" : "Drag, scroll\nor use ↑ ↓")
-                .font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                .font(.caption).multilineTextAlignment(.center).foregroundStyle(Color.soft)
         }
-        .padding(14)
-        .background(.regularMaterial,in:RoundedRectangle(cornerRadius:26))
-        .overlay(RoundedRectangle(cornerRadius:26).stroke(.primary.opacity(0.12)))
+        .padding(12)
+        .background(Ink.card(scheme),in:outline)
+        .overlay(outline.strokeBorder(contrast == .increased ? Color.primary.opacity(0.6):Ink.line(scheme)))
     }
 }
 
@@ -289,10 +310,11 @@ private struct StripControl: View {
     @ObservedObject var sound: OutputSound
     var body: some View {
         Button { if strip.visible { strip.close() } else { strip.open(m) } } label: {
-            Label(strip.visible ? "Close volume strip" : "Open volume strip",systemImage:"slider.vertical.3")
-        }
+            Label(strip.visible ? "Close strip" : "Volume strip",systemImage:"slider.vertical.3")
+        }.buttonStyle(.quiet)
         .disabled(!strip.visible && (!sound.enabled || sound.pending || m.paused || m.runtime.running))
-        .help(sound.enabled ? "Background gestures pause while the strip is open" : "Enable Sound first")
-        if strip.visible { Text("Background gestures paused").font(.caption).foregroundStyle(.secondary) }
+        .accessibilityLabel(strip.visible ? "Close volume strip":"Open volume strip")
+        .help(sound.enabled ? "A small volume control that stays on screen. Background gestures pause while it is open." : "Enable Sound first")
+        if strip.visible { Text("Background gestures paused").font(.caption).foregroundStyle(Color.soft) }
     }
 }

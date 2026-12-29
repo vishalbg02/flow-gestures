@@ -1,4 +1,4 @@
-// Built-in trackpad only. Undocumented ABI, isolated from the UI.
+// Built-in and Magic Trackpads. Undocumented ABI, isolated from the UI.
 // Reference for the leading fields: Kyome22/OpenMultitouchSupport, OpenMTInternal.h.
 #include <CoreFoundation/CoreFoundation.h>
 #include <dlfcn.h>
@@ -48,7 +48,37 @@ typedef struct {
 } EllipsePrefix;
 _Static_assert(offsetof(EllipsePrefix, major)==60 && offsetof(EllipsePrefix, minor)==64, "Unexpected axis layout");
 static bool streaming, speedTrial;
-static void emitFrame(const void *data, int count) {
+
+// Several trackpads share one stream, but a stroke belongs to the pad that
+// began it. All others must be lifted. Never combine or hand over contacts.
+enum { maxPads = 8 };
+static Device pads[maxPads];
+static int padCount;
+static bool padDown[maxPads], contested;
+static int owner = -1;
+
+// Returns the contact count to report, or -1 to drop the frame. An idle
+// second pad must stay silent: its empty frames would end the owner's stroke.
+static int arbitrate(int pad, int count, int phase) {
+    bool down = count > 1 || (count == 1 && (phase == 3 || phase == 4));
+    padDown[pad] = down;
+    int touching = 0;
+    for (int i=0;i<padCount;i++) touching += padDown[i];
+    if (touching > 1) contested = true;
+    if (contested) {
+        owner = -1;
+        // Report extra contacts, which cancel the stroke, until every pad
+        // is lifted. Only then does the reader see a release.
+        if (touching) return 2;
+        contested = false;
+        return 0;
+    }
+    if (owner >= 0 && owner != pad) return -1;
+    owner = down ? pad : -1;
+    return count;
+}
+
+static void emitFrame(int pad, const void *data, int count) {
     if (!atomic_load(&active)) return;
     if (count < 0 || count > 32 || (count && !data)) {
         atomic_fetch_add(&invalid,1);
@@ -68,7 +98,15 @@ static void emitFrame(const void *data, int count) {
         }
         if (p.phase == 3 || p.phase == 4) atomic_fetch_add(&singles,1);
         else if (!(p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1)) p.x=p.y=0;
-    } else if (count > 1) atomic_fetch_add(&multi,1);
+    }
+    // A single pad keeps its frames exactly as delivered.
+    if (padCount > 1) {
+        int shared = arbitrate(pad,count,p.phase);
+        if (shared < 0) return;
+        if (shared != 1) memset(&p,0,sizeof(p));
+        count = shared;
+    }
+    if (count > 1) atomic_fetch_add(&multi,1);
     unsigned seq = atomic_fetch_add(&frames,1)+1;
     if (!streaming) return;
     double area=0;
@@ -94,8 +132,74 @@ static void emitFrame(const void *data, int count) {
 static pthread_mutex_t outputLock = PTHREAD_MUTEX_INITIALIZER;
 static void contact(Device device, const void *data, int count, double stamp, int index) {
     pthread_mutex_lock(&outputLock);
-    emitFrame(data,count);
+    int pad = 0;
+    if (padCount > 1) {
+        while (pad < padCount && pads[pad] != device) pad++;
+    }
+    if (pad < maxPads && (pad < padCount || padCount < 2)) emitFrame(pad,data,count);
     pthread_mutex_unlock(&outputLock);
+}
+
+// The list also holds Magic Mouse and, on some Macs, the Touch Bar. Compare the
+// sensor itself, in hundredths of a millimetre, instead of a family list that
+// each new model outdates. Trackpads are wider than tall: 105 x 76 mm on older
+// notebooks, up to 160 x 115 mm. A mouse is 51 x 91 mm and a Touch Bar is a strip.
+static bool trackpadSize(int width, int height) {
+    return width >= 8000 && width <= 25000 && height >= 5000 && height <= 20000 &&
+        width >= height && width <= height*5/2;
+}
+typedef struct {
+    Device pads[maxPads];
+    uint64_t ids[maxPads];
+    int count, builtIn;
+    CFIndex devices;
+} Found;
+typedef struct {
+    CFArrayRef (*list)(void);
+    bool (*isBuiltIn)(Device);
+    // Optional. Without them only a built-in trackpad is accepted.
+    int (*size)(Device,int *,int *);
+    int (*id)(Device,uint64_t *);
+} Finder;
+// The caller releases the list, which owns the devices in the result.
+static CFArrayRef findPads(const Finder *finder, Found *found) {
+    *found = (Found){0};
+    CFArrayRef list = finder->list();
+    found->devices = list ? CFArrayGetCount(list) : 0;
+    int internals = 0;
+    for (CFIndex i=0;i<found->devices;i++) {
+        Device d = (Device)CFArrayGetValueAtIndex(list,i);
+        internals += d && finder->isBuiltIn(d);
+    }
+    for (CFIndex i=0;i<found->devices;i++) {
+        Device d = (Device)CFArrayGetValueAtIndex(list,i);
+        if (!d) continue;
+        bool internal = finder->isBuiltIn(d);
+        int width = 0, height = 0;
+        bool measured = finder->size && !finder->size(d,&width,&height) && width > 0 && height > 0;
+        uint64_t id = 0;
+        bool named = finder->id && !finder->id(d,&id);
+        // A lone built-in device is the trackpad, whatever size it reports.
+        // An external pad needs an identity to notice when it goes away.
+        bool sized = measured && trackpadSize(width,height);
+        if (internal ? internals > 1 && measured && !sized : !sized || !named) continue;
+        found->builtIn += internal;
+        if (found->count < maxPads) {
+            found->pads[found->count] = d;
+            found->ids[found->count] = id;
+        }
+        found->count++;
+    }
+    return list;
+}
+static bool includes(const Found *found, uint64_t id) {
+    for (int i=0;i<found->count && i<maxPads;i++) if (found->ids[i] == id) return true;
+    return false;
+}
+static bool samePads(const Found *a, const Found *b) {
+    if (a->count != b->count || a->builtIn != b->builtIn) return false;
+    for (int i=0;i<a->count && i<maxPads;i++) if (!includes(b,a->ids[i])) return false;
+    return true;
 }
 
 #define LOAD(name, result, ...) \
@@ -128,27 +232,47 @@ int main(int argc,char **argv) {
     LOAD(MTDeviceIsRunning, bool, Device)
     LOAD(MTRegisterContactFrameCallback, void, Device,Handler)
     LOAD(MTUnregisterContactFrameCallback, void, Device,Handler)
-    CFArrayRef list=MTDeviceCreateList();
-    Device pad=NULL;
-    int builtIn=0;
-    for (CFIndex i=0;list && i<CFArrayGetCount(list);i++) {
-        Device d=(Device)CFArrayGetValueAtIndex(list,i);
-        if (d && MTDeviceIsBuiltIn(d)) {pad=d;builtIn++;}
+    Finder finder={.list=MTDeviceCreateList,.isBuiltIn=MTDeviceIsBuiltIn};
+    finder.size=dlsym(lib,"MTDeviceGetSensorSurfaceDimensions");
+    finder.id=dlsym(lib,"MTDeviceGetDeviceID");
+    Found found;
+    CFArrayRef list=findPads(&finder,&found);
+    // The third field appears only with an external trackpad connected.
+    if (!streaming) {
+        printf("devices=%ld builtIn=%d",found.devices,found.builtIn);
+        if (found.count>found.builtIn) printf(" external=%d",found.count-found.builtIn);
+        printf("\n");
     }
-    if (!streaming) printf("devices=%ld builtIn=%d\n",list?CFArrayGetCount(list):0,builtIn);
     // A capability check must never subscribe, start the device or read contacts.
     if (seconds==0) {
         if (list) CFRelease(list);
         return 0;
     }
-    if (builtIn!=1) {fputs("Expected exactly one internal device\n",stderr);return 4;}
+    if (found.builtIn>1 || !found.count || found.count>maxPads) {
+        fputs("Expected one internal trackpad or an external one\n",stderr);
+        if (list) CFRelease(list);
+        return 4;
+    }
     signal(SIGPIPE,SIG_IGN);
     if (streaming) {
         if (fcntl(0,F_SETFL,O_NONBLOCK)<0 || fcntl(1,F_SETFL,O_NONBLOCK)<0) return 5;
     }
-    MTRegisterContactFrameCallback(pad,contact);
-    int status=MTDeviceStart(pad,0);
-    bool running=MTDeviceIsRunning(pad);
+    // Publish every pad before the first callback can look itself up.
+    padCount=found.count;
+    memcpy(pads,found.pads,sizeof(pads));
+    int status=0, started=0;
+    bool live[maxPads]={false};
+    for (int i=0;i<padCount;i++) {
+        MTRegisterContactFrameCallback(pads[i],contact);
+        int result=MTDeviceStart(pads[i],0);
+        live[i]=MTDeviceIsRunning(pads[i]) && !result;
+        started+=live[i];
+        if (result) status=result;
+    }
+    // One pad that will not start, such as a covered or sleeping one, must not
+    // disable the others. It cannot begin a stroke either.
+    bool running=started>0;
+    if (running) status=0;
     if (streaming && running && !status) {
         atomic_store(&outputError,writePacket("READY\n",6));
     }
@@ -169,7 +293,14 @@ int main(int argc,char **argv) {
             // An idle pad produces no touches. Ask the device instead of
             // guessing from packet silence, including at the rotation boundary.
             if (now>=nextCheck || now>=deadline) {
-                if (!MTDeviceIsRunning(pad)) {
+                bool stopped=false;
+                for (int i=0;i<padCount;i++) if (live[i] && !MTDeviceIsRunning(pads[i])) stopped=true;
+                // A pad that came or went ends this stream. The app reconnects
+                // with the new set and waits for a lift.
+                Found latest;
+                CFArrayRef next=findPads(&finder,&latest);
+                if (next) CFRelease(next);
+                if (stopped || !samePads(&found,&latest)) {
                     streamStatus=9;
                     break;
                 }
@@ -180,12 +311,22 @@ int main(int argc,char **argv) {
         CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.025,false);
     }
     atomic_store(&active,false);
-    MTUnregisterContactFrameCallback(pad,contact);
+    for (int i=0;i<padCount;i++) MTUnregisterContactFrameCallback(pads[i],contact);
     // Let a callback already inside emitFrame publish any last write failure.
     pthread_mutex_lock(&outputLock);
     int outputStatus=atomic_load(&outputError);
     pthread_mutex_unlock(&outputLock);
-    int stop=MTDeviceStop(pad);
+    // A pad that was unplugged or never started has nothing left to stop.
+    Found remaining=found;
+    if (padCount>found.builtIn && streamStatus==9) {
+        CFArrayRef next=findPads(&finder,&remaining);
+        if (next) CFRelease(next);
+    }
+    int stop=0;
+    for (int i=0;i<padCount;i++) {
+        int result=MTDeviceStop(pads[i]);
+        if (result && (padCount==1 || live[i]) && includes(&remaining,found.ids[i])) stop=result;
+    }
     if (!streaming) printf("start=%d running=%d stop=%d frames=%u single=%u multi=%u invalid=%u\n",
         status,running,stop,atomic_load(&frames),atomic_load(&singles),atomic_load(&multi),atomic_load(&invalid));
     CFRelease(list);

@@ -28,7 +28,7 @@ extension Storage {
 /// Templates change a draft for one application only. Nothing here launches a tool.
 package enum ProfilePreset: String, Identifiable, CaseIterable {
     case study = "Study", browsing = "Browsing", development = "Development"
-    case presentation = "Presentation", media = "Media"
+    case presentation = "Presentation", editing = "Video editing", media = "Media"
     package var id: String { rawValue }
     package var symbol: String {
         switch self {
@@ -36,29 +36,63 @@ package enum ProfilePreset: String, Identifiable, CaseIterable {
         case .browsing: "safari.fill"
         case .development: "chevron.left.forwardslash.chevron.right"
         case .presentation: "play.rectangle.fill"
+        case .editing: "film.fill"
         case .media: "music.note"
         }
     }
-    package var template: Profile {
+    /// Apps this preset is written for, preferred first. A profile matches one
+    /// exact identifier, so renamed and versioned apps are listed separately.
+    package var apps: [Tool] {
+        switch self {
+        case .study: [Tool("Preview","com.apple.Preview")]
+        case .browsing: [Tool("Safari","com.apple.Safari")]
+        case .development: [Tool("Xcode","com.apple.dt.Xcode")]
+        case .presentation: [Tool("Keynote","com.apple.Keynote"),Tool("Keynote (older)","com.apple.iWork.Keynote")]
+        case .editing:
+            [Tool("Final Cut Pro","com.apple.FinalCut"),Tool("Final Cut Pro (subscription)","com.apple.FinalCutApp"),
+             Tool("DaVinci Resolve","com.blackmagic-design.DaVinciResolve"),
+             Tool("DaVinci Resolve (App Store)","com.blackmagic-design.DaVinciResolveLite")] +
+                [26,25,24].map { Tool("Premiere 20\($0)","\(Self.premiere)\($0)") }
+        case .media: [Tool("Music","com.apple.Music")]
+        }
+    }
+    private static let premiere = "com.adobe.PremierePro."
+    package var template: Profile { template(for:apps[0]) }
+    package func template(for app: Tool) -> Profile {
         let notes = Tool("Notes","com.apple.Notes")
         let timer = Tool("Clock","com.apple.clock")
+        let dictionary = Tool("Dictionary","com.apple.Dictionary"), calculator = Tool("Calculator","com.apple.calculator")
+        // Arrows, page keys and Space are the same keys on every keyboard layout.
+        let slides = ActionDetail(forward:KeyStroke(124),backward:KeyStroke(123))
+        var result: Profile
         switch self {
         case .study:
-            return Profile("com.apple.Preview","Preview",[notes,Tool("Dictionary","com.apple.Dictionary"),Tool("Calculator","com.apple.calculator")],
-                           [.right:.tools,.bottom:.off,.media:.off])
+            result = Profile(app.target,app.title,[notes,dictionary,calculator],
+                             [.right:.tools,.top:.zoom,.bottom:.keys,.media:.off])
+            result.details = [.bottom:ActionDetail(forward:KeyStroke(121),backward:KeyStroke(116))]
         case .browsing:
-            return Profile("com.apple.Safari","Safari",[notes,Tool("Dictionary","com.apple.Dictionary"),Tool("Calculator","com.apple.calculator")],
-                           [.right:.tools,.shortcut:.tools])
+            result = Profile(app.target,app.title,[notes,dictionary,calculator],[.right:.tools,.shortcut:.tools])
         case .development:
-            return Profile("com.apple.dt.Xcode","Xcode",[Tool("Terminal","com.apple.Terminal"),Tool("Simulator","com.apple.iphonesimulator"),Tool("Documentation","https://developer.apple.com/documentation/")],
-                           [.right:.tools,.top:.off])
+            result = Profile(app.target,app.title,[Tool("Terminal","com.apple.Terminal"),Tool("Simulator","com.apple.iphonesimulator"),Tool("Documentation","https://developer.apple.com/documentation/")],
+                             [.right:.tools,.top:.window,.bottom:.desktops])
         case .presentation:
-            return Profile("com.apple.iWork.Keynote","Keynote",[timer,notes],
-                           [.left:.off,.right:.off,.top:.off,.bottom:.off,.corner:.off,.media:.off,.shortcut:.tools])
+            // Only the slide keys and the microphone respond while presenting.
+            result = Profile(app.target,app.title,[timer,notes],
+                             [.left:.off,.right:.off,.top:.off,.bottom:.keys,.corner:.mic,.media:.off,.shortcut:.tools])
+            result.details = [.bottom:slides]
+        case .editing:
+            // Left and right step one frame. Up and down jump between edits.
+            result = Profile(app.target,app.title,[notes,calculator],
+                             [.right:.zoom,.left:.keys,.bottom:.keys,.media:.keys])
+            result.details = [.left:ActionDetail(forward:KeyStroke(126),backward:KeyStroke(125)),
+                              .bottom:slides,.media:ActionDetail(forward:KeyStroke(49))]
+            // Premiere zooms its timeline with = and −, which move between layouts.
+            if app.target.hasPrefix(Self.premiere) { result.bindings[.right] = nil }
         case .media:
-            return Profile("com.apple.Music","Music",[Tool("Music","com.apple.Music"),timer,notes],
-                           [.right:.tracks,.bottom:.tracks,.media:.play,.top:.tools])
+            result = Profile(app.target,app.title,[Tool("Music","com.apple.Music"),timer,notes],
+                             [.right:.tracks,.bottom:.tracks,.media:.play,.top:.tools])
         }
+        return result
     }
     /// Gaming requires an explicit app selection, so it has no fixed template.
     /// Never overwrite existing tools or rules. Removing the exclusion restores them.
@@ -76,17 +110,20 @@ package enum ProfilePreset: String, Identifiable, CaseIterable {
         return draft
     }
 
-    package func draft(in baseline: Config) -> Config {
+    package func draft(in baseline: Config, app: Tool? = nil) -> Config {
         var result = baseline
-        let sample = template
+        let sample = template(for:app ?? apps[0])
         if let index = result.profiles.firstIndex(where: { $0.id == sample.id }) {
             result.profiles[index].tools = sample.tools
-            result.profiles[index].bindings.merge(sample.bindings) { _,new in new }
+            for (trigger,action) in sample.bindings { result.assign(action,to:trigger,app:sample.id) }
         } else { result.profiles.append(sample) }
+        // A gesture the preset replaces must not keep keys chosen for the old rule.
+        for trigger in sample.bindings.keys { result.setDetail(sample.details?[trigger],for:trigger,app:sample.id) }
         for (trigger, action) in sample.bindings where Studio.edges.contains(trigger) && action != .off {
             result.update(trigger,app:sample.id,tuning:Tuning(key:.option,fresh:trigger.vertical,gain:1,inward:!trigger.vertical))
         }
-        return result
+        // The preset's own movements are kept for when Easy mode goes off.
+        return baseline.usesEasy ? result.settingEasy(true) : result
     }
 }
 
@@ -98,8 +135,12 @@ package struct RuleReadiness {
     package let display: Bool
     package let playback: Bool
     package let sound: Sound
+    package let access: Bool
+    package let keyboard: Bool
 
-    package init(helper: Bool, display: Bool, playback: Bool, sound: Sound) {
+    package init(helper: Bool, display: Bool, playback: Bool, sound: Sound, access: Bool = true, keyboard: Bool = true) {
+        self.access = access
+        self.keyboard = keyboard
         self.helper = helper
         self.display = display
         self.playback = playback
@@ -110,15 +151,22 @@ package struct RuleReadiness {
         guard row.after.action != .off, row.trigger != .shortcut else { return [] }
         var notices = [String]()
         if !helper { notices.append("Trackpad input needs the bundled helper. Reinstall FLOW to use this gesture.") }
-        // Recognizer.zone reserves the top-right corner even when mute is off.
-        if row.trigger == .right && draft.start >= 1 - draft.width {
+        // A corner tap that uses the same keys as the slide keeps its corner.
+        if row.trigger == .right && draft.start >= 1 - draft.width &&
+            PhysicalZones(draft,app:row.app).sideLimits(.right) == nil {
             notices.append("The top-right corner covers the entire start zone. Extend the zone lower in Gestures.")
         }
         switch row.after.action {
-        case .zoom:
-            notices.append("Zoom only works in practice. Choose another action for live gestures.")
+        case .keys where row.after.detail?.forward == nil, .shortcut where row.after.detail?.shortcut == nil:
+            notices.append("Choose what this gesture runs in Gestures.")
+        case .seek:
+            notices.append(playback ? "Some players ignore 15-second skips." : "Media controls are unavailable. Choose another action.")
+        case let action where action.needsAccess && !access:
+            notices.append("Allow FLOW in " + AccessPane.current.path + " to use this gesture.")
+        case .keylight where !keyboard:
+            notices.append("No keyboard with adjustable brightness found. Choose another action.")
         case .brightness where !display:
-            notices.append("Built-in display unavailable. Check brightness in Controls.")
+            notices.append("No adjustable display. Check brightness in Controls.")
         case .tracks, .play:
             if !playback { notices.append("Media controls are unavailable. Choose another action.") }
         case .volume, .mute:
@@ -137,6 +185,7 @@ package struct RuleReadiness {
 
 package struct BindingChange: Identifiable {
     package let trigger: Trigger
+    let app: String
     package var id: String { trigger.rawValue }
     package let before: Match
     package let after: Match
@@ -147,12 +196,12 @@ package struct BindingChange: Identifiable {
     package let zoneChanged: Bool
     package var changed: Bool { zoneChanged || before != after || actionChanged || (trigger != .shortcut && (oldTuning != newTuning || tuningChanged)) }
     package init(trigger: Trigger, app: String, old: Config, new: Config) {
-        self.trigger = trigger
+        self.trigger = trigger; self.app = app
         before = old.resolve(trigger,app:app)
         after = new.resolve(trigger,app:app)
         zoneChanged = trigger != .shortcut && after.action != .off &&
             (old.width != new.width || (trigger.vertical && (old.start != new.start || old.end != new.end)) ||
-             (trigger != .corner && (old.excludeCorners == true) != (new.excludeCorners == true)))
+             (!trigger.isSpot && !trigger.needsKey && (old.excludeCorners == true) != (new.excludeCorners == true)))
         let source: Trigger = trigger == .media ? .bottom : trigger
         // A bottom double tap shares the swipe's key, but never its bend or gain.
         // Compare only the settings that can change this trigger's behavior.
@@ -255,7 +304,23 @@ extension Config {
             return profile.tools.compactMap { tool in
                 guard let name = tool.shortcutName, !saved.contains(tool) else { return nil }
                 return "\(profile.name)  ·  \(name)"
-            }
+            } + addedCommands(profile,comparedTo:baseline)
+        }
+    }
+
+    /// Direct shortcuts and key presses act without Quick Tools, so an import
+    /// or restored backup must show each one before it can be saved.
+    private func addedCommands(_ profile: Profile, comparedTo baseline: Config) -> [String] {
+        // Compare what each rule runs. Saved keys can become active again when
+        // only the action changes.
+        func active(_ owner: Profile?, _ trigger: Trigger) -> ActionDetail? {
+            guard let owner, let action = owner.bindings[trigger] else { return nil }
+            return owner.details?[trigger]?.used(by:action)
+        }
+        let saved = baseline.profiles.first { $0.id == profile.id }
+        return Trigger.allCases.compactMap { trigger in
+            guard let detail = active(profile,trigger), detail != active(saved,trigger), let name = detail.caption else { return nil }
+            return "\(profile.name)  ·  \(trigger.rawValue)  ·  \(detail.shortcut == nil ? "Press " : "")\(name)"
         }
     }
 
@@ -270,6 +335,7 @@ extension Config {
         }
         add("Default key",old.key.rawValue,key.rawValue)
         toggle("Fresh key",old.fresh,fresh)
+        toggle("Easy mode",old.usesEasy,usesEasy)
         add("Edge width",percent(old.width),percent(width))
         add("Side zone","\(percent(old.start))–\(percent(old.end))","\(percent(start))–\(percent(end))")
         add("Sensitivity",percent(old.sensitivity),percent(sensitivity))
@@ -279,7 +345,7 @@ extension Config {
         toggle("Flip vertical direction",old.flip,flip)
         toggle("Reverse tracks",old.reverse,reverse)
         toggle("Haptics",old.haptics,haptics)
-        add("Haptic pattern",old.effectiveHapticStyle,effectiveHapticStyle)
+        add("Haptic strength",old.effectiveHapticStyle,effectiveHapticStyle)
         add("Volume and brightness",old.applyOnLift == true ? "On lift" : "Live",
             applyOnLift == true ? "On lift" : "Live")
         toggle("Level meter",old.hud,hud)
@@ -364,8 +430,11 @@ extension Config {
               !profiles[index].excluded, profiles[index].bindings[trigger] == nil,
               let desired = profiles.first?.bindings[trigger],
               let original = baseline.profiles.first?.bindings[trigger], original != desired else { return false }
+        let detail = profiles[0].details?[trigger]
         profiles[0].bindings[trigger] = original
+        setDetail(baseline.profiles.first?.details?[trigger],for:trigger,app:"*")
         profiles[index].bindings[trigger] = desired
+        setDetail(detail,for:trigger,app:app)
         return true
     }
 }

@@ -31,6 +31,11 @@ struct PairFailure: LocalizedError {
     func checkedFrame() throws -> CGRect
     func setSize(_ size: CGSize) throws
     func setPosition(_ point: CGPoint) throws
+    /// One app can have several windows, so a process ID is not enough.
+    func isSame(as other: any PairWindow) -> Bool
+}
+extension PairWindow {
+    func isSame(as other: any PairWindow) -> Bool { self === other }
 }
 
 @MainActor final class WindowPairLayout {

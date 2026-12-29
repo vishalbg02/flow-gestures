@@ -1,5 +1,4 @@
 import SwiftUI
-import ServiceManagement
 import Security
 import UniformTypeIdentifiers
 
@@ -35,9 +34,9 @@ struct PreferenceRow<Control:View>:View {
     var body:some View {
         HStack(spacing:18) {
             VStack(alignment:.leading,spacing:4) {
-                Text(title).fontWeight(.medium)
+                Text(title).font(.system(size:14,weight:.semibold))
                 if !detail.isEmpty {
-                    Text(detail).font(.callout).foregroundStyle(.secondary)
+                    Text(detail).font(.callout).foregroundStyle(.soft)
                 }
             }.fixedSize(horizontal:false,vertical:true)
                 .frame(maxWidth:.infinity,alignment:.leading)
@@ -55,7 +54,7 @@ struct PreferenceSwitch:View {
 
     var body:some View {
         PreferenceRow(title:title,detail:detail) {
-            Toggle(title,isOn:$value).labelsHidden().toggleStyle(.switch)
+            Toggle(isOn:$value) { EmptyView() }.toggleStyle(CutToggle())
                 .accessibilityLabel(title).accessibilityHint(detail)
                 .help(detail.isEmpty ? title : detail)
                 .disabled(disabled)
@@ -65,93 +64,45 @@ struct PreferenceSwitch:View {
 
 struct MaintenanceView: View {
     @EnvironmentObject var m: Workspace
-    @Environment(\.scenePhase) private var phase
     @Environment(\.openWindow) private var openWindow
     @AppStorage("theme.mode") private var theme = FlowTheme.system.rawValue
-    @AppStorage("menuOnly") private var menuOnly = false
-    @State private var login = SMAppService.mainApp.status
-    @State private var loginError = ""
+    @State private var monitors = DisplayLight.allowsMonitors()
 
     var body: some View {
-        Card {
-            Text("Appearance").font(.system(size:16,weight:.semibold)).accessibilityAddTraits(.isHeader)
+        PaperSection(title:"Appearance") {
             HStack(spacing:14) {
                 ForEach(FlowTheme.allCases,id:\.self) { choice in
                     let current = (FlowTheme(rawValue:theme) ?? .system) == choice
                     Button { SetupCoordinator.apply(choice,to:m) } label: {
                         AppearanceChoice(choice:choice,selected:current)
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(PaperPress(shape:RoundedRectangle(cornerRadius:10,style:.continuous)))
                         .accessibilityLabel(choice.rawValue + " appearance")
                         .help(choice == .system ? "Follow your Mac’s appearance." : "Keep FLOW in " + choice.rawValue.lowercased() + " mode.")
                         .accessibilityAddTraits(current ? .isSelected:[])
                 }
             }
-            Divider()
             PreferenceSwitch(title:"Reduce motion",detail:"Use fewer animations. FLOW also follows Reduce Motion in macOS.",value:$m.reduce)
         }
-        Card {
-            Text("Startup").font(.system(size:16,weight:.semibold)).accessibilityAddTraits(.isHeader)
-            PreferenceSwitch(title:"Menu bar only",detail:"Hide the Dock icon and open FLOW from the menu bar. Quit stops gestures even in this mode.",value:Binding(
-                get:{ menuOnly },set:setMenuOnly
-            ))
-            Divider()
-            if login == .notFound {
-                PreferenceRow(title:"Open at login",detail:"Add FLOW to Login Items in System Settings.") {
-                    Button("Login Items…") { SMAppService.openSystemSettingsLoginItems() }
-                        .help("Open System Settings to add FLOW to your Login Items.")
-                }
-            } else {
-                PreferenceSwitch(title:"Open at login",detail:"Start FLOW automatically when you sign in to your Mac.",value:Binding(
-                    get:{ login == .enabled || login == .requiresApproval },set:setLogin
-                ))
-                if login == .requiresApproval {
-                    PreferenceRow(title:"Allow FLOW in Login Items to finish setup.") {
-                        Button("Login Items…") { SMAppService.openSystemSettingsLoginItems() }
-                            .help("Open System Settings to allow FLOW to start when you sign in.")
-                    }
-                }
-            }
-            if !loginError.isEmpty {
-                Text(loginError).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
-            }
-        }.onChange(of:phase) { _,_ in login = SMAppService.mainApp.status }
-        Card {
+        StartupSettings()
+        PaperSection(title:"Displays") {
+            PreferenceSwitch(title:"External monitor brightness",detail:"Experimental. Adjust the monitor under the pointer. Not every monitor supports this. Your built-in and Apple displays work without it.",
+                value:Binding(get:{ monitors },set:{ monitors = $0; DisplayLight.allowMonitors($0) }),disabled:!MonitorBus.available)
+        }
+        PaperSection(title:"Updates") {
+            SourceUpdatesView(updates:m.sourceUpdates)
+        }
+        PaperSection(title:"Support") {
             PreferenceRow(title:"Help & Feedback",detail:"Read quick answers, report a problem or suggest a feature.") {
-                Button("Open help",systemImage:"questionmark.circle") { m.openSupport(using:openWindow) }
+                Button("Open help",systemImage:"questionmark.circle") { m.openSupport(using:openWindow) }.buttonStyle(.quiet)
                     .disabled(!m.canOpenSupport)
                     .help("Open FLOW’s offline guide and GitHub feedback links.")
             }
         }
         if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
             HStack(spacing:7) {
-                Image(nsImage:Brand.icon).resizable().scaledToFit().frame(width:22,height:22).accessibilityHidden(true)
-                Text("FLOW \(version)").font(.callout).foregroundStyle(.secondary)
+                FlowMark().frame(width:20,height:17)
+                Text("FLOW \(version)").font(.callout).foregroundStyle(.soft)
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,4)
-        }
-    }
-
-    private func setMenuOnly(_ enabled: Bool) {
-        let policy: NSApplication.ActivationPolicy = enabled ? .accessory : .regular
-        guard NSApp.activationPolicy() == policy || NSApp.setActivationPolicy(policy) || NSApp.activationPolicy() == policy else {
-            m.issue = "Unable to change Dock visibility. Try restarting FLOW."
-            return
-        }
-        menuOnly = enabled
-        NSApp.activate()
-    }
-
-    private func setLogin(_ enabled: Bool) {
-        let service = SMAppService.mainApp
-        loginError = ""
-        defer { login = service.status }
-        do {
-            if enabled {
-                if service.status == .notRegistered { try service.register() }
-            } else if service.status == .enabled || service.status == .requiresApproval {
-                try service.unregister()
-            }
-        } catch {
-            loginError = "Could not change Open at login. \(error.localizedDescription)"
         }
     }
 }
@@ -313,43 +264,48 @@ enum LocalUpdateCheck {
 private struct AppearanceChoice:View {
     let choice:FlowTheme
     let selected:Bool
+    @Environment(\.colorScheme) private var scheme
 
-    private func miniature(dark:Bool) -> some View {
-        HStack(spacing:0) {
+    /// The window in three flat sheets, with one strip of ribbon.
+    private func sheet(_ mode:ColorScheme) -> some View {
+        ZStack(alignment:.leading) {
+            Ink.canvas(mode)
+            Ink.raised(mode).frame(width:28)
             VStack(alignment:.leading,spacing:7) {
-                HStack(spacing:3) {
-                    ForEach(0..<3) { _ in Circle().frame(width:4,height:4) }
-                }.opacity(0.55).padding(.bottom,4)
-                ForEach(0..<3) { row in
-                    Capsule().fill(row == 0 ? Color.flow : Color.secondary.opacity(0.3))
-                        .frame(width:row == 2 ? 17:24,height:4)
-                }
-                Spacer(minLength:0)
-            }.padding(10).background(dark ? Color(rgb:0x1c293d):Color(rgb:0xdde7f7))
-            ZStack {
-                Color(rgb:dark ? 0x0e1625:0xf7faff)
-                FlowStrands()
-            }
-        }.environment(\.colorScheme,dark ? .dark:.light)
+                RibbonBar().fill(Ink.action).frame(width:52,height:13)
+                Capsule().fill(mode == .dark ? Color.white.opacity(0.5):.black.opacity(0.45)).frame(width:38,height:4)
+                Capsule().fill(mode == .dark ? Color.white.opacity(0.28):.black.opacity(0.25)).frame(width:46,height:4)
+            }.padding(.leading,40)
+        }
     }
 
     var body:some View {
-        VStack(spacing:7) {
+        VStack(alignment:.leading,spacing:8) {
             ZStack {
-                miniature(dark:choice == .dark)
+                sheet(choice == .dark ? .dark:.light)
                 if choice == .system {
-                    miniature(dark:true).mask {
-                        HStack(spacing:0) { Color.clear; Color.black }
-                    }
+                    // Both papers, parted by the mark's slant.
+                    sheet(.dark).clipShape(HalfCut())
                 }
             }.frame(height:78)
-                .clipShape(RoundedRectangle(cornerRadius:10,style:.continuous))
-                .padding(3).overlay(RoundedRectangle(cornerRadius:13,style:.continuous)
-                    .strokeBorder(selected ? Color.flow:Color.primary.opacity(0.09),lineWidth:selected ? 2:1))
+                .clipShape(RoundedRectangle(cornerRadius:9,style:.continuous))
+                .overlay(RoundedRectangle(cornerRadius:9,style:.continuous)
+                    .strokeBorder(selected ? Ink.accent(scheme):Color.primary.opacity(0.22),lineWidth:selected ? 3:1))
             HStack(spacing:5) {
-                if selected { Image(systemName:"checkmark.circle.fill").foregroundStyle(Color.flow) }
-                Text(choice.rawValue).fontWeight(selected ? .semibold:.regular)
-            }.frame(minHeight:17)
+                Text(choice.rawValue).font(.system(size:13,weight:selected ? .bold:.medium))
+                if selected { Image(systemName:"checkmark").font(.system(size:11,weight:.heavy)).foregroundStyle(.ink) }
+            }.padding(.leading,2).frame(minHeight:17)
         }.contentShape(Rectangle())
+    }
+}
+
+private struct HalfCut:Shape {
+    func path(in rect:CGRect) -> Path {
+        let lean = rect.height*Ink.slant/2
+        return Path { path in
+            path.addLines([CGPoint(x:rect.midX+lean,y:rect.minY),CGPoint(x:rect.maxX,y:rect.minY),
+                           CGPoint(x:rect.maxX,y:rect.maxY),CGPoint(x:rect.midX-lean,y:rect.maxY)])
+            path.closeSubpath()
+        }
     }
 }

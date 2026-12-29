@@ -5,13 +5,16 @@ import FlowCore
 /// starts a new numbered stream. Never splice an incomplete stroke across runs.
 struct LiveStream {
     enum Health: Equatable {
-        case reading, finishing, rotate, congested, deviceStopped, disconnected, interrupted, timeout
+        case reading, finishing, rotate, congested, deviceStopped, noTrackpad, disconnected, interrupted, timeout
     }
 
     enum Purpose { case live, everyday }
     private let purpose:Purpose
     let start: Double
     private var lastCheck: Date
+    private var lastNow: Double
+    // Time the app itself was frozen. It says nothing about the helper.
+    private var stalled = 0.0
     private var lastSample: Double?
     private var sequence: UInt32 = 0
     private var discardedAt: Double?
@@ -29,13 +32,14 @@ struct LiveStream {
         self.purpose = purpose
         self.start = start
         self.lastCheck = wall
+        lastNow = start
         self.waitForLift = waitForLift
         cutoff = start
     }
 
     mutating func handshake(at now: Double? = nil) -> Bool {
         let instant = now ?? start
-        guard !ready, ended == nil, exited == nil, (0...3).contains(instant - start) else { return false }
+        guard !ready, ended == nil, exited == nil, (0...3).contains(instant - start - stalled) else { return false }
         readyAt = instant
         return true
     }
@@ -49,20 +53,37 @@ struct LiveStream {
         if ended == nil { ended = now }
     }
 
+    /// A clock that never follows date changes and keeps counting in sleep.
+    /// Compared with uptime, it reveals a sleep whose notification was missed.
+    static func elapsedClock() -> Date {
+        Date(timeIntervalSinceReferenceDate:Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW))/1e9)
+    }
+
     /// Check both in the timer and before consuming events. Uptime excludes
     /// sleep. A missed system notification must not resurrect buffered input.
+    /// A frozen app only loses its current stroke: accepts() rejects late samples.
     mutating func health(now: Double, wall: Date, exitStatus: Int32?) -> Health {
         let gap = wall.timeIntervalSince(lastCheck)
+        let awake = now - lastNow
         lastCheck = wall
-        guard (0...3).contains(gap) else { return .interrupted }
+        lastNow = now
+        if purpose == .everyday {
+            guard (0...3).contains(gap) else { return .interrupted }
+        } else {
+            guard gap - max(0,awake) <= 1 else { return .interrupted }
+            let freeze = min(gap,awake)
+            if freeze > 0.5 { stalled += freeze }
+        }
         let elapsed = now - start
         let maximum:Double = purpose == .everyday ? 1810 : 620
-        guard elapsed >= 0, elapsed <= maximum, ready || elapsed <= 3 else { return .timeout }
+        guard elapsed >= 0, elapsed - stalled <= maximum, ready || elapsed - stalled <= 3 else { return .timeout }
         // Passive observation has its own bounded helper. An exit before
         // the UI deadline is always partial, even if the process exited cleanly.
         if purpose == .everyday {
             return ended == nil && exitStatus == nil ? .reading : .disconnected
         }
+        // The helper found nothing to connect to, so no contact was ever read.
+        if exitStatus == 4 && !ready { return .noTrackpad }
         // Exit and EOF can arrive in either order. Stop routing immediately on
         // the first signal and allow at most half a second for its counterpart.
         if let status = exitStatus {

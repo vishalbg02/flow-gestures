@@ -68,14 +68,14 @@ extension EverydayReport {
               methods.count == Studio.edges.count, Studio.edges.allSatisfy({
                   Self.captions($0).contains(methods[$0.rawValue] ?? "")
               }) else { return false }
-        let zones = Set((Studio.edges + [.corner]).map(\.rawValue))
+        let zones = Set((Studio.edges + Trigger.spots).map(\.rawValue))
         let total = counts.episodes
         guard (0...1_000_000).contains(total),
               (0...total).contains(counts.multi), (0...total).contains(counts.previews),
               (0...min(30,seconds/60+1)).contains(counts.activeMinutes),
               total != 0 || counts.activeMinutes == 0,
               counts.starts.allSatisfy({ zones.contains($0.key) && (0...total).contains($0.value) }),
-              counts.proposals.allSatisfy({ (zones.contains($0.key) || $0.key == Trigger.media.rawValue)
+              counts.proposals.allSatisfy({ (zones.contains($0.key) || Studio.allTaps.map(\.rawValue).contains($0.key))
                   && (0...total).contains($0.value) }) else { return false }
         // Bound each counter before adding values decoded from disk.
         return counts.starts.values.reduce(0,+) <= total && counts.matches <= total
@@ -103,15 +103,15 @@ struct EverydayHistoryView:View {
     var body:some View {
         if history.unreadable {
             Label("A saved everyday report couldn’t be read.",systemImage:"exclamationmark.triangle")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.soft)
         }
         ForEach(history.reports,id:\.complete) { report in
             Card {
                 DisclosureGroup {
                     VStack(alignment:.leading,spacing:10) {
-                        Divider()
+                        PaperLine()
                         EverydayResultView(report:report)
-                        Divider()
+                        PaperLine()
                         Text("Default activation during this test").font(.headline)
                         ForEach(Studio.edges) { edge in
                             HStack {
@@ -122,18 +122,18 @@ struct EverydayHistoryView:View {
                         }
                         Text(report.changedDefaults(config) ? "Default activation has changed since this test." :
                             "App overrides and other settings may differ today.")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(.soft)
                     }.padding(.top,6)
                 } label: {
                     VStack(alignment:.leading,spacing:5) {
                         Label(report.complete ? "Last everyday test" : "Last stopped test",systemImage:"timer")
                             .font(.headline)
                         Text("FLOW \(report.version)  ·  \(report.finished.formatted())  ·  \(report.touchLabel)  ·  \(report.triggerLabel)")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(.soft)
                         Text(report.summary).fixedSize(horizontal:false,vertical:true)
                     }
                 }
-            }
+            }.disclosureGroupStyle(PaperDisclosure())
         }
     }
 }

@@ -63,7 +63,7 @@ mkdir -p .build/releases
 stage="$(mktemp -d "$root/.build/releases/prepare.XXXXXX")"
 src="$stage/source"
 mkdir -p "$src"/{Scripts,Resources,Design/Brand,TrackpadLab/Sources}
-cp Package.swift "$src/"
+cp Package.swift LICENSE NOTICE.md "$src/"
 cp Scripts/build.sh "$src/Scripts/"
 cp Resources/Info.plist "$src/Resources/"
 cp Design/Brand/FLOW{,-Menu,-Wordmark,-Icon}.png Design/Brand/FLOW.icns "$src/Design/Brand/"
@@ -76,7 +76,7 @@ cp -R Sources Tests "$src/"
     find . -type f -print0 | sort -z | xargs -0 shasum -a 256
 ) >"$stage/Sources.sha256"
 echo "Stage $stage"
-"$src/Scripts/build.sh" >"$stage/build.log" 2>&1 || { tail -20 "$stage/build.log" >&2; fail "Isolated build failed."; }
+FLOW_SIGN_IDENTITY=- "$src/Scripts/build.sh" >"$stage/build.log" 2>&1 || { tail -20 "$stage/build.log" >&2; fail "Isolated build failed."; }
 mv "$src/.build/FLOW.app" "$stage/FLOW.app"
 app="$stage/FLOW.app"
 check_payload "$app"

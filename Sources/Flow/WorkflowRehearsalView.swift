@@ -20,25 +20,24 @@ struct WorkflowRehearsalView: View {
     var body: some View {
         let report = Workflow(steps:steps,config:m.config,capabilities:localCapabilities(),
                               paused:m.paused,pinned:ignorePin ? nil : m.pinned)
-        Card {
+        VStack(alignment:.leading,spacing:13) {
             HStack {
-                Label("Quick Tools sequence",systemImage:"list.number").font(.headline)
-                Spacer()
-                Text("\(steps.count) steps").foregroundStyle(.secondary)
+                Text("Quick Tools sequence").font(.system(size:14,weight:.semibold))
+                Spacer(minLength:0)
             }
             Text("Choose a profile for each step. You approve each tool before it opens.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
             recipeControls(report)
             if let comparison = report.comparison {
                 Label(comparison,systemImage:"checklist").font(.headline)
-                Text("These checks compare action names only. Changing an app or gesture removes its check. Tool destinations and device availability may still differ.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                Text("These checks compare action names only. Changing an app or gesture removes its check. Tool destinations and device availability may still differ.").font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
             }
             if m.live {
-                Label("Turn off gestures in Controls before running a sequence.",systemImage:"info.circle").foregroundStyle(.orange)
+                Label("Turn off gestures in Controls before running a sequence.",systemImage:"info.circle").foregroundStyle(.warning)
             }
             ForEach(report.results) { result in
                 if let index = steps.firstIndex(where:{ $0.id == result.id }) {
-                    Divider()
+                    PaperLine()
                     stepView(result,index:index)
                 }
             }
@@ -46,29 +45,29 @@ struct WorkflowRehearsalView: View {
                 Button("Add step",systemImage:"plus") {
                     let prior = steps.last
                     steps.append(WorkflowStep(app:prior?.app ?? m.profile.id,trigger:prior?.trigger ?? .shortcut))
-                }
+                }.buttonStyle(.quiet)
                 .disabled(steps.count >= WorkflowRecipe.maxSteps)
                 .help("Add another step using the previous profile. You can change it below.")
                 Spacer()
-                Button("Start over") { example() }
+                Button("Start over") { example() }.buttonStyle(.quiet)
                     .help("Replace this sequence with one step for the selected profile.")
 
             }
             if report.results.contains(where:{ $0.match.action == .tools }) {
-                Divider()
+                PaperLine()
                 if imported || beforeImport != nil || steps.contains(where:\.imported) {
                     Text("Imported files are read-only. Start over to create your own sequence.").font(.callout)
                 } else {
                     HStack {
                         Text(ignorePin ? "Restore the live pin to run these steps." :
                              "Open tools one at a time. Review each destination first.")
-                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                            .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
                         Spacer()
                         Button("Run sequence…",systemImage:"hand.tap") {
                             guard !m.live, m.acceptsBackgroundGestures, !m.needsRecovery else { return }
                             manual = WorkflowRun(steps:steps,config:m.config,pinned:m.pinned,
                                                  imported:imported || beforeImport != nil,ignoringPin:ignorePin)
-                        }.help("Review each destination and choose whether to open it.").disabled(ignorePin || m.live || !m.acceptsBackgroundGestures || m.needsRecovery)
+                        }.buttonStyle(PrimaryButton()).help("Review each destination and choose whether to open it.").disabled(ignorePin || m.live || !m.acceptsBackgroundGestures || m.needsRecovery)
                     }
                 }
             }
@@ -88,26 +87,26 @@ struct WorkflowRehearsalView: View {
             HStack {
                 Label("Imported steps",systemImage:"doc.text.magnifyingglass").font(.headline)
                 Spacer()
-                Button("Cancel") { steps = original; beforeImport = nil }
-                Button("Keep steps") { imported = true; beforeImport = nil }.buttonStyle(.borderedProminent)
+                Button("Cancel") { steps = original; beforeImport = nil }.buttonStyle(.quiet)
+                Button("Keep steps") { imported = true; beforeImport = nil }.buttonStyle(PrimaryButton())
             }
-            Text("Review these steps before keeping them. Imported files can’t run tools.").font(.callout).foregroundStyle(.secondary)
+            Text("Review these steps before keeping them. Imported files can’t run tools.").font(.callout).foregroundStyle(.soft)
         } else {
             HStack {
-                Button("Import recipe…",systemImage:"square.and.arrow.down") { importRecipe() }
+                Button("Import recipe…",systemImage:"square.and.arrow.down") { importRecipe() }.buttonStyle(.quietSmall)
                     .help("Review steps from a file. Imported steps cannot run tools.")
-                Button("Export recipe…",systemImage:"square.and.arrow.up") { exportRecipe(report) }.disabled(steps.isEmpty)
+                Button("Export recipe…",systemImage:"square.and.arrow.up") { exportRecipe(report) }.buttonStyle(.quietSmall).disabled(steps.isEmpty)
                     .help("Save the sequence to a file without including tool destinations.")
                 Spacer()
-                Text("\(steps.count)/\(WorkflowRecipe.maxSteps)").monospacedDigit().foregroundStyle(.secondary)
+                Text("\(steps.count)/\(WorkflowRecipe.maxSteps)").monospacedDigit().foregroundStyle(.soft)
             }
-            Toggle("Include action names when sharing",isOn:$shareActions)
+            PaperSwitch(title:"Include action names when sharing",value:$shareActions)
                 .help("Let others compare the actions in this sequence with their own settings.")
             Text(shareActions ? "Shares app IDs, gestures, delays and the action name shown for each step. Requires FLOW 0.9 or later. Tool destinations stay private." : "Shares app IDs, gestures and delays only. Each Mac uses its own bindings and tools.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
         }
         if let recipeError {
-            Label(recipeError,systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
+            Label(recipeError,systemImage:"exclamationmark.triangle").foregroundStyle(.warning)
         }
     }
 
@@ -157,13 +156,13 @@ struct WorkflowRehearsalView: View {
         let step = result.step
         return VStack(alignment:.leading,spacing:9) {
             HStack {
-                Text("Step \(index+1)").font(.headline)
+                Text("Step \(index+1)").font(Ink.title(14))
                 Spacer()
-                Button { steps.swapAt(index,index-1) } label: { Image(systemName:"arrow.up") }
+                Button { steps.swapAt(index,index-1) } label: { Image(systemName:"arrow.up") }.buttonStyle(FlowIconButton())
                     .accessibilityLabel("Move step earlier").help("Move step earlier").disabled(index == 0)
-                Button { steps.swapAt(index,index+1) } label: { Image(systemName:"arrow.down") }
+                Button { steps.swapAt(index,index+1) } label: { Image(systemName:"arrow.down") }.buttonStyle(FlowIconButton())
                     .accessibilityLabel("Move step later").help("Move step later").disabled(index+1 == steps.count)
-                Button { steps.removeAll { $0.id == step.id } } label: { Image(systemName:"minus.circle") }
+                Button { steps.removeAll { $0.id == step.id } } label: { Image(systemName:"minus.circle") }.buttonStyle(FlowIconButton())
                     .accessibilityLabel("Remove step").help("Remove step").disabled(steps.count <= 1)
             }
             HStack {
@@ -174,11 +173,11 @@ struct WorkflowRehearsalView: View {
                     ForEach(m.config.profiles) { profile in
                         Text(profile.name + (profile.excluded ? " · Excluded" : "")).tag(profile.id)
                     }
-                }
+                }.fixedSize().paperMenu()
                 .help("Choose which profile provides the tools for this step.")
-                if step.imported { Text(step.trigger.rawValue).foregroundStyle(.secondary) }
+                if step.imported { Text(step.trigger.rawValue).foregroundStyle(.soft) }
             }
-            Label(result.match.action.rawValue + "  ·  " + result.match.reason,systemImage:result.match.action.icon)
+            Label(result.match.title + "  ·  " + result.match.reason,systemImage:result.match.action.icon)
                 .font(.body.weight(.medium)).fixedSize(horizontal:false,vertical:true)
             VStack(alignment:.leading,spacing:4) {
                 if step.imported { Text(step.app).textSelection(.enabled) }
@@ -191,7 +190,7 @@ struct WorkflowRehearsalView: View {
                 ForEach(result.warnings.indices,id:\.self) { i in
                     Label(result.warnings[i],systemImage:"info.circle")
                 }
-            }.font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }.font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
         }
     }
 

@@ -20,6 +20,8 @@ struct ProfileSearch: Equatable {
     struct Rule {
         let trigger: Trigger
         let action: Action
+        /// Includes the keys or Apple Shortcut.
+        let title: String
         let origin: String
         let instruction: String
 
@@ -31,20 +33,29 @@ struct ProfileSearch: Equatable {
             let route = LiveRoute(trigger,config:config,app:profile.id,pinned:nil)
             self.trigger = trigger
             action = route.match.action
+            title = route.match.title
             origin = profile.id == "*" ? "Default" : profile.bindings[trigger] == nil ? "Inherited" : "Custom"
             if action == .off {
                 instruction = ""
             } else if trigger == .shortcut {
                 instruction = config.shortcut ? "Enabled in settings" : "Off in settings"
             } else {
-                instruction = route.instruction + (action == .zoom ? " · Practice only" : "")
+                instruction = route.instruction + (action.needsAccess ? " · Needs permission in System Settings" : "")
             }
         }
 
         var keywords: String {
-            var text = "\(Self.title(trigger)) \(action.rawValue) \(instruction) \(origin)"
+            var text = "\(Self.title(trigger)) \(title) \(instruction) \(origin)"
             switch action {
             case .tracks: text += " media skip tracks"
+            case .seek: text += " media playback rewind forward"
+            case .mic: text += " sound audio input"
+            case .keylight: text += " keyboard light backlight key light"
+            case .micLevel: text += " mic input volume gain"
+            case .warmth: text += " night shift color temperature yellow"
+            case .history: text += " redo undo"
+            case .apps, .desktops, .window: text += " apps spaces windows"
+            case .keys: text += " keyboard hotkey"
             case .play: text += " media playback"
             case .volume, .mute: text += " sound audio"
             case .brightness: text += " display"
@@ -58,7 +69,10 @@ struct ProfileSearch: Equatable {
     func results(in config: Config, pinned: String?) -> [Result] {
         let words = query.lowercased().split { $0.isWhitespace || $0 == "-" || $0 == "/" }
         guard !words.isEmpty || query.allSatisfy(\.isWhitespace) else { return [] }
-        let triggers = trigger.map { [$0] } ?? Trigger.allCases
+        let triggers = trigger.map { [$0] } ?? Trigger.allCases.filter { edge in
+            // An extra corner that was never set up is not a disabled rule.
+            !Trigger.optional.contains(edge) || config.profiles.contains { $0.bindings[edge] != nil }
+        }
         return config.profiles.compactMap { profile in
             if scope == .pinned && profile.id != pinned { return nil }
             if scope == .excluded && !profile.excluded { return nil }

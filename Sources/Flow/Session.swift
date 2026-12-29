@@ -250,7 +250,7 @@ import FlowCore
         contact = child; input = control
         ready = false; held = false; fresh = false
         began = clock; next = began + 0.55; seconds = guided ? 0 : 120
-        status = "Connecting to the built-in trackpad…"
+        status = "Connecting to the trackpad…"
         let reader = output.fileHandleForReading
         worker = Task.detached(priority:.userInitiated) { [weak self] in
             do {
@@ -336,7 +336,7 @@ import FlowCore
             status = "Trackpad paused"
             return
         }
-        if !ready && t-began>3 { stop("The built-in trackpad did not respond."); return }
+        if !ready && t-began>3 { stop("The trackpad did not respond."); return }
         sample(t)
         if quickTurn && ready && t >= next && !occupied && turnCue == .waiting { turnCue = .touch }
         if checking && ready && t >= next && !occupied && status != "Ready for your next movement" { status = "Ready for your next movement" }
@@ -394,7 +394,8 @@ import FlowCore
         if !guided {
             if !wasDown && occupied {
                 startLevel = level; observedMulti = false; observedDrag = false; proposed = nil
-                observedStart = f.count == 1 ? Recognizer().zone(f,config) : nil
+                observedStart = f.count == 1 ? Recognizer().zone(f,config,corners:selectedEdge.isSpot ? [selectedEdge]:[]) : nil
+                if f.count == 1, selectedEdge.needsKey, let edge = selectedEdge.tapEdge, Recognizer.middle(f,config.width) == selectedEdge { observedStart = edge }
             }
             observedMulti = observedMulti || f.count > 1
             observedDrag = observedDrag || button
@@ -404,7 +405,7 @@ import FlowCore
             } else if checking && !occupied && wasDown { settleCheck() }
             return
         }
-        let hit = detector.receive(f,config:config,held:held,recent:fresh,button:button,turn:inward)
+        let hit = detector.receive(f,config:config,held:held,recent:fresh,button:button,turn:inward,start:observedStart)
         if guided && occupied {
             round.observe(f,held:held,recent:fresh,button:button,detection:hit)
         }
@@ -502,7 +503,7 @@ import FlowCore
             reachedBend = reachedBend || rehearsal.turnReady
             if observedStart != selectedEdge || rehearsal.cancelled || observedDrag || observedMulti {
                 turnCue = .retry
-            } else if proposed == nil && config.tuning(for:selectedEdge,app:app).reachedSlide(rehearsal.travel) && correct {
+            } else if proposed == nil && config.tuning(for:selectedEdge,app:app).reachedSlide(rehearsal.travel,selectedEdge) && correct {
                 turnCue = .lift
             } else {
                 turnCue = rehearsal.turnReady ? .vertical : .inward
@@ -663,12 +664,12 @@ import FlowCore
         if f.count > 0 {
             if let change = rehearsal.preview, rehearsal.zone == selectedEdge {
                 level = LiveRoute.level(base:startLevel,change:change,precise:rehearsal.precise,
-                                        minimum:rehearsal.action == .volume ? 0:0.05)
+                                        minimum:rehearsal.action == .brightness ? 0.05:0)
             }
             status = rehearsal.reason
             return
         }
-        guard let edge = rehearsal.matched, edge == selectedEdge || (edge == .media && selectedEdge == .bottom) else {
+        guard let edge = rehearsal.matched, edge == selectedEdge || (edge.tapEdge != nil && edge.tapEdge == selectedEdge) else {
             level = startLevel
             result = "Blocked • " + (rehearsal.matched == nil ? rehearsal.reason : "Different edge")
             explanation = "Testing \(selectedEdge.rawValue) only. No action sent."
@@ -682,16 +683,16 @@ import FlowCore
         let override = app != "*" && config.profiles.first(where: { $0.id == app })?.bindings[edge] != nil
         explanation = "\(origin) • \(match.reason). " + (match.action == .off ? "All actions blocked." :
             override ? "Skipped Default for this edge." : "No higher priority rule applies.")
-        guard effect != nil || match.action == .zoom else { result = "Blocked • " + match.reason; return }
+        guard let effect else { result = "Blocked • " + match.reason; return }
         count += 1
         switch effect {
-        case .brightness(let change), .volume(let change):
-            level = LiveRoute.level(base:startLevel,change:change,precise:rehearsal.precise,minimum:match.action == .volume ? 0:0.05)
+        case .brightness(let change), .volume(let change), .dial(_,let change):
+            level = LiveRoute.level(base:startLevel,change:change,precise:rehearsal.precise,minimum:match.action == .brightness ? 0.05:0)
             result = match.action.rawValue + " • " + Studio.readout(match,level:level)
         case .media(let command): result = command.title
         case .tools(let group): result = "Quick Tools • " + group.tools.map(\.title).joined(separator:", ")
         case .mute: result = "Toggle mute"
-        case nil: result = "Zoom • Preview only"
+        default: result = effect.title
         }
     }
 }

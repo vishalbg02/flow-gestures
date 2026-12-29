@@ -39,12 +39,12 @@ struct VoiceOverGuide: View {
                 Label("VoiceOver check",systemImage:"accessibility").font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text(enabled ? "VoiceOver on" : "VoiceOver off").foregroundStyle(.secondary)
+                Text(enabled ? "VoiceOver on" : "VoiceOver off").foregroundStyle(.soft)
             }
             switch trial.stage {
             case .idle:
                 Text("Try a sample slider with VoiceOver. Your volume and brightness stay the same.")
-                Button("Start VoiceOver check") { trial.start(enabled:enabled) }
+                Button("Start VoiceOver check") { trial.start(enabled:enabled) }.buttonStyle(.quiet)
             case .waiting:
                 Text("Turn on VoiceOver in System Settings → Accessibility → VoiceOver. If a welcome window opens, press Return. Return here when you hear speech.")
             case .listen, .confirm:
@@ -61,8 +61,8 @@ struct VoiceOverGuide: View {
                 if trial.stage == .confirm {
                     Text("Did VoiceOver say \(value)?")
                     HStack {
-                        Button("Yes, it matched") { trial.answer(heard:true) }
-                        Button("No or unclear") { trial.answer(heard:false) }
+                        Button("Yes, it matched") { trial.answer(heard:true) }.buttonStyle(.quiet)
+                        Button("No or unclear") { trial.answer(heard:false) }.buttonStyle(.quiet)
                     }
                 }
             case .heard:
@@ -73,10 +73,10 @@ struct VoiceOverGuide: View {
             if trial.stage != .idle {
                 if trial.stage == .heard || trial.stage == .retry {
                     Text("If you turned on VoiceOver for this check, you can turn it off again in System Settings.")
-                        .foregroundStyle(.secondary)
-                    Button("Try again") { trial.start(enabled:enabled) }
+                        .foregroundStyle(.soft)
+                    Button("Try again") { trial.start(enabled:enabled) }.buttonStyle(.quiet)
                 }
-                Button("Close check") { trial = VoiceOverTrial() }.buttonStyle(.link)
+                Button("Close check") { trial = VoiceOverTrial() }.buttonStyle(.quietSmall)
             }
         }
         .onChange(of:enabled) { _,on in trial.changed(enabled:on) }

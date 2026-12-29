@@ -49,7 +49,7 @@ final class LongApproachTests: XCTestCase {
         for edge in Studio.edges {
             for direction in [-1.0,1.0] {
                 XCTAssertNil(run(edge,depth:25,direction:direction,samples:32,radius:0).matched)
-                XCTAssertNil(run(edge,depth:20,direction:direction,samples:32,radius:0.5,drift:-0.06).matched)
+                XCTAssertNil(run(edge,depth:20,direction:direction,samples:32,radius:0.5,drift:edge.vertical ? -0.06:-0.12).matched)
                 XCTAssertNil(run(edge,depth:20,direction:direction,samples:32,radius:0.5,click:true).matched)
             }
         }

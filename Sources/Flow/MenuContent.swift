@@ -1,27 +1,7 @@
 import SwiftUI
 import FlowCore
 
-/// The menu uses the same mark and ribbon as the main window. Keep the
-/// ribbon still here so an open menu never runs a repeating animation.
-struct MenuActionFill: View {
-    var stopping = false
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius:11)
-        let colors = stopping ? [Color(rgb:0xa33628),Color(rgb:0xb83d18)]
-                              : [Color(rgb:0x1640ce),Color(rgb:0x0069b4)]
-        shape.fill(LinearGradient(colors:colors,startPoint:.leading,endPoint:.trailing))
-            .overlay(alignment:.trailing) {
-                if !stopping {
-                    Ribbon(edge:.right,action:.volume,value:0.89,impulse:0,active:false,still:true)
-                        .frame(width:76).offset(x:18,y:9).opacity(0.36)
-                        .accessibilityHidden(true).allowsHitTesting(false)
-                }
-            }
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(.white.opacity(0.18),lineWidth:0.75))
-    }
-}
-
+/// For the few controls in the menu that are not a kit button.
 private struct MenuPress: ButtonStyle {
     let still: Bool
     @Environment(\.isEnabled) private var enabled
@@ -30,17 +10,28 @@ private struct MenuPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(Rectangle())
-            .brightness(hovering && enabled ? 0.06:0)
-            .opacity(enabled ? (configuration.isPressed ? 0.78:1):0.58)
-            .scaleEffect(!still && configuration.isPressed ? 0.975:1)
-            .animation(still ? nil:.easeOut(duration:0.12),value:configuration.isPressed)
+            .opacity(enabled ? (configuration.isPressed ? 0.7:hovering ? 0.85:1):0.5)
+            .animation(still ? nil:Ink.quick,value:hovering)
             .onHover { hovering = $0 }
+    }
+}
+
+/// White paper on the blue slab, for the one action offered while gestures run.
+private struct MenuStop: ButtonStyle {
+    let still: Bool
+    @State private var hover = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.system(size:13,weight:.bold)).foregroundStyle(Ink.action)
+            .padding(.leading,13).padding(.trailing,18).frame(height:34)
+            .background(.white.opacity(configuration.isPressed ? 0.8:hover ? 0.92:1),in:Cut())
+            .contentShape(Rectangle()).animation(still ? nil:Ink.quick,value:hover).onHover { hover = $0 }
     }
 }
 
 /// Selecting an edge inspects its current assignment. Only the labelled controls
 /// below the pad can change playback or levels.
 struct MenuContent: View {
+    @ObservedObject private var awake = StayAwake.shared
     @EnvironmentObject private var m:Workspace
     @ObservedObject var session:Session
     @AppStorage("theme.mode") private var theme = FlowTheme.system.rawValue
@@ -50,18 +41,14 @@ struct MenuContent: View {
     @Environment(\.colorScheme) private var scheme
     @State private var edge:Trigger = .right
     @State private var guideExpanded = false
+    @State private var tab: MenuTab
 
-    private var dark: Bool { scheme == .dark }
-    private var accent: Color { Color(rgb:dark ? 0x71cdff:0x0759bc) }
-    private var secondary: Color { Color(rgb:dark ? 0xb1c4db:0x465a73) }
-    private var hairline: Color { Color(rgb:dark ? 0x405675:0xc5d8ec).opacity(0.62) }
-    private var backdrop: LinearGradient {
-        LinearGradient(colors:dark ? [Color(rgb:0x121f36),Color(rgb:0x0a101e)] :
-            [Color(rgb:0xf8fcff),Color(rgb:0xeaf2fc)],startPoint:.topLeading,endPoint:.bottomTrailing)
-    }
+    private var still: Bool { reduced || m.reduce }
+    private var accent: Color { Ink.accent(scheme) }
 
-    init(session: Session, initialEdge: Trigger = .right) {
+    init(session: Session, initialEdge: Trigger = .right, initialTab: MenuTab = .controls) {
         self.session = session
+        _tab = State(initialValue:initialTab)
         _edge = State(initialValue:initialEdge)
         _guideExpanded = State(initialValue:initialEdge != .right)
     }
@@ -83,7 +70,8 @@ struct MenuContent: View {
         if m.live && profile.excluded { return "This app is excluded" }
         if m.live && m.liveNote == LiveInput.connectedNote {
             if !guideExpanded { return "Close this menu to use gestures." }
-            let action = m.config.resolve(edge,app:m.front,pinned:m.pinned).action
+            let match = m.config.resolve(edge,app:m.front,pinned:m.pinned), action = match.action
+            if action.needsDetail && match.detail == nil { return match.title }
             if let issue = MenuSession.issue(action,sound:m.sound.enabled && m.sound.current != nil,display:m.light != nil,playback:Playback.available) {
                 return action.rawValue + " · " + issue
             }
@@ -121,40 +109,101 @@ struct MenuContent: View {
         inventory = nil
         clearLevels()
     }
+    /// The open panel holds gestures back, so close it as they start.
+    private func start() {
+        cancelReview()
+        m.startAgain()
+        guard m.live else { return }
+        dismiss()
+        m.menuPresented = false
+        m.returnFocus()
+    }
     private func sessionButton() {
         guard m.menuPresented else { return }
         if m.live { cancelReview(); m.endLive(); return }
         if review != nil { cancelReview(); return }
-        if m.paused { if m.needsRecovery { show(.settings) } else { m.togglePause() }; return }
+        if m.paused { if m.needsRecovery { show(.settings) } else { resume() }; return }
         guard !busy else { return }
         if m.page.isPracticePage { show(.controls); return }
         if profile.excluded { show(.profiles); return }
+        if m.startedBefore { start(); return }
         guard let plan = MenuSession.snapshot(m,playback:Playback.available) else { show(.controls); return }
         clearLevels()
         review = plan
     }
 
+    private func resume() {
+        m.togglePause()
+        guard m.live else { return }
+        dismiss()
+        m.menuPresented = false
+        m.returnFocus()
+    }
+
+    private var headline:String {
+        m.live ? "Gestures on":m.paused ? "Paused":"Gestures off"
+    }
+    private var note:String {
+        if m.paused { return m.needsRecovery ? "Open Recovery to restore your settings.":"Resume to use the controls." }
+        if m.page.isPracticePage { return "Open Controls to use your gestures." }
+        if m.live || (!locked && m.liveNote != "Off") { return sessionNote }
+        return profile.excluded ? "This app is excluded":"Start to use your trackpad edges."
+    }
+
+    /// The state is the slab itself: solid blue while FLOW reads the trackpad.
+    private var stateSlab:some View {
+        HStack(spacing:10) {
+            VStack(alignment:.leading,spacing:3) {
+                Text(headline).font(Ink.title(15)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(note).font(.system(size:12)).lineLimit(3).fixedSize(horizontal:false,vertical:true).opacity(m.live ? 0.92:0.72)
+                    .help(m.live && !m.lastAction.isEmpty ? m.lastAction:note)
+            }.frame(maxWidth:.infinity,alignment:.leading)
+            let blocked = busy && !m.live && review == nil
+            if m.live {
+                Button(action:sessionButton) { Label(status,systemImage:"stop.fill") }.buttonStyle(MenuStop(still:still))
+            } else if m.paused && !m.needsRecovery && !blocked {
+                Button(action:sessionButton) { Label("Resume",systemImage:"play.fill") }.buttonStyle(PrimaryButton())
+            } else if review != nil || blocked || locked || profile.excluded {
+                Button(status,action:sessionButton).buttonStyle(.quiet).disabled(blocked)
+            } else {
+                Button(action:sessionButton) { Label(status,systemImage:"play.fill").lineLimit(1).fixedSize() }.buttonStyle(PrimaryButton())
+            }
+        }.fixedSize(horizontal:false,vertical:true)
+        .foregroundStyle(m.live ? Color.white:.primary)
+        .padding(.leading,14).padding(.trailing,m.live ? 26:14).padding(.vertical,12)
+        .background {
+            // On: the bright face of the ribbon. Off: a plain sheet on the fold.
+            if m.live { Cut(radius:14).fill(Ink.action) } else { Sheet(radius:14).fill(Ink.card(scheme)) }
+        }
+    }
+
     var body:some View {
-        VStack(spacing:9) {
-            HStack(spacing:8) {
-                Wordmark().scaleEffect(0.74,anchor:.leading)
-                    .frame(width:110,height:32,alignment:.leading)
+        VStack(spacing:10) {
+            HStack(spacing:4) {
+                FlowMark(onFold:true).frame(width:29,height:25)
+                Text("FLOW").font(Ink.title(18)).padding(.leading,6).accessibilityAddTraits(.isHeader)
                 Spacer(minLength:2)
-                Button(action:sessionButton) {
-                    HStack(spacing:5) {
-                        Image(systemName:m.live ? "stop.fill":review != nil ? "xmark":locked || profile.excluded ? "info.circle":"play.fill")
-                            .font(.caption.weight(.semibold))
-                        Text(status).font(.callout.weight(.semibold)).lineLimit(1)
-                    }.padding(.horizontal,12).frame(height:32).foregroundStyle(.white)
-                        .background(MenuActionFill(stopping:m.live))
-                }.disabled((busy && !m.live && review == nil) || (m.paused && !m.needsRecovery))
-                Button { show(.settings) } label: { Image(systemName:"gearshape").font(.title3).frame(width:24,height:28) }
+                Button { show(.settings) } label: { Image(systemName:"gearshape.fill").font(.system(size:14,weight:.semibold)) }
+                    .buttonStyle(PaperIconButton())
                     .disabled(busy).help("Settings").accessibilityLabel("Settings").keyboardShortcut(",")
                 options
+                Button { NSApp.terminate(nil) } label: { Image(systemName:"power").font(.system(size:14,weight:.bold)) }
+                    .buttonStyle(PaperIconButton()).keyboardShortcut("q")
+                    .help("Quit FLOW. Gestures stop until you open it again.").accessibilityLabel("Quit FLOW")
+            }.foregroundStyle(.white).environment(\.colorScheme,.dark)
+            stateSlab
+            if review == nil && !guideExpanded && tab == .controls { AccessCard(compact:true) }
+            if awake.on {
+                HStack(spacing:7) {
+                    Image(systemName:Action.awake.icon).font(.system(size:12,weight:.bold)).foregroundStyle(accent)
+                    Text("Keeping your Mac awake").fontWeight(.semibold)
+                    Spacer()
+                    Button("Turn off") { awake.stop() }.buttonStyle(.quietSmall)
+                }.font(.callout).padding(.horizontal,4)
             }
-            HStack {
-                Image(systemName:m.pinned == nil ? "macwindow":"pin.fill").foregroundStyle(accent)
-                Text(m.frontName).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+            HStack(spacing:7) {
+                Image(systemName:m.pinned == nil ? "macwindow":"pin.fill").font(.system(size:12,weight:.bold)).foregroundStyle(accent)
+                Text(m.frontName).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Menu {
                     Button("Automatic") { if interactive { m.pinned = nil } }
@@ -163,21 +212,23 @@ struct MenuContent: View {
                         Button(item.name) { if interactive { m.pinned = item.id } }
                     }
                 } label: {
-                    Text((m.pinned == nil ? "Auto · ":"Pinned · ") + profile.name).lineLimit(1)
-                }.menuStyle(.borderlessButton).frame(maxWidth:177,alignment:.trailing)
-                .foregroundStyle(secondary).disabled(locked || profile.excluded || review != nil)
+                    HStack(spacing:5) {
+                        Text((m.pinned == nil ? "Auto · ":"Pinned · ") + profile.name).lineLimit(1)
+                        Image(systemName:"chevron.down").font(.system(size:9,weight:.bold))
+                    }.frame(height:28).padding(.leading,8).contentShape(Rectangle())
+                }.menuStyle(.button).buttonStyle(MenuPress(still:still)).menuIndicator(.hidden).frame(maxWidth:177,alignment:.trailing)
+                .disabled(locked || profile.excluded || review != nil)
                 .accessibilityLabel("Select live profile")
                 .help("Automatic follows the app you’re using. Choose a profile to pin its controls across apps, except excluded ones.")
                 .accessibilityValue(profile.excluded ? "Excluded, " + profile.name :
                     (m.pinned == nil ? "Automatic, " : "Pinned, ") + profile.name)
-            }.font(.callout).padding(.horizontal,3).frame(height:20)
+            }.font(.callout).padding(.horizontal,4).frame(height:22)
             if let plan = review {
                 MenuSessionReview(plan:plan,inventory:inventory,current:MenuSession.snapshot(m,playback:Playback.available) == plan,
                                   controls:{ show(.controls) },confirm:{
                     guard review == plan,
                           plan.canStart(m,inventory:inventory,playback:Playback.available) else { return }
-                    cancelReview()
-                    m.enableLive()
+                    start()
                 }).task(id:plan) {
                     guard review == plan, plan.hasAction, MenuSession.snapshot(m,playback:Playback.available) == plan else { return }
                     let result = await HardwareInventory.check(Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ContactSource"))
@@ -187,30 +238,35 @@ struct MenuContent: View {
             } else {
                 panel
             }
-            Rectangle().fill(hairline).frame(height:0.75).accessibilityHidden(true)
-            HStack {
-                Button { show() } label: { Label("Open FLOW",systemImage:"arrow.up.forward.app") }
-                Spacer()
-                Button { show(.setup) } label: { Label(setupTitle,systemImage:"book") }
+            HStack(spacing:0) {
+                Button { show() } label: { Label("Open FLOW",systemImage:"arrow.up.forward.app.fill") }
+                Spacer(minLength:4)
+                Button { show(.setup) } label: { Label(setupTitle,systemImage:"book.fill") }
                     .disabled(busy || m.paused || review != nil)
                     .help(m.live ? "Stop gestures and open guided setup" : "Learn to use FLOW")
-                Spacer()
+                Spacer(minLength:4)
                 Button {
                     cancelReview()
-                    if m.needsRecovery { show(.settings) } else { m.togglePause() }
+                    if m.needsRecovery { show(.settings) } else { resume() }
                 } label: {
                     Label(m.needsRecovery ? "Recovery":m.paused ? "Resume":"Pause",
-                          systemImage:m.paused ? "play.circle":"pause.circle")
+                          systemImage:m.paused ? "play.fill":"pause.fill")
                 }
-            }.font(.callout.weight(.medium)).padding(.horizontal,3).frame(height:23)
-                .foregroundStyle(secondary)
+            }.buttonStyle(.quietSmall)
         }
-        .buttonStyle(MenuPress(still:reduced || m.reduce)).padding(.horizontal,16).padding(.vertical,14).frame(width:366)
-        .foregroundStyle(Color(rgb:dark ? 0xeff6ff:0x112344))
-        .background(backdrop)
-        .animation(reduced || m.reduce ? nil:.easeInOut(duration:0.18),value:edge)
-        .onAppear { m.menuPresented = true; if !locked && m.canRefreshDevices { m.refreshDevices() } }
-        .onDisappear { m.menuPresented = false; guideExpanded = false; cancelReview() }
+        .buttonStyle(MenuPress(still:still)).padding(14).frame(width:366)
+        .background(alignment:.top) {
+            ZStack(alignment:.top) {
+                FlowCanvas()
+                Ink.fold.frame(height:92).overlay(alignment:.bottomLeading) {
+                    FlowMark(mono:Color(rgb:0x1212a6)).frame(width:230,height:200).offset(x:120,y:96)
+                }.clipped()
+            }
+        }
+        .animation(still ? nil:Ink.glide,value:edge)
+        .onAppear { m.menuPresented = true; if m.canRefreshDevices { m.refreshAccess() }; if !locked && m.canRefreshDevices { m.refreshDevices() } }
+        .background(PanelWatch { open in m.menuPresented = open; if !open { m.returnFocus() } })
+        .onDisappear { m.menuPresented = false; m.returnFocus(); guideExpanded = false; cancelReview() }
         .onChange(of:locked) { _,off in if off { cancelReview() } }
         .onChange(of:m.live) { _,_ in cancelReview() }
         .onChange(of:m.pinned) { _,_ in clearLevels() }
@@ -218,65 +274,70 @@ struct MenuContent: View {
     }
 
     @ViewBuilder private var panel:some View {
-        if m.paused {
-            Label("Paused. Resume to use the controls.",systemImage:"pause.circle").font(.callout).foregroundStyle(secondary)
-        } else if m.page.isPracticePage {
-            Label("Open Controls to use your gestures.",systemImage:"hand.raised").font(.callout).foregroundStyle(secondary)
-        } else if m.live || (!locked && m.liveNote != "Off") {
-            Label(sessionNote,
-                  systemImage:m.live && !profile.excluded ? "waveform":"info.circle")
-                .font(.callout).lineLimit(2).foregroundStyle(secondary)
-                .help(m.live && !m.lastAction.isEmpty ? m.lastAction:sessionNote)
-        }
         if !guideExpanded {
-            VStack(spacing:7) {
+            CutTabs("Menu section",MenuTab.allCases.map { ($0,$0.rawValue) },selection:$tab,wide:true)
+        }
+        if tab == .gestures && !guideExpanded {
+            MenuGestures(profile:profile,still:still,allowed:{ interactive && !profile.excluded },edit:editGesture)
+                .disabled(locked || profile.excluded)
+        } else if tab == .feel && !guideExpanded {
+            MenuFeel(allowed:{ interactive }).disabled(locked)
+        } else if tab == .haptics && !guideExpanded {
+            MenuHaptics(allowed:{ interactive }).disabled(locked)
+        } else {
+            controls
+        }
+    }
+
+    private func editGesture(_ trigger: Trigger) {
+        guard interactive, !profile.excluded else { return }
+        edge = trigger
+        if trigger.doubleTap {
+            m.selected = profile.id
+            show(.profiles)
+            m.edit()
+        } else { show(.gestures) }
+    }
+
+    @ViewBuilder private var controls:some View {
+        if !guideExpanded {
+            VStack(spacing:6) {
                 brightnessRow
-                Rectangle().fill(hairline).frame(height:0.75).accessibilityHidden(true)
                 soundRow
-            }.padding(.horizontal,12).padding(.vertical,10).background(FlowSurface(radius:14))
-            HStack(spacing:9) {
-                HStack(spacing:10) {
+            }
+            HStack(spacing:10) {
+                HStack(spacing:2) {
                     playback("Previous track","backward.fill",.previous)
                     playback("Play or pause",m.isPlaying == true ? "pause.fill":m.isPlaying == false ? "play.fill":"playpause.fill",.toggle)
                     playback("Next track","forward.fill",.next)
-                }.frame(maxWidth:.infinity,minHeight:40)
-                    .background(FlowSurface(radius:14))
+                }.padding(4).frame(maxWidth:.infinity).background(FlowSurface(radius:12))
                     .disabled(locked || !Playback.available)
                 Button {
                     guard interactive else { return }
                     dismiss()
                     m.openTools()
                 } label: {
-                    Label("Quick Tools",systemImage:"square.grid.2x2.fill")
-                        .font(.headline).frame(maxWidth:.infinity,minHeight:40)
-                        .foregroundStyle(accent).background(FlowSurface(radius:14))
-                }.help("Choose a tool from the active profile.").disabled(locked || m.config.resolve(.shortcut,app:m.front,pinned:m.pinned).action != .tools)
+                    Label("Quick Tools",systemImage:"square.grid.2x2.fill").frame(maxWidth:.infinity,maxHeight:.infinity)
+                }.buttonStyle(.quiet).frame(height:42).help("Choose a tool from the active profile.").disabled(locked || m.config.resolve(.shortcut,app:m.front,pinned:m.pinned).action != .tools)
             }
         }
         Button {
-            withAnimation(reduced || m.reduce ? nil:.easeOut(duration:0.16)) { guideExpanded.toggle() }
+            withAnimation(still ? nil:Ink.glide) { guideExpanded.toggle() }
         } label: {
             HStack(spacing:9) {
-                Image(systemName:guideExpanded ? "chevron.left" : "hand.draw").foregroundStyle(accent)
-                Text(guideExpanded ? "Back to controls" : "Gesture guide").font(.callout.weight(.medium))
+                Image(systemName:guideExpanded ? "chevron.left" : "hand.draw.fill").font(.system(size:13,weight:.bold)).foregroundStyle(accent).frame(width:18)
+                Text(guideExpanded ? "Back to controls" : "Gesture guide").font(.system(size:13,weight:.semibold))
                 Spacer()
                 if !guideExpanded {
-                    Text(edge.rawValue).font(.callout).foregroundStyle(secondary)
+                    Text(edge.rawValue).font(.callout).foregroundStyle(Color.soft)
+                    Image(systemName:"chevron.right").font(.system(size:11,weight:.bold)).foregroundStyle(Color.soft)
                 }
-                if !guideExpanded { Image(systemName:"chevron.right").font(.caption) }
-            }.padding(.horizontal,5).frame(height:28).contentShape(Rectangle())
-        }.accessibilityValue(guideExpanded ? "Expanded":"Collapsed")
+            }.frame(height:32)
+        }.buttonStyle(PaperRow(still:still)).accessibilityValue(guideExpanded ? "Expanded":"Collapsed")
             .help(guideExpanded ? "Show the controls again." : "See the movement for each gesture in the active profile.")
         if guideExpanded {
-            EdgeMap(config:m.config,app:m.front,pin:m.pinned,edge:$edge,still:reduced || m.reduce,
-                    compact:true,canEdit:!locked && !profile.excluded) {
-                guard interactive, !profile.excluded else { return }
-                if edge.doubleTap {
-                    m.selected = profile.id
-                    show(.profiles)
-                    m.edit()
-                } else { show(.gestures) }
-            }
+            EdgeMap(config:m.config,app:m.front,pin:m.pinned,edge:$edge,still:still,
+                    compact:true,canEdit:!locked && !profile.excluded) { editGesture(edge) }
         }
     }
 
@@ -303,12 +364,10 @@ struct MenuContent: View {
                 dismiss()
                 m.openSupport(using:open)
             }.disabled(!m.canOpenSupport || review != nil)
-            Divider()
-            Button(m.live ? "Quit FLOW and stop gestures" : "Quit FLOW") {
-                NSApp.terminate(nil)
-            }.keyboardShortcut("q")
-        } label: { Image(systemName:"ellipsis.circle").font(.title3).frame(width:22,height:28) }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More options")
+        } label: { Image(systemName:"ellipsis").font(.system(size:15,weight:.bold)) }
+            // The borderless style only answers on the dots themselves.
+            .menuStyle(.button).buttonStyle(PaperIconButton()).menuIndicator(.hidden).fixedSize()
+            .help("More options").accessibilityLabel("More options")
     }
 
     private func clearLevels() {
@@ -317,80 +376,122 @@ struct MenuContent: View {
     }
     private func playback(_ title:String,_ icon:String,_ command:MediaCommand) -> some View {
         Button { if interactive && Playback.available { _ = m.media(command) } } label: {
-            Image(systemName:icon).font(.body.weight(.semibold)).frame(width:33,height:30)
-                .background(Circle().fill(accent.opacity(command == .toggle ? 0.14:0)))
-        }.accessibilityLabel(title).help(title)
+            Image(systemName:icon).font(.system(size:14,weight:.bold)).frame(maxWidth:.infinity)
+        }.buttonStyle(MediaPress(main:command == .toggle)).accessibilityLabel(title).help(title)
+    }
+    /// A row without a level: the reason on the left, one way forward on the right.
+    private func plainRow<Control:View>(_ symbol:String,_ text:String,@ViewBuilder control:() -> Control) -> some View {
+        HStack(spacing:10) {
+            Image(systemName:symbol).font(.system(size:15,weight:.bold)).frame(width:22)
+            Text(text).font(.system(size:13,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+            Spacer(minLength:4)
+            control().buttonStyle(.quietSmall)
+        }.padding(.leading,14).padding(.trailing,18).frame(height:42)
+            .background(Ink.card(scheme),in:Block(trailing:true,radius:12))
     }
 
-    private var brightnessRow:some View {
-        HStack(spacing:11) {
-            Image(systemName:"sun.max.fill").foregroundStyle(Color(rgb:dark ? 0xffc46e:0xb96000)).frame(width:21)
-            if let screen = m.light {
-                Slider(value:Binding(get:{ max(0.05,brightness.draft ?? screen.value) },set:{ value in
-                    guard interactive else { return }
-                    brightness.setBrightness(value,from:screen,owner:m)
-                }),in:0.05...1,onEditingChanged:{ editing in
-                    if editing && interactive { brightness.begin(screen,live:m.config.applyOnLift != true) }
-                    else if let level = brightness.end(m.light), interactive, screen == m.light {
-                        m.brightness(level,from:screen)
-                    }
-                }).tint(accent).accessibilityLabel("Built-in display brightness").disabled(locked)
-                    .accessibilityValue(LevelReadout.percent(brightness.draft ?? screen.value))
-                    .onDisappear { brightness.cancel() }
-                Text(LevelReadout.percent(brightness.draft ?? screen.value)).accessibilityHidden(true)
-                    .font(.callout.weight(.semibold)).monospacedDigit().frame(width:42,alignment:.trailing)
-            } else {
-                Text("Built-in brightness unavailable").font(.callout).foregroundStyle(secondary)
-                Spacer()
-                Button("Retry") { if interactive { m.refreshDevices() } }.foregroundStyle(accent)
+    @ViewBuilder private var brightnessRow:some View {
+        if let screen = m.light {
+            let value = brightness.draft ?? screen.value
+            LevelTile(title:"Brightness",symbol:"sun.max.fill",label:DisplayLight.name(screen.display) + " brightness",
+                      value:Binding(get:{ max(0.05,brightness.draft ?? screen.value) },set:{ value in
+                guard interactive else { return }
+                brightness.setBrightness(value,from:screen,owner:m)
+            }),range:0.05...1,percent:LevelPreview(level:value).percent,valueText:LevelReadout.percent(value),warm:true,
+                      waiting:brightness.draft != nil && m.config.applyOnLift == true,still:still,compact:true,
+                      shape:Block(trailing:true,radius:12),onEditingChanged:{ editing in
+                if editing && interactive { brightness.begin(screen,live:m.config.applyOnLift != true) }
+                else if let level = brightness.end(m.light), interactive, screen == m.light {
+                    m.brightness(level,from:screen)
+                }
+            },onCancel:{ brightness.cancel() })
+                .frame(height:42).help("Drag to adjust " + DisplayLight.name(screen.display)).disabled(locked)
+                .onDisappear { brightness.cancel() }
+        } else {
+            plainRow("sun.max.fill","Brightness unavailable") {
+                Button("Retry") { if interactive { m.refreshDevices() } }
                     .disabled(locked).accessibilityLabel("Refresh device status")
             }
-        }.frame(height:23)
+        }
     }
 
-    private var soundRow:some View {
-        HStack(spacing:11) {
-            if m.sound.enabled, let current = m.sound.current {
-                Button { if interactive && !m.sound.pending && current.canMute { m.sound.toggleMute(from:current) } } label: {
-                    Image(systemName:current.muted ? "speaker.slash.fill":"speaker.wave.2.fill")
-                        .foregroundStyle(accent).frame(width:21,height:23)
-                }.accessibilityLabel(current.muted ? "Unmute":"Mute").disabled(locked || m.sound.pending || !current.canMute)
-                Slider(value:Binding(get:{volume.draft ?? current.value},set:{ value in
+    @ViewBuilder private var soundRow:some View {
+        if m.sound.enabled, let current = m.sound.current {
+            let value = volume.draft ?? current.value
+            HStack(spacing:6) {
+                LevelTile(title:current.muted ? "Muted":"Volume",symbol:current.muted ? "speaker.slash.fill":"speaker.wave.2.fill",label:"Volume",
+                          value:Binding(get:{volume.draft ?? current.value},set:{ value in
                     guard interactive else { return }
                     volume.setVolume(value,from:current,sound:m.sound)
-                }),in:0...1,onEditingChanged:{ editing in
+                }),percent:LevelPreview(level:min(1,max(0,value))).percent,valueText:LevelReadout.volume(value,muted:current.muted),
+                          muted:current.muted,waiting:volume.draft != nil && m.config.applyOnLift == true,still:still,compact:true,
+                          shape:Block(trailing:true,radius:12),onEditingChanged:{ editing in
                     if editing && interactive { volume.begin(current,live:m.config.applyOnLift != true) }
                     else if let level = volume.end(m.sound.current), interactive, m.sound.enabled,
                             !m.sound.pending, !current.muted, current == m.sound.current {
                         m.sound.apply(level,from:current)
                     }
-                }).tint(accent).disabled(locked || m.sound.pending || current.muted).accessibilityLabel("Volume")
-                    .accessibilityValue(LevelReadout.volume(volume.draft ?? current.value,muted:current.muted))
+                },onCancel:{ volume.cancel() })
+                    .help("Drag to adjust the volume").disabled(locked || m.sound.pending || current.muted)
                     .onDisappear { volume.cancel() }
-                Text(LevelReadout.percent(volume.draft ?? current.value)).accessibilityHidden(true)
-                    .font(.callout.weight(.semibold)).monospacedDigit().frame(width:42,alignment:.trailing)
-            } else {
-                Image(systemName:"speaker.wave.2.fill").foregroundStyle(accent).frame(width:21)
-                Text(m.sound.status == "Sound controls off" ? "Volume and mute are off" : "Sound unavailable")
-                    .font(.callout).foregroundStyle(secondary).help(m.sound.status)
-                Spacer()
+                Button { if interactive && !m.sound.pending && current.canMute { m.sound.toggleMute(from:current) } } label: {
+                    Image(systemName:current.muted ? "speaker.wave.2.fill":"speaker.slash.fill").font(.system(size:14,weight:.bold))
+                }.buttonStyle(CutIconButton(size:42)).accessibilityLabel(current.muted ? "Unmute":"Mute").help(current.muted ? "Unmute":"Mute")
+                    .disabled(locked || m.sound.pending || !current.canMute)
+            }.frame(height:42)
+        } else {
+            let off = m.sound.status == "Sound controls off"
+            plainRow("speaker.wave.2.fill",off ? "Volume control is off":"Sound unavailable") {
                 if m.live {
                     Button("Controls") { show(.controls) }
-                        .font(.callout.weight(.semibold)).foregroundStyle(accent)
                         .disabled(locked).help("Turn on Sound in Controls")
                 } else {
-                    Button {
+                    Button(off ? "Turn on":"Retry") {
                         guard canSetSound else { return }
                         m.enableMenuSound()
-                    } label: {
-                        Text(m.sound.status == "Sound controls off" ? "Enable" : "Retry")
-                            .font(.callout.weight(.semibold)).foregroundStyle(accent)
-                            .padding(.horizontal,10).frame(height:23).background(accent.opacity(0.12),in:Capsule())
                     }.disabled(locked || m.sound.pending)
                         .accessibilityLabel("Enable volume and mute for this session")
                         .help("Show volume controls for this session. Your volume stays the same.")
                 }
+            }.help(m.sound.status)
+        }
+    }
+}
+
+/// Follows the panel's real window. A closed panel that never reports its
+/// disappearance would otherwise hold back every gesture.
+private struct PanelWatch: NSViewRepresentable {
+    let changed: (Bool) -> Void
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ view: Watcher, context: Context) { view.changed = changed }
+
+    final class Watcher: NSView {
+        var changed: ((Bool) -> Void)?
+        private var token: NSObjectProtocol?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let token { NotificationCenter.default.removeObserver(token); self.token = nil }
+            guard let window else { return }
+            token = NotificationCenter.default.addObserver(forName:NSWindow.didChangeOcclusionStateNotification,object:window,queue:.main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let window = self.window else { return }
+                    self.changed?(window.isVisible)
+                }
             }
-        }.frame(height:23)
+        }
+        deinit { if let token { NotificationCenter.default.removeObserver(token) } }
+    }
+}
+
+private struct MediaPress: ButtonStyle {
+    let main: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+    @State private var hover = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.frame(height:32)
+            .background(main || hover && enabled ? Ink.raised(scheme):.clear,in:RoundedRectangle(cornerRadius:8,style:.continuous))
+            .overlay(RoundedRectangle(cornerRadius:8,style:.continuous).fill(.primary.opacity(configuration.isPressed ? 0.12:main && hover && enabled ? 0.05:0)))
+            .contentShape(Rectangle()).opacity(enabled ? 1:0.45).onHover { hover = $0 }
     }
 }

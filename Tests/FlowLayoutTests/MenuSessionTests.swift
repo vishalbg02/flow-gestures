@@ -59,6 +59,11 @@ final class MenuSessionTests: XCTestCase {
         m.picker = nil
         m.light = ScreenLevel(display:7,value:0.4)
         XCTAssertFalse(valid())
+        // Moving the pointer to another adjustable display changes nothing.
+        let plugged = MenuSession.snapshot(m,playback:true)
+        m.light = ScreenLevel(display:8,value:0.9)
+        XCTAssertNotNil(plugged)
+        XCTAssertEqual(MenuSession.snapshot(m,playback:true),plugged)
         m.light = nil
         XCTAssertFalse(plan.canStart(m,inventory:.found(1,1),playback:false))
         m.pinned = "missing"
@@ -74,9 +79,9 @@ final class MenuSessionTests: XCTestCase {
 
     @MainActor func testNoAvailableActionOrShortcutAloneCannotStart() async throws {
         let m = workspace()
-        m.config.profiles[0].bindings[.top] = .zoom
+        m.config.profiles[0].bindings[.top] = .keys
         let plan = try XCTUnwrap(MenuSession.snapshot(m,playback:false))
-        XCTAssertEqual(plan.issue(plan.routes[2]),"Unavailable")
+        XCTAssertEqual(plan.issue(plan.routes[2]),"Not set up")
         XCTAssertFalse(plan.hasAction)
         XCTAssertFalse(plan.canStart(m,inventory:.found(1,1),playback:false))
         XCTAssertFalse(m.live)

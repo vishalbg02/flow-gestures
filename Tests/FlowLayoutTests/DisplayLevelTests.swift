@@ -156,4 +156,22 @@ final class DisplayLevelTests:XCTestCase {
         XCTAssertTrue(m.controlNote.contains("changed"))
         XCTAssertFalse(FileManager.default.fileExists(atPath:file.path))
     }
+
+    func testAutomaticBrightnessDriftDoesNotInterruptASlide() {
+        for (moved,display,allowed) in [(0.53,11,true),(0.47,11,true),(0.5625,11,false),(0.53,12,false)] as [(Double,UInt32,Bool)] {
+            var screen = ScreenLevel(display:display,value:moved)
+            var writes = 0
+            let driver = BrightnessDriver(read:{ screen },write:{ value,id in
+                writes += 1
+                screen = ScreenLevel(display:id,value:value+0.005)
+                return true
+            })
+            let result = driver.apply(0.75,from:initial,drift:BrightnessDriver.ambientDrift)
+            XCTAssertEqual(result.verified,allowed)
+            XCTAssertEqual(writes,allowed ? 1:0)
+        }
+        // An ignored write is still never reported as success.
+        let stuck = BrightnessDriver(read:{ self.initial },write:{ _,_ in true })
+        XCTAssertFalse(stuck.apply(0.5+1.0/64,from:initial,drift:BrightnessDriver.ambientDrift).verified)
+    }
 }

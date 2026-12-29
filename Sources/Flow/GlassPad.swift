@@ -1,6 +1,7 @@
 import SwiftUI
 import FlowCore
 
+/// The interactive trackpad: a paper slab with a level along the chosen edge.
 struct GlassPad: View {
     let edge: Trigger
     let action: Action
@@ -23,23 +24,16 @@ struct GlassPad: View {
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width, height = geo.size.height
-            let outer = RoundedRectangle(cornerRadius:width*0.082,style:.continuous)
-            let shade = dark ? [Color(rgb:0x303b4c),Color(rgb:0x111925),Color(rgb:0x151d29)]
-                             : [Color(rgb:0xfcfdff),Color(rgb:0xe4ebf7),Color(rgb:0xf7faff)]
+            let outer = RoundedRectangle(cornerRadius:min(18,width*0.07),style:.continuous)
             ZStack {
-                outer.fill(LinearGradient(colors:shade,startPoint:.topLeading,endPoint:.bottomTrailing))
-                    .shadow(color:.black.opacity(dark ? 0.38:0.16),radius:13,y:10)
-                    .shadow(color:.black.opacity(0.18),radius:3,y:3)
+                PadSlab(radius:min(18,width*0.07))
                 Ribbon(edge:edge,action:action,value:value,impulse:impulse,active:active,still:still || m.paused)
-                    .padding(3).clipShape(outer)
-                outer.strokeBorder(LinearGradient(colors:rim,startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:3.2)
-                    .overlay(outer.inset(by:3).stroke(Color.primary.opacity(0.20),lineWidth:0.8))
+                    .clipShape(outer).padding(1)
                 ForEach(Studio.edges) { side in
                     accessibleRail(side, size:geo.size)
                 }
                 if let point = contact {
-                    Circle().fill(Color.white).frame(width:13,height:13)
-                        .shadow(color:.cyan,radius:8).overlay(Circle().stroke(Color.cyan,lineWidth:1))
+                    Circle().fill(.white).overlay(Circle().strokeBorder(Color(rgb:0x0c0d2b),lineWidth:3)).frame(width:18,height:18)
                         .position(x:point.x*width,y:point.y*height).allowsHitTesting(false)
                 }
             }.contentShape(outer)
@@ -61,21 +55,16 @@ struct GlassPad: View {
             }
         }
     }
-    private var rim: [Color] {
-        (dark ? [0x596979,0xc0d0dd,0x2d384a,0x697e94,0x9db1be,0x455566,0x8594a6] :
-            [0xb3c2d8,0xffffff,0x8e9fb8,0xdde5f1,0xffffff,0xb4c0d0]).map { Color(rgb:$0) }
-    }
     private var readout: some View {
         HStack(spacing:7) {
-            Image(systemName:action.icon).font(.system(size:17,weight:.medium))
-                .foregroundStyle(dark ? action.tint : Color.blue)
-            Text(label).font(.system(size:15,weight:.semibold)).monospacedDigit()
+            Image(systemName:action.icon).font(.system(size:16,weight:.bold))
+                .foregroundStyle(action.warm ? (dark ? Ink.amber:Ink.ember):Ink.accent(scheme))
+            Text(label).font(.system(size:15,weight:.bold)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.85).truncationMode(.tail)
         }
-        .padding(.horizontal,11).frame(minWidth:84,maxWidth:label.count >= 9 ? (edge.vertical ? 136:170):98,minHeight:41)
-        .background(dark ? Color(rgb:0x1d2430):.white,in:RoundedRectangle(cornerRadius:12))
-        .overlay(RoundedRectangle(cornerRadius:12).stroke(.primary.opacity(0.14)))
-        .shadow(color:.black.opacity(0.15),radius:6,y:3)
+        .padding(.leading,11).padding(.trailing,17).frame(minWidth:84,maxWidth:label.count >= 9 ? (edge.vertical ? 136:170):98,minHeight:41)
+        .background(Ink.card(scheme),in:Cut())
+        .overlay(Cut().strokeBorder(Ink.line(scheme),lineWidth:1))
         .accessibilityLabel(action.rawValue + " " + label)
     }
 
@@ -111,30 +100,20 @@ struct GlassPad: View {
         let vertical = side.vertical
         let length = vertical ? size.height*0.84 : size.width*0.86
         let wide: CGFloat = isOn ? 8 : (hovered == side ? 6:4)
-        let color = action.tint
+        let color = action.warm ? Ink.amber:dark ? Ink.azure:Ink.action
         let x = side == .right ? 0.968 : side == .left ? 0.032 : 0.5
         let y = side == .top ? 0.056 : side == .bottom ? 0.944 : 0.5
+        let ink = Color(rgb:dark ? 0xffffff:0x0c0d2b)
         return ZStack {
-            Capsule().fill(isOn ? color.opacity(0.21) : hovered == side ? Color.blue.opacity(0.58):Color.primary.opacity(0.13))
+            RoundedRectangle(cornerRadius:2).fill(isOn || hovered == side ? Color(rgb:dark ? 0x5a61a0:0x8a93c4):Color(rgb:dark ? 0x353a6c:0xbfc8ec))
                 .frame(width:vertical ? wide:length,height:vertical ? length:wide)
             if isOn {
-                if vertical {
-                    VStack(spacing:0) {
-                        ForEach(0..<22,id:\.self) { i in
-                            if i > 0 { Spacer(minLength:0) }
-                            Rectangle().fill(.secondary.opacity(0.7)).frame(width:4,height:0.75)
-                        }
-                    }.frame(height:length).offset(x:edge == .left ? 13:-13)
-                }
-                Capsule().fill(LinearGradient(colors:[action == .brightness ? .orange : .indigo,color,action == .brightness ? .yellow:.cyan],
-                                              startPoint:vertical ? .bottom:.leading,endPoint:vertical ? .top:.trailing))
+                RoundedRectangle(cornerRadius:2).fill(color)
                     .frame(width:vertical ? wide:length*value,height:vertical ? length*value:wide)
                     .offset(x:vertical ? 0:length*(value-1)/2,y:vertical ? length*(1-value)/2:0)
-                    .shadow(color:color.opacity(0.55),radius:6)
-                Circle().fill(.white).frame(width:15,height:15)
-                    .overlay(Circle().stroke(.white.opacity(active ? 0.65:0)).scaleEffect(active ? 1.8:1)
-                        .animation(still ? nil:.easeOut(duration:0.2),value:active))
-                    .shadow(color:color,radius:5).shadow(color:color,radius:12)
+                RoundedRectangle(cornerRadius:3).fill(.white).overlay(RoundedRectangle(cornerRadius:3).strokeBorder(ink,lineWidth:2))
+                    .frame(width:vertical ? 18:10,height:vertical ? 10:18)
+                    .scaleEffect(active && !still ? 1.2:1).animation(still ? nil:Ink.quick,value:active)
                     .offset(x:vertical ? 0:length*(value-0.5),y:vertical ? length*(0.5-value):0)
             }
         }

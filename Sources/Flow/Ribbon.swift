@@ -13,20 +13,16 @@ enum Brand {
         guard let url, let image = NSImage(contentsOf:url) else { return NSImage(size:NSSize(width:18,height:18)) }
         return image
     }
-    static let menu: NSImage = {
-        let im = asset("FLOW")
-        im.size = NSSize(width:18,height:18); im.isTemplate = false
-        return im
-    }()
     static let logo = asset("FLOW")
     static let icon = asset("FLOW-Icon")
     static let wordmark = asset("FLOW-Wordmark")
 }
 
 struct Wordmark: View {
+    var onFold = false
     var body: some View {
-        HStack(spacing:5) {
-            Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:39)
+        HStack(spacing:7) {
+            FlowMark(onFold:onFold).frame(width:36,height:31)
             Image(nsImage:Brand.wordmark).renderingMode(.template).resizable().scaledToFit()
                 .frame(width:145,height:39).frame(width:103,alignment:.trailing).clipped()
         }.accessibilityElement(children:.ignore).accessibilityLabel("FLOW")
@@ -34,17 +30,94 @@ struct Wordmark: View {
 }
 
 extension Action {
-    var tint: Color {
-        switch self {
-        case .brightness: .orange
-        case .tools: .purple
-        case .tracks: .mint
-        case .off: .gray
-        default: Color(red:0.1,green:0.56,blue:1)
+    /// Brightness, keyboard and screen warmth are gold. Everything else is ribbon blue.
+    var warm: Bool { [.brightness,.keylight,.warmth].contains(self) }
+    var tint: Color { self == .off ? .gray : warm ? Ink.ember : Ink.blue }
+}
+
+extension Ink {
+    /// Supporting text. The system secondary color is under 4.5:1 on tinted sheets.
+    static let soft = Color.primary.opacity(0.68)
+    /// The mark while gestures are off or paused.
+    static func idle(_ scheme:ColorScheme) -> Color { Color(rgb:scheme == .dark ? 0x7a81b5:0x868fc0) }
+}
+
+/// The folded ribbon of the mark, pulled wide so it runs across a surface.
+/// Every color is one flat piece that ends on the slant.
+struct PaperRibbon: View, Animatable {
+    var lift = 0.0
+    var reveal = 1.0
+    var warm = false
+    /// One paper color for a ribbon that is switched off or in the background.
+    var plain: Color?
+    var animatableData: AnimatablePair<Double,Double> {
+        get { AnimatablePair(lift,reveal) }
+        set { lift = newValue.first; reveal = newValue.second }
+    }
+    private static let crest = FlowMark.outline("M125 580L165 426C222 191 407 135 626 151C758 159 844 150 998 85L928 226C917 249 861 277 829 289C713 338 641 302 510 321C300 351 171 429 125 580Z",scale:1,x:0,y:0)
+    private static let back = FlowMark.outline("M55 850L167 423Q288 286 544 316C420 332 356 394 320 484Q251 520 147 849Z",scale:1,x:0,y:0)
+    private static let tail = FlowMark.outline("M65 895C125 774 187 602 320 484C510 327 620 447 842 358L781 482C766 506 677 550 584 544C431 536 342 589 302 695L264 820C248 875 204 913 143 913H108Q78 913 65 895Z",scale:1,x:0,y:0)
+
+    var body: some View {
+        // Room above and below, so a lifted tip keeps its point.
+        GeometryReader { geo in
+            Canvas { context,whole in draw(&context,CGSize(width:whole.width,height:whole.height/2)) }
+                .frame(width:geo.size.width,height:geo.size.height*2).offset(y:-geo.size.height/2)
+        }.accessibilityHidden(true).allowsHitTesting(false)
+    }
+
+    private func draw(_ context:inout GraphicsContext,_ size:CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        context.translateBy(x:0,y:size.height/2)
+        let sx = size.width/944, sy = size.height/828
+        // The free end rises or falls while the folded stem stays put.
+        let map = CGAffineTransform(a:sx,b:-lift*size.height/944,c:0,d:sy,tx:-54*sx,ty:-85*sy+lift*size.height*0.06)
+        func beyond(_ at:Double) -> Path {
+            Path { path in
+                path.move(to:CGPoint(x:at+150,y:-200)); path.addLine(to:CGPoint(x:1300,y:-200))
+                path.addLine(to:CGPoint(x:1300,y:680)); path.addLine(to:CGPoint(x:at-290,y:680)); path.closeSubpath()
+            }.applying(map)
         }
+        if reveal < 1 {
+            let edge = size.width*(reveal*1.35), lean = size.height*Ink.slant
+            context.clip(to:Path { path in
+                path.move(to:CGPoint(x:-size.width,y:-size.height)); path.addLine(to:CGPoint(x:edge+lean,y:-size.height))
+                path.addLine(to:CGPoint(x:edge-lean,y:size.height*2)); path.addLine(to:CGPoint(x:-size.width,y:size.height*2)); path.closeSubpath()
+            })
+        }
+        func pieces(_ source:Path,_ colors:[Color],_ cuts:[Double]) {
+            // One clip for the whole shape. Stacked copies would leave a dark rim.
+            context.drawLayer { layer in
+                layer.clip(to:source.applying(map))
+                layer.fill(Path(CGRect(x:-size.width,y:-size.height,width:size.width*3,height:size.height*3)),with:.color(colors[0]))
+                for (cut,color) in zip(cuts,colors.dropFirst()) { layer.fill(beyond(cut),with:.color(color)) }
+            }
+        }
+        if let plain {
+            for part in [Self.back,Self.tail,Self.crest] { context.fill(part.applying(map),with:.color(plain)) }
+            return
+        }
+        context.fill(Self.back.applying(map),with:.color(warm ? Ink.ember:Ink.fold))
+        pieces(Self.tail,warm ? [Ink.amber,Color(rgb:0xffcf55),Ink.sun]:[Ink.indigo,Ink.azure,Ink.cyan],[606,760])
+        pieces(Self.crest,warm ? [Ink.amber,Ink.sun]:[Ink.blue,Ink.azure,Ink.cyan],warm ? [700]:[600,860])
     }
 }
 
+/// A plain slab of paper. The lower sheet shows as one hard step.
+struct PadSlab: View {
+    var radius:CGFloat = 16
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        let outline = RoundedRectangle(cornerRadius:radius,style:.continuous)
+        outline.fill(Color(rgb:scheme == .dark ? 0x353a6c:0xb3bde6)).offset(y:4)
+            .overlay(outline.fill(Color(rgb:scheme == .dark ? 0x1d2047:0xe9ecfb)))
+            .overlay(outline.strokeBorder(contrast == .increased ? Color.primary.opacity(0.6):Color(rgb:scheme == .dark ? 0x353a6c:0xb3bde6),lineWidth:1))
+    }
+}
+
+/// The ribbon inside a trackpad. It unrolls once toward the chosen edge, then
+/// only moves with the level, so an idle pad draws nothing.
 struct Ribbon: View {
     let edge: Trigger
     let action: Action
@@ -52,79 +125,21 @@ struct Ribbon: View {
     let impulse: Double
     let active: Bool
     let still: Bool
+    var quiet = false
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.scenePhase) private var scene
-    @State private var settled = false
-    @State private var offset = 0.0
-    @State private var since = ProcessInfo.processInfo.systemUptime
+    @State private var reveal = 0.0
     var body: some View {
-        TimelineView(.animation(minimumInterval:active ? 1/60 : 1/30,
-                                paused:still || settled || action == .off || scene != .active)) { time in
-            Canvas(opaque:false, rendersAsynchronously:false) { ctx,size in
-                let t = still ? 0 : offset + (settled ? 0 : max(0,ProcessInfo.processInfo.systemUptime-since)*0.95)
-                draw(&ctx, size, t)
-            }
-        }.opacity(action == .off ? 0.18 : 1)
-        .task(id:"\(active)-\(edge.id)-\(action.rawValue)-\(still)-\(scene == .active)") {
-            if settled { since = ProcessInfo.processInfo.systemUptime }
-            settled = false
-            if active && !still && scene == .active { return }
-            if !still && scene == .active {
-                do { try await Task.sleep(for:.seconds(3.6)) } catch { return }
-            }
-            guard !Task.isCancelled else { return }
-            offset += max(0,ProcessInfo.processInfo.systemUptime-since)*0.95
-            settled = true
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let low = edge == .top || edge.onTop
+            PaperRibbon(lift:(value-0.5)*0.36+(still ? 0:impulse*0.12),reveal:still ? 1:reveal,warm:action.warm,
+                        plain:action == .off || quiet ? Ink.line(scheme):nil)
+                .frame(width:w*0.80,height:h*0.98)
+                .offset(x:w*0.02,y:h*(low ? 0.24:0.15))
         }
-    }
-
-    private func draw(_ c: inout GraphicsContext, _ s: CGSize, _ phase: Double) {
-        let w = Double(s.width), h = Double(s.height), p = value
-        guard w > 0, h > 0 else { return }
-        let vertical = edge.vertical
-        if edge == .left { c.translateBy(x:w,y:0); c.scaleBy(x:-1,y:1) }
-        if edge == .top { c.translateBy(x:0,y:h); c.scaleBy(x:1,y:-1) }
-        let start = CGPoint(x:vertical ? w*0.026 : w*(0.84-0.63*p), y:h*(vertical ? 0.87:0.14))
-        let end = CGPoint(x:vertical ? w*0.974:w*(0.067+0.866*p),y:h*(vertical ? 0.929-0.858*p:0.94))
-        let tint = action.tint
-        let glow = Gradient(stops:[.init(color:tint.opacity(scheme == .dark ? 0.38:0.21),location:0),
-                                   .init(color:tint.opacity(0.07),location:0.4),.init(color:.clear,location:1)])
-        c.fill(Path(CGRect(origin:.zero,size:s)),with:.radialGradient(glow,center:end,startRadius:0,endRadius:w*0.37))
-        let blue = Color(red:0.08,green:0.33,blue:1)
-        let aqua = Color(red:0,green:0.88,blue:1)
-        let colors: [Color] = action == .brightness
-            ? [.yellow,.orange,Color(red:1,green:0.43,blue:0),.orange,.yellow]
-            : [scheme == .dark ? aqua : .blue,blue,action == .tools ? .purple:.blue,tint,scheme == .dark ? aqua:.cyan]
-        let ink = GraphicsContext.Shading.linearGradient(Gradient(colors:colors),startPoint:.zero,endPoint:CGPoint(x:w,y:h*0.2))
-        c.blendMode = scheme == .dark ? .plusLighter:.normal
-        let u = sin(phase)*0.035, osc = cos(phase*1.45)*0.06, shift = still ? 0 : impulse*0.53
-        for i in 0...23 {
-            let k = Double(i)/23, v = k-0.5
-            var path = Path()
-            path.move(to:start)
-            if vertical {
-                let mid = h*(0.71-0.20*p+v*0.075+u+shift*0.25)
-                let tx = w*(0.202+v*0.012), ty = h*(0.29+0.255*v+u-0.10*p)
-                path.addCurve(to:CGPoint(x:w*0.50,y:mid),
-                              control1:CGPoint(x:w*(0.18-0.05*v),y:h*(0.53+0.52*v+osc)),
-                              control2:CGPoint(x:w*0.50-tx,y:mid-ty))
-                path.addCurve(to:end,control1:CGPoint(x:w*0.50+tx,y:mid+ty),
-                              control2:CGPoint(x:w*(0.725-0.14*v),y:h*(0.55-0.46*p-0.49*v+osc+shift)))
-            } else {
-                path.addCurve(to:CGPoint(x:w*0.48,y:h*0.51),
-                              control1:CGPoint(x:start.x+w*(v*0.6+u),y:h*0.31),
-                              control2:CGPoint(x:w*(0.44+0.24*v),y:h*(0.39+osc)))
-                path.addCurve(to:end,control1:CGPoint(x:w*(0.61+v*0.12+shift),y:h*0.71),
-                              control2:CGPoint(x:end.x-w*(0.04+v*0.53),y:h*0.58))
-            }
-            c.opacity = 0.44+0.28*pow(cos(.pi*k),2)
-            c.stroke(path,with:ink,lineWidth:i == 0 || i == 23 ? 1.12:0.72)
-            if i == 0 || i == 11 || i == 23 {
-                c.opacity = scheme == .dark ? 0.13 : 0.07
-                c.stroke(path,with:ink,lineWidth:4)
-                c.opacity = 0.04
-                c.stroke(path,with:ink,lineWidth:13)
-            }
-        }
+        .scaleEffect(x:edge == .left ? -1:1)
+        .clipped()
+        .animation(still ? nil:Ink.level,value:value).animation(still ? nil:Ink.glide,value:impulse)
+        .onAppear { withAnimation(still ? nil:.easeOut(duration:0.55)) { reveal = 1 } }
     }
 }

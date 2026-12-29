@@ -3,7 +3,7 @@ import XCTest
 
 final class SupportLinksTests: XCTestCase {
     func testProjectAndIssueFormsUseOnlyFixedGitHubLinks() throws {
-        XCTAssertEqual(SupportLinks.repo.absoluteString, "https://github.com/vishalbg02/flow-macos")
+        XCTAssertEqual(SupportLinks.repo.absoluteString, "https://github.com/vishalbg02/flow-gestures")
         let root = URL(fileURLWithPath:#filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         for (url,form) in [(SupportLinks.bug,"bug"),(SupportLinks.feature,"feature"),(SupportLinks.feedback,"feedback")] {

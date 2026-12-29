@@ -1,6 +1,6 @@
 # FLOW from source
 
-FLOW is a native macOS trackpad utility. This build targets Apple silicon, macOS 15 or later, and a built-in trackpad. Compatibility outside the tested Mac is still under evaluation. FLOW uses private macOS frameworks for physical contact input and some hardware controls. macOS updates can affect those features.
+FLOW is a native macOS trackpad utility. This build targets Apple silicon, macOS 15 or later, and a built-in trackpad. Magic Trackpad and external monitor support have not been tested on real devices. Compatibility outside the tested Mac is still under evaluation. FLOW uses private macOS frameworks for physical contact input and some hardware controls. macOS updates can affect those features.
 
 ## Build a reviewed copy
 
@@ -29,14 +29,14 @@ Choose **Open Controls** after practice. Take the optional **App tour** or skip 
 
 Quit FLOW from the menu bar first. Keep your previous build until you have checked the replacement. macOS may ask for permissions again after an upgrade.
 
-- **Direct build** — Check published releases manually. Review the new source, verify the archive checksum, then repeat the build steps above in a new directory. To uninstall, remove your copy of `.build/FLOW.app`.
+- **Direct build** — Check published releases on GitHub or with **Settings → General → Updates**. Launch checks are off until you turn them on. Review the new source, verify the archive checksum, then repeat the build steps above in a new directory. To uninstall, remove your copy of `.build/FLOW.app`.
 - **Homebrew source formula** — If you installed through the tap, run `brew upgrade flow-macos-source` and reopen with `flow-macos`. To uninstall, run `brew uninstall flow-macos-source`.
 
 Local settings and any earlier reports live in `~/Library/Application Support/local.flow.studio/`. Keep this folder for upgrades and recovery. Deleting it discards these files.
 
 ## Release policy
 
-The planned publication route is a free public GitHub source release and an optional Homebrew tap that compiles this source on the user's Mac. There is no Mac App Store submission, paid membership requirement for source publication, or hosted service dependency. A source snapshot is a private rehearsal until the owner approves a license and the public release. Redistribution rights depend on the license included with the released version.
+FLOW is published as a free public GitHub release under the MIT license, with this source, an app that is ready to open, and checksums. The app is not notarized by Apple. A Homebrew tap that compiles this source on the user's Mac is optional and not published yet. There is no Mac App Store submission, paid membership requirement for source publication, or hosted service dependency.
 
 The draft archive includes the Swift package, tests, helper, build script, artwork, this guide and applicable root license and notice files. Personal reports, repository history, the full lab, build outputs and private release material are excluded. The package contains a relative source link to the shared pointer implementation. Use an archive extractor that preserves symbolic links.
 
@@ -45,4 +45,4 @@ The draft archive includes the Swift package, tests, helper, build script, artwo
 1. Review the source, notices, artwork rights and license. Verify the archive against its recorded commit and the SHA-256 file. A checksum alone cannot establish publisher identity.
 2. Rebuild and run the tests on the supported Macs. Qualify gestures, device changes, permissions, upgrades, recovery and uninstall.
 3. Check the generated formula against the exact version and asset, then exercise installation, upgrade and removal through a clean test tap. Test the launcher and confirm the previous user's settings survive.
-4. Publish only the reviewed source snapshot and approved release files. Keep private Git history and local diagnostic files out of the public repository.
+4. Publish only the reviewed source snapshot and approved release files. Keep local diagnostic files out of the repository.

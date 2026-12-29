@@ -1,12 +1,13 @@
 # FLOW release preparation
 
-These commands build a local evaluation candidate or inspect an already signed candidate. They never launch FLOW, upload a package, submit a notarization request, or use a Developer ID private key. The current Swift package has no external dependencies. Run from the FLOW project root with the macOS toolchain installed.
+These commands build a local evaluation candidate or inspect an already signed candidate. They never launch FLOW or use a Developer ID private key. Only `notarize-release.sh` without `--dry-run` sends anything to Apple. The current Swift package has no external dependencies. Run from the FLOW project root with the macOS toolchain installed.
 
 ## Rehearse locally
 
 ```sh
 ./Scripts/prepare-release.sh --dry-run
 ./Scripts/test-prepare-release.sh
+./Scripts/test-notarize-release.sh
 ```
 
 The dry run builds from a fresh snapshot in a new `.build/releases/prepare.*` directory. It reuses the development packaging script in that isolated directory. The app and helper receive ad hoc signatures and hardened runtime checks. Your installed app and regular `.build/FLOW.app` remain untouched.
@@ -41,10 +42,31 @@ After separate authorization, the operator signs the helper first and then the o
 ./Scripts/prepare-release.sh --check-signed "/absolute/path/to/FLOW.app"
 ```
 
-This checks code integrity, the expected bundle metadata and artwork, the exact certificate and team on both code objects, and the native signature’s hardened runtime and timestamp. The certificate requirement covers all architectures. The existing release preflight checks runtime, team and local notarization evidence per slice. Run it through the following command after separately authorized notarization and stapling.
+This checks code integrity, the expected bundle metadata and artwork, the exact certificate and team on both code objects, and the native signature’s hardened runtime and timestamp. The certificate requirement covers all architectures. The existing release preflight checks runtime, team and local notarization evidence per slice. The notarization step below runs it at the end. To repeat it on a stapled app
 
 ```sh
 ./Scripts/prepare-release.sh --verify "/absolute/path/to/FLOW.app"
 ```
 
+## Notarize and staple
+
+This needs an Apple Developer Program membership. Save the credentials once in the keychain under a name of your choice. The tool asks for them, so they stay out of the command line and shell history.
+
+```sh
+xcrun notarytool store-credentials flow-notary
+```
+
+Keep the release environment values set, rehearse, then submit the signed app.
+
+```sh
+./Scripts/notarize-release.sh --dry-run --profile flow-notary "/absolute/path/to/FLOW.app"
+./Scripts/notarize-release.sh --profile flow-notary "/absolute/path/to/FLOW.app"
+```
+
+The dry run checks the signature and builds the archive, then removes it. It contacts nobody and does not test the keychain profile. The real run uploads a ZIP of the app to Apple and waits up to an hour. It staples only when Apple reports **Accepted** and the app is unchanged, then checks the ticket with `stapler`, Gatekeeper with `spctl` and the release preflight. The result, Apple's log and the before and after hashes stay in `.build/notarize/submit.*`. After a timeout, use the printed submission ID to check the result. Package the stapled app with `prepare-homebrew.sh`, because the submitted ZIP has no ticket.
+
 A failed check blocks distribution. Offline checks cannot establish current revocation status, ticket stapling on the final distribution container, Gatekeeper acceptance, or a successful clean install and upgrade. Validate the exact final artifact on supported Macs, review permissions and the [private API release conditions](Physical-Trackpad-Edges.md), and retain the hardware and usability evidence from the [launch checklist](Launch-Features.md).
+
+## Continuous integration
+
+[ci.yml](../../.github/workflows/ci.yml) builds, tests and packages an ad hoc app on pushes to main and on pull requests. It has read-only access and no secrets. It does not sign, notarize, publish or download the test recordings. Hardware checks, the recorded corpus, the source release rehearsal and Homebrew checks still run locally with the scripts above and `verify-local.sh`.

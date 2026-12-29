@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    # Package.swift needs Swift 6.0 or later and an Apple silicon Mac on macOS 15 or later.
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+      - name: Build app and tests
+        run: swift build --build-tests
+      - name: Tests
+        run: swift test --skip-build
+      # These use simulated contacts and fake tools. No trackpad, signing identity or network data.
+      - name: Contact helper
+        run: ./Scripts/test-observation.sh
+      - name: Turn shapes
+        run: bash Scripts/check-turn-curves.sh
+      - name: Decision benchmark
+        run: ./Scripts/check-latency.sh
+      - name: Offscreen pad
+        run: ./Scripts/check-desktop.sh --offscreen-pad
+      - name: Simulated sessions
+        run: |
+          ./Scripts/check-desktop.sh --offscreen-sessions
+          ./Scripts/test-session-results.sh
+      - name: Ad hoc app bundle
+        run: ./Scripts/build.sh
+      - name: Release staging refuses unsigned builds
+        run: |
+          ./Scripts/test-prepare-release.sh
+          ./Scripts/test-notarize-release.sh

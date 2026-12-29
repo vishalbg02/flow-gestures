@@ -49,9 +49,9 @@ struct WindowModeButton: View {
     var body: some View {
         Button { mode.toggle() } label: {
             Image(systemName:mode.full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                .font(.system(size:15,weight:.medium)).frame(width:30,height:32).contentShape(Rectangle())
+                .font(.system(size:13,weight:.semibold))
         }
-        .buttonStyle(.plain).help(mode.title).accessibilityLabel(mode.title)
+        .buttonStyle(CutIconButton()).help(mode.title).accessibilityLabel(mode.title)
         .accessibilityIdentifier("flow.window.fullscreen")
         .background(DashboardWindow(mode:mode).allowsHitTesting(false))
         .onReceive(NotificationCenter.default.publisher(for:NSWindow.didEnterFullScreenNotification)) {

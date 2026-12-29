@@ -161,8 +161,12 @@ final class NativeLayoutTests: XCTestCase {
     func testNativeResources() async {
         await MainActor.run {
             #if DEBUG
-            XCTAssertEqual(Brand.menu.size,NSSize(width:18,height:18))
-            XCTAssertFalse(Brand.menu.isTemplate)
+            for state in MenuMark.allCases {
+                XCTAssertEqual(state.image.size,NSSize(width:state.width,height:18))
+                XCTAssertTrue(state.image.isTemplate)
+                XCTAssertEqual(Set(state.image.representations.map(\.pixelsHigh)),[18,36])
+            }
+            XCTAssertEqual(Set(MenuMark.allCases.map(\.label)).count,3)
             XCTAssertFalse(Brand.icon.isTemplate)
             XCTAssertGreaterThan(Brand.logo.size.width,1000)
             XCTAssertEqual(Brand.wordmark.size.width/Brand.wordmark.size.height,950/264,accuracy:0.02)

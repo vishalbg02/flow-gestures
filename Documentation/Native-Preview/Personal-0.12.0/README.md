@@ -1,6 +1,6 @@
 # FLOW 0.12.0
 
-24 December 2026 · Build 26 · Apple silicon · macOS 27.2.1 · [Source](https://github.com/vishalbg02/flow-macos/commit/1acfa4076db1d1c5f5facb1c2ca4745060ccd883)
+24 December 2026 · Build 26 · Apple silicon · macOS 27.2.1 · [Source](https://github.com/vishalbg02/flow-gestures/commit/1acfa4076db1d1c5f5facb1c2ca4745060ccd883)
 
 ## Start with your trackpad
 

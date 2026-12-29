@@ -96,7 +96,9 @@ final class ProfileReviewTests: XCTestCase {
             XCTAssertEqual(preset.draft(in:draft),draft)
             XCTAssertFalse(draft.shortcut)
             for (key,action) in preset.template.bindings {
-                XCTAssertEqual(draft.resolve(key,app:preset.template.id).action,action)
+                let match = draft.resolve(key,app:preset.template.id)
+                XCTAssertEqual(match.action,action)
+                if action.needsDetail { XCTAssertNotNil(match.detail?.forward) }
                 if Studio.edges.contains(key), action != .off {
                     XCTAssertEqual(draft.tuning(for:key,app:preset.template.id).key,.option)
                     let mode = draft.tuning(for:key,app:preset.template.id)
@@ -159,17 +161,90 @@ final class ProfileReviewTests: XCTestCase {
         XCTAssertNotNil(ProfilePreset.gaming(excluding:Tool("Music","com.apple.Music"),in:base))
     }
 
-    func testPresentationRetainsOnlyManualToolsAndPreservesExclusion() throws {
+    func testPresentationKeepsOnlySlidesMicrophoneAndManualToolsAndPreservesExclusion() throws {
         let app = ProfilePreset.presentation.template.id
         var base = ProfilePreset.presentation.draft(in:Config())
+        let kept: [Trigger:Action] = [.bottom:.keys,.corner:.mic,.shortcut:.tools]
         for trigger in Trigger.allCases {
-            XCTAssertEqual(base.resolve(trigger,app:app).action,trigger == .shortcut ? .tools : .off)
+            XCTAssertEqual(base.resolve(trigger,app:app).action,kept[trigger] ?? .off)
         }
         let i = try XCTUnwrap(base.profiles.firstIndex { $0.id == app })
         base.profiles[i].excluded = true
         let draft = ProfilePreset.presentation.draft(in:base)
         XCTAssertEqual(draft.resolve(.shortcut,app:app).action,.off)
         XCTAssertEqual(draft.impacts(comparedTo:base).first { $0.id == app }?.status,"Excluded")
+    }
+
+    func testEveryPresetAppIsValidAndListsEachKeyPressForReview() {
+        XCTAssertEqual(Set(ProfilePreset.allCases.flatMap(\.apps).map(\.target)).count,ProfilePreset.allCases.flatMap(\.apps).count)
+        for base in [Config(),.factory,.personal] {
+            for preset in ProfilePreset.allCases {
+                for app in preset.apps {
+                    let draft = preset.draft(in:base,app:app)
+                    XCTAssertNil(draft.error,app.target)
+                    XCTAssertEqual(draft.impacts(comparedTo:base).filter(\.changed).map(\.id),[app.target])
+                    let sample = preset.template(for:app)
+                    let keys = Trigger.allCases.filter { sample.bindings[$0] == .keys }
+                    XCTAssertEqual(Set(sample.details.map { Array($0.keys) } ?? []),Set(keys))
+                    XCTAssertEqual(draft.addedShortcuts(comparedTo:base).count,keys.count,app.target)
+                    for trigger in keys {
+                        let detail = draft.resolve(trigger,app:app.target).detail
+                        XCTAssertEqual(detail,sample.details?[trigger])
+                        XCTAssertEqual(detail?.backward == nil,trigger.doubleTap)
+                        // Letters and symbols move between keyboard layouts.
+                        for stroke in [detail?.forward,detail?.backward].compactMap({ $0 }) {
+                            XCTAssertTrue([49,116,121,123,124,125,126].contains(stroke.code))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testPresetLeavesOtherSettingsAloneAndReplacesOnlyItsOwnGestures() throws {
+        for preset in ProfilePreset.allCases {
+            for app in preset.apps {
+                var base = Config()
+                base.width = 0.16; base.reverse = true; base.haptics = true; base.shortcut = true
+                base.setDetail(ActionDetail(forward:KeyStroke(36)),for:.corner,app:"*")
+                if !base.profiles.contains(where:{ $0.id == app.target }) {
+                    base.profiles.append(Profile(app.target,"My name",base.profiles[0].tools))
+                }
+                let i = try XCTUnwrap(base.profiles.firstIndex { $0.id == app.target })
+                for trigger in Trigger.allCases where trigger != .shortcut {
+                    base.profiles[i].bindings[trigger] = .keys
+                    base.setDetail(ActionDetail(forward:KeyStroke(53)),for:trigger,app:app.target)
+                }
+                let sample = preset.template(for:app), draft = preset.draft(in:base,app:app)
+                XCTAssertNil(draft.error)
+                let new = draft.profiles[i], old = base.profiles[i]
+                XCTAssertEqual(new.name,old.name)
+                for trigger in Trigger.allCases {
+                    if let action = sample.bindings[trigger] {
+                        XCTAssertEqual(new.bindings[trigger],action)
+                        XCTAssertEqual(new.details?[trigger],sample.details?[trigger])
+                    } else {
+                        XCTAssertEqual(new.bindings[trigger],old.bindings[trigger])
+                        XCTAssertEqual(new.details?[trigger],old.details?[trigger])
+                        XCTAssertEqual(new.tuning?[trigger],old.tuning?[trigger])
+                    }
+                }
+                var rest = draft
+                rest.profiles[i] = old
+                XCTAssertEqual(rest,base)
+            }
+        }
+    }
+
+    func testEditingStepsFramesAndPremiereKeepsItsOwnZoom() {
+        let editing = ProfilePreset.editing
+        for app in editing.apps {
+            let draft = editing.draft(in:Config(),app:app)
+            let step = draft.resolve(.bottom,app:app.target).detail
+            XCTAssertEqual(step?.caption,"→ / ←")
+            XCTAssertEqual(draft.resolve(.media,app:app.target).detail?.caption,"Space")
+            XCTAssertEqual(draft.resolve(.right,app:app.target).action,app.title.hasPrefix("Premiere") ? .volume : .zoom)
+        }
     }
 
     func testInheritedAndOverriddenActionsCompareWithRuntime() throws {
@@ -338,16 +413,15 @@ final class ProfileReviewTests: XCTestCase {
         XCTAssertEqual(off.warnings(for:row(.right),in:draft).count,2)
         XCTAssertTrue(off.warnings(for:row(.shortcut),in:draft).isEmpty)
         XCTAssertTrue(off.warnings(for:row(.corner,"com.apple.Safari"),in:draft).isEmpty)
-        draft.profiles[0].bindings[.right] = .zoom
+        draft.profiles[0].bindings[.right] = .keys
         XCTAssertEqual(local.warnings(for:row(.right),in:draft).count,1)
     }
 
-    func testGeometryOnlyImportWarnsAboutUnreachableRightEdgeEvenWithCornerOff() throws {
+    func testGeometryOnlyImportWarnsWhenACornerTapCoversTheRightEdge() throws {
         let old = Config()
         var draft = old
         draft.start = 0.8
         draft.width = 0.2
-        draft.profiles[0].bindings[.corner] = .off
         XCTAssertNil(draft.error)
         let local = RuleReadiness(helper:true,display:true,playback:true,sound:.volumeAndMute)
         let impact = try XCTUnwrap(draft.impacts(comparedTo:old).first { $0.id == "com.apple.finder" })
@@ -357,6 +431,9 @@ final class ProfileReviewTests: XCTestCase {
         XCTAssertEqual(local.warnings(for:right,in:draft).count,1)
         let left = try XCTUnwrap(impact.rows.first { $0.trigger == .left })
         XCTAssertTrue(local.warnings(for:left,in:draft).isEmpty)
+        var free = draft
+        free.profiles[0].bindings[.corner] = .off
+        XCTAssertTrue(local.warnings(for:right,in:free).isEmpty)
         draft.start = 0.6
         XCTAssertTrue(local.warnings(for:right,in:draft).isEmpty)
     }

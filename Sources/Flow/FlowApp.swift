@@ -3,6 +3,7 @@ import FlowCore
 
 @main
 struct FlowApp: App {
+    @NSApplicationDelegateAdaptor(QuitGuard.self) private var quitGuard
     @StateObject private var model = Workspace(initialConfig:.personal)
     @Environment(\.scenePhase) private var phase
     @Environment(\.openWindow) private var openWindow
@@ -41,8 +42,8 @@ struct FlowApp: App {
             MenuContent(session:model.runtime).environmentObject(model)
                 .preferredColorScheme(model.dark ? .dark:.light)
         } label: {
-            if model.paused { Image(systemName:"pause.circle").accessibilityLabel("FLOW paused") }
-            else { Image(nsImage:Brand.menu).renderingMode(.original).accessibilityLabel("FLOW") }
+            let mark = MenuMark(live:model.live,paused:model.paused)
+            Image(nsImage:mark.image).renderingMode(.template).accessibilityLabel(mark.label)
         }
         .menuBarExtraStyle(.window)
         .onChange(of:phase,initial:true) { _,_ in

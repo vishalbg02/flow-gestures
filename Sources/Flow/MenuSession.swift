@@ -40,27 +40,31 @@ struct MenuSession: Equatable {
         guard m.config.profiles.first(where: { $0.id == app })?.excluded != true,
               m.pinned == nil || m.config.profiles.contains(where: { $0.id == m.pinned && !$0.excluded }) else { return nil }
         return Self(config:m.config,app:app,pin:m.pinned,sound:m.sound.enabled ? m.sound.current:nil,
-                    display:m.light?.display,playback:playback,stabilize:m.stabilize,page:m.page)
+                    display:m.sessionDisplay,playback:playback,stabilize:m.stabilize,page:m.page)
     }
 
     static let triggers = Trigger.allCases.filter { $0 != .shortcut }
     var routes: [LiveRoute] {
         Self.triggers.map { LiveRoute($0,config:config,app:app,pinned:pin,soundEnabled:sound != nil) }
+            .filter { !Trigger.optional.contains($0.trigger) || $0.match.action != .off }
     }
-    static func issue(_ action: Action, sound: Bool, display: Bool, playback: Bool) -> String? {
+    static func issue(_ action: Action, sound: Bool, display: Bool, playback: Bool,
+                      access: Bool = SystemAccess.trusted()) -> String? {
         switch action {
         case .volume, .mute: sound ? nil : "Sound off"
         case .brightness: display ? nil : "No display control"
-        case .play, .tracks: playback ? nil : "Player unavailable"
-        case .zoom: "Unavailable"
+        case .play, .tracks, .seek, .next, .previous: playback ? nil : "Player unavailable"
+        case .keylight: KeyboardLight.available ? nil : "No adjustable keyboard"
+        case .micLevel: MicrophoneLevel.available ? nil : "No adjustable microphone"
+        case .warmth: ScreenWarmth.available ? nil : "Not available on this Mac"
         case .off: "Off"
-        case .tools: nil
+        default: action.needsAccess && !access ? "Needs permission in System Settings":nil
         }
     }
     var scope: SessionScope {
         SessionScope(config:config,pin:pin,sound:sound,display:display,playback:playback,stabilize:stabilize)
     }
-    func issue(_ route: LiveRoute) -> String? { scope.issue(route.match.action) }
+    func issue(_ route: LiveRoute) -> String? { scope.issue(route.match) }
     var effectiveProfile:String {
         pin ?? config.profiles.first { $0.id == app }?.id ?? "*"
     }
@@ -82,7 +86,6 @@ struct MenuSession: Equatable {
 }
 
 struct MenuSessionReview: View {
-    @Environment(\.colorScheme) private var scheme
     let plan: MenuSession
     let inventory: HardwareInventory?
     let current: Bool
@@ -91,8 +94,8 @@ struct MenuSessionReview: View {
     private var ready:Bool { current && plan.hasAction && inventory?.usable == true }
     var body:some View {
         VStack(alignment:.leading,spacing:13) {
-            Text("Turn on gestures?").font(.title3.weight(.semibold))
-            Text("FLOW reads your built-in trackpad in Controls and other apps. Stop gestures here or quit FLOW at any time.")
+            Text("Turn on gestures?").font(Ink.title(16)).accessibilityAddTraits(.isHeader)
+            Text("FLOW reads your trackpad in Controls and other apps. Stop gestures here or quit FLOW at any time.")
                 .fixedSize(horizontal:false,vertical:true)
             if !current {
                 Label("The active app or settings changed. Cancel and try again.",systemImage:"arrow.clockwise")
@@ -102,14 +105,19 @@ struct MenuSessionReview: View {
                 if inventory.usable {
                     Text(plan.scope.effectSummary)
                     if plan.scope.hasStraightSlides {
-                        Label("Straight slides may respond to ordinary pointing.",systemImage:"exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                        Label("Straight slides may respond to ordinary pointing.",systemImage:"exclamationmark.triangle.fill")
+                            .fontWeight(.semibold)
                     }
                     if plan.stabilize { Label("Pointer stabilization is on",systemImage:"cursorarrow") }
                 } else { Label(inventory.summary,systemImage:"info.circle") }
-            } else { ProgressView("Connecting to your trackpad…").controlSize(.small) }
+            } else {
+                HStack(spacing:9) {
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
+                    Text("Connecting to your trackpad…")
+                }
+            }
             HStack {
-                Button("Controls",action:controls).foregroundStyle(Color.accentColor)
+                Button("Controls",action:controls).buttonStyle(.quiet)
                     .help("Open FLOW to review your controls before starting.")
                 Spacer()
                 Button("Turn on",action:confirm).buttonStyle(PrimaryButton()).disabled(!ready)

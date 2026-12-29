@@ -101,37 +101,37 @@ struct DraftResultsView:View {
         case .absent: EmptyView()
         case .unreadable:
             Label("Couldn’t read the last saved practice counts.",systemImage:"exclamationmark.triangle")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.soft)
         case .saved(let summary):
             Card {
                 DisclosureGroup(isExpanded:$expanded) {
                     VStack(alignment:.leading,spacing:10) {
                         ForEach(summary.rows) { row in
-                            Divider()
+                            PaperLine()
                             HStack(alignment:.firstTextBaseline) {
                                 VStack(alignment:.leading,spacing:3) {
                                     Text(row.edge.rawValue + " · " + row.direction)
-                                    Text(row.method).font(.caption).foregroundStyle(.secondary)
+                                    Text(row.method).font(.caption).foregroundStyle(.soft)
                                 }.frame(width:150,alignment:.leading)
-                                Text(row.detail).foregroundStyle(.secondary)
+                                Text(row.detail).foregroundStyle(.soft)
                                     .fixedSize(horizontal:false,vertical:true)
                                 Spacer()
                                 Text(row.attempts == 1 ? "1 try" : "\(row.attempts) tries").monospacedDigit()
                             }
                         }
                         Text("Counts reflect the last saved practice. Your current rules may differ.")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(.soft)
                     }.padding(.top,6)
                 } label: {
                     VStack(alignment:.leading,spacing:6) {
                         Label("Last saved practice",systemImage:"hand.draw").font(.headline)
                         Text("FLOW \(summary.version)  ·  \(summary.completed.formatted())")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(.soft)
                         Text("\(summary.firstTries) of \(summary.rows.count) directions on the first try  ·  \(summary.attempts) attempts")
                             .monospacedDigit().fixedSize(horizontal:false,vertical:true)
                     }
                 }
-            }
+            }.disclosureGroupStyle(PaperDisclosure())
         }
     }
 }

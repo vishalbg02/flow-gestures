@@ -91,7 +91,7 @@ private struct Results {
     var bottomActions = 0, bottomPreviews = 0
     var sources = [String:Int]()
     var intended = 0, negative = 0, interruptions = 0, contextChanges = 0
-    var positive = 0, reversed = 0, reversals = 0
+    var positive = 0, reversed = 0, reversals = 0, slanted = 0
 
     // Preserve all recorded contacts, timestamps, buttons, releases and EOF.
     // No lift is inserted at a partial EOF. Held modifiers predate the trace.
@@ -171,6 +171,17 @@ private struct Results {
                 try require(i == path.count-1 && f.count == 0 && observed == nil,"Early or duplicate proposal at " + label)
                 observed = result
             }
+        }
+        // A turn that barely leaves the edge is also a slightly slanted slide.
+        // Straight top and bottom slides accept about 5.5 mm, like the sides.
+        // Such a match still needs its key, the right edge and the right direction.
+        if observed != nil, !active, !tuning.usesTurn, !edge.vertical, tuning.key != nil, !extra, changeTo == nil {
+            let first = path.first { $0.count == 1 }
+            let slant = path.filter { $0.count == 1 }.map { abs($0.y-(first?.y ?? 0)) }.max() ?? 1
+            try require(slant <= 0.072 && router.matched == edge && (router.travel > 0) == direction,
+                        "Unexpected slanted slide at " + label + " • \(slant)")
+            slanted += 1
+            return
         }
         if !expected {
             try require(observed == nil,"Unexpected proposal at " + label)
@@ -291,6 +302,7 @@ private struct Results {
                 print("  \(source): \(totals.sources[source,default:0])")
             }
             print("\(title) • transformed controls: \(totals.intended) correct on lift (\(totals.positive) up/right, \(totals.reversed) down/left), \(totals.interruptions) extra contacts blocked, \(totals.contextChanges) app changes blocked, \(totals.negative) unassigned turn paths blocked")
+            if totals.slanted > 0 { print("  Slanted straight slides accepted: \(totals.slanted)") }
             if totals.reversals > 0 { print("  Full reversals blocked: \(totals.reversals)") }
             let enabled = config.profiles.reduce(0) { count, profile in
                 count + Studio.edges.filter { edge in

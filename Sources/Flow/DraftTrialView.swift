@@ -71,24 +71,23 @@ struct DraftTrialView:View {
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
             HStack {
-                Label("Try without saving",systemImage:"hand.draw").font(.title2.bold())
+                Text("Try without saving").font(Ink.title(20)).accessibilityAddTraits(.isHeader)
                 if proposal.changed.count > 1 {
-                    Text("\(session.trialResults.count) of \(proposal.changed.count) edges").foregroundStyle(.secondary).monospacedDigit()
+                    Text("\(session.trialResults.count) of \(proposal.changed.count) edges").foregroundStyle(.soft).monospacedDigit()
                 }
                 Spacer()
-                Button("Close") { session.stop(); dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Close") { session.stop(); dismiss() }.buttonStyle(.quiet).keyboardShortcut(.cancelAction)
             }
-            Picker("Edge",selection:Binding(get:{edge},set:{selected = $0; started = nil})) {
-                ForEach(proposal.changed) { edge in Text((session.trialResults[edge] == nil ? "":"✓ ") + edge.rawValue).tag(edge) }
-            }.labelsHidden().pickerStyle(.segmented).disabled(session.running)
+            CutTabs("Edge",proposal.changed.map { ($0,(session.trialResults[$0] == nil ? "":"✓ ") + $0.rawValue) },
+                    selection:Binding(get:{edge},set:{selected = $0; started = nil})).disabled(session.running)
             VStack(alignment:.leading,spacing:16) {
                 HStack {
-                    Text(done ? "Both turns worked" : "Slide \(inward), then \(direction)").font(.title.bold())
+                    Text(done ? "Both turns worked" : "Slide \(inward), then \(direction)").font(Ink.title(21))
                     Spacer()
                     if let keyCue {
                         Label(keyCue,systemImage:"keyboard").font(.callout.bold())
                             .padding(.horizontal,10).padding(.vertical,5)
-                            .background(.cyan.opacity(0.20),in:Capsule())
+                            .background(.primary.opacity(0.09),in:Cut(radius:6))
                     }
                     if !done { Text(positive ? "1 of 2":"2 of 2").monospacedDigit() }
                 }
@@ -108,13 +107,13 @@ struct DraftTrialView:View {
                         }
                     }
                 }.font(.body.weight(.medium)).fixedSize(horizontal:false,vertical:true)
-                Divider().overlay(.white.opacity(0.2))
+                PaperLine()
                 HStack {
                     Text(hint).font(.headline).fixedSize(horizontal:false,vertical:true)
                     Spacer()
                     if session.running {
                         if session.pausedForReading { Button("Resume") { session.resumeReading() }.buttonStyle(PrimaryButton()) }
-                        Button("Stop") { session.stop() }.controlSize(.large)
+                        Button("Stop") { session.stop() }.buttonStyle(.quiet)
                     } else if done {
                         if let nextEdge {
                             Button("Next edge") { selected = nextEdge; started = nil }
@@ -136,12 +135,11 @@ struct DraftTrialView:View {
                         }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
                     }
                 }.frame(minHeight:44)
-            }.padding(20).foregroundStyle(.white).background(LinearGradient(colors:[Color(rgb:0x0a1a34),Color(rgb:0x103d65)],
-                startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:18))
+            }.padding(20).background(FlowSurface(radius:16))
             Label(done && nextEdge == nil ? "Saved locally with version, date, edges, activation methods, tries and retry reasons. Settings stay the same." :
                   "Practice only. Actions and pointer filtering are off. Close to discard.",systemImage:"checkmark.shield")
-                .font(.callout).foregroundStyle(.secondary)
-        }.padding(22).frame(width:604)
+                .font(.callout).foregroundStyle(.soft)
+        }.padding(22).frame(width:604).background(FlowCanvas())
         .onDisappear { session.dismissDraftPractice() }
     }
 }
@@ -162,13 +160,12 @@ private struct DraftPad:View {
         let point = session.point ?? CGPoint(x:sample.x,y:1-sample.y)
         let lift = session.point == nil ? i == path.count-1 : session.turnCue == .lift
         let turn = session.point == nil ? i >= 12 : session.turnCue == .vertical
-        let color:Color = lift || turn ? .green : session.turnCue == .retry && session.point != nil ? .orange:.cyan
+        let color:Color = lift || turn ? Ink.cyan : session.turnCue == .retry && session.point != nil ? Ink.amber:Ink.azure
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             let end = path[path.count-1]
             ZStack {
-                RoundedRectangle(cornerRadius:15).fill(.white.opacity(0.12))
-                    .overlay(RoundedRectangle(cornerRadius:15).stroke(.white.opacity(0.5)))
+                RoundedRectangle(cornerRadius:12,style:.continuous).fill(PaperPad.fill)
                 Path { p in
                     p.move(to:CGPoint(x:path[0].x*w,y:(1-path[0].y)*h))
                     for f in path.dropFirst() { p.addLine(to:CGPoint(x:f.x*w,y:(1-f.y)*h)) }
@@ -176,16 +173,16 @@ private struct DraftPad:View {
                 Image(systemName:edge.vertical ? (positive ? "chevron.up":"chevron.down") : (positive ? "chevron.right":"chevron.left"))
                     .font(.headline.bold()).position(x:end.x*w,y:(1-end.y)*h)
                 let bend = path[12]
-                Circle().stroke(.green,lineWidth:2).frame(width:11,height:11)
+                Circle().stroke(Ink.cyan,lineWidth:2).frame(width:11,height:11)
                     .position(x:bend.x*w,y:(1-bend.y)*h)
-                Circle().stroke(.cyan,lineWidth:2).frame(width:14,height:14)
+                Circle().stroke(Ink.azure,lineWidth:2).frame(width:14,height:14)
                     .position(x:path[0].x*w,y:(1-path[0].y)*h)
                 Circle().fill(color).frame(width:lift ? 25:16,height:lift ? 25:16)
                     .overlay(Circle().stroke(.white,lineWidth:2))
                     .overlay { if lift { Image(systemName:"checkmark").font(.headline.bold()) } }
                     .position(x:w*point.x,y:h*point.y)
             }
-        }.accessibilityHidden(true)
+        }.foregroundStyle(.white).accessibilityHidden(true)
         .task(id:"\(edge)-\(positive)-\(showDemo)") {
             step = 0
             guard showDemo else { return }

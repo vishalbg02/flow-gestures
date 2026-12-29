@@ -39,7 +39,7 @@ final class ActivationReviewTests: XCTestCase {
         XCTAssertTrue(ActivationReview.compare(config,edge:.right,app:config.profiles[3].id).isEmpty)
         XCTAssertTrue(ActivationReview.compare(config,edge:.corner,app:"*").isEmpty)
         XCTAssertTrue(ActivationReview.compare(config,edge:.right,app:"missing").isEmpty)
-        config.update(.left,app:"*",action:.zoom)
+        config.update(.left,app:"*",action:.keys)
         XCTAssertTrue(ActivationReview.compare(config,edge:.left,app:"*").isEmpty)
         let top = ActivationReview.compare(config,edge:.top,app:"*")
         XCTAssertFalse(top.contains { $0.tuning.holdMS != nil || ($0.tuning.usesTurn && $0.tuning.key != .option) })

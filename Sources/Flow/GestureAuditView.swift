@@ -41,7 +41,7 @@ struct GestureAuditView: View {
                 .disabled(!m.canTryAuditDraft)
             }
             Button("Everyday use test · 30 minutes",systemImage:"timer") { m.showEveryday() }
-                .controlSize(.large)
+                .buttonStyle(.quiet)
                 .disabled(!m.canTryAuditDraft || m.sound.pending || m.volumeStrip.visible)
             EverydayHistoryView(history:history,config:m.config)
             DraftResultsView(report:lastPractice)
@@ -55,7 +55,7 @@ struct GestureAuditView: View {
                     metric("Intended matches",reports.map(\.matched).reduce(0,+),reports.map(\.intended).reduce(0,+))
                     Divider().frame(height:44)
                     metric("Unintended matches",reports.map(\.collisions).reduce(0,+),reports.map(\.ordinary).reduce(0,+))
-                }.padding(20).foregroundStyle(.white).background(LinearGradient(colors:[Color(rgb:0x0b182d),Color(rgb:0x133c61)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:18))
+                }.padding(20).background(FlowSurface(radius:16))
                 if source == snapshot { SequenceResults(result:sequence) }
                 if let candidate, source == snapshot {
                     Card {
@@ -76,7 +76,7 @@ struct GestureAuditView: View {
                                     })) {
                                         Text(candidate.draft.tuning(for:edge,app:"*").caption).tag(false)
                                         Text("Center turn · No key").tag(true)
-                                    }.labelsHidden().frame(maxWidth:210).disabled(!chosen.contains(.bottom))
+                                    }.labelsHidden().fixedSize().paperMenu().disabled(!chosen.contains(.bottom))
                                 } else {
                                     Text(candidate.draft.tuning(for:edge,app:"*").caption)
                                 }
@@ -93,7 +93,7 @@ struct GestureAuditView: View {
                             else if calculating { Text("Checking your selection across apps…") }
                             else { Text("This selection did not pass the comparison. Choose a different combination.") }
                         }
-                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                            .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
                         HStack(spacing:14) {
                             Button("Try without saving",systemImage:"hand.draw") {
                                 guard m.canTryAuditDraft, m.config == snapshot.config else { return }
@@ -101,7 +101,7 @@ struct GestureAuditView: View {
                             }.buttonStyle(PrimaryButton())
                             Button("Review changes") {
                                 if let proposal { m.reviewAuditDraft(proposal,from:snapshot.config) }
-                            }.controlSize(.large)
+                            }.buttonStyle(.quiet)
                         }.disabled(proposal == nil || !m.canTryAuditDraft)
                     }.task(id:Selection(edges:chosen,center:centerBottom)) { [selected = chosen, center = centerBottom, reports] in
                         guard !selected.isEmpty else { return }
@@ -120,14 +120,14 @@ struct GestureAuditView: View {
                 HStack {
                     Text("\(reports.count) profiles").font(.headline)
                     Spacer()
-                    Toggle("Only show issues (\(review.count))",isOn:$reviewOnly).toggleStyle(.switch)
+                    Toggle("Only show issues (\(review.count))",isOn:$reviewOnly).toggleStyle(CutToggle())
                 }
                 if reviewOnly && review.isEmpty { Text("No issues in these examples.") }
                 ForEach(reviewOnly ? review:reports) { app in
                     Card {
                         DisclosureGroup(isExpanded:Binding(get:{open == app.id},set:{ open = $0 ? app.id:nil })) {
                             ForEach(app.rows) { row in
-                                Divider()
+                                PaperLine()
                                 detail(row,app:app)
                             }
                         } label: {
@@ -136,16 +136,16 @@ struct GestureAuditView: View {
                                 Spacer()
                                 let issues = app.rows.filter(\.needsReview).count
                                 if issues > 0 {
-                                    Label("Review \(issues)",systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
+                                    Label("Review \(issues)",systemImage:"exclamationmark.triangle").foregroundStyle(.warning)
                                 } else {
-                                    Text(app.intended == 0 ? "All off" : "No issues found").foregroundStyle(.secondary)
+                                    Text(app.intended == 0 ? "All off" : "No issues found").foregroundStyle(.soft)
                                 }
                             }
-                        }
+                        }.disclosureGroupStyle(PaperDisclosure())
                     }
                 }
                 Text("Each active edge gets two slides and six other movements. Double taps get one pair and five other examples. The simulation assumes sound, display and playback controls are available. It cannot predict everyday accuracy.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
             }
         }
         .onChange(of:m.showingEveryday,initial:true) { _,showing in
@@ -194,19 +194,19 @@ struct GestureAuditView: View {
     }
     private func metric(_ name:String,_ value:Int,_ total:Int) -> some View {
         VStack(alignment:.leading,spacing:6) {
-            Text(name).font(.headline).foregroundStyle(.cyan)
-            Text(total == 0 ? "No active rules" : "\(value) of \(total)").font(.title.bold()).monospacedDigit()
+            Text(name).font(.headline).foregroundStyle(.ink)
+            Text(total == 0 ? "No active rules" : "\(value) of \(total)").font(Ink.title(25)).monospacedDigit()
         }.frame(maxWidth:.infinity,alignment:.leading)
     }
     private func detail(_ row:GestureAudit.Row,app:GestureAudit) -> some View {
         HStack(alignment:.center) {
             VStack(alignment:.leading,spacing:5) {
                 Text(row.id.rawValue+" · "+row.action.rawValue).font(.headline)
-                Text(row.rule).foregroundStyle(.secondary)
-                if row.action == .zoom { Text("Zoom is preview only.").foregroundStyle(.orange) }
-                if !row.misses.isEmpty { Text("Missed " + row.misses.joined(separator:", ")).foregroundStyle(.orange) }
+                Text(row.rule).foregroundStyle(.soft)
+                if row.action.needsDetail && row.intended == 0 { Text("Choose what this gesture runs first.").foregroundStyle(.warning) }
+                if !row.misses.isEmpty { Text("Missed " + row.misses.joined(separator:", ")).foregroundStyle(.warning) }
                 if !row.collisions.isEmpty {
-                    Text("Also matched " + row.collisions.joined(separator:", ")).foregroundStyle(.orange)
+                    Text("Also matched " + row.collisions.joined(separator:", ")).foregroundStyle(.warning)
                     if let draft = GestureAudit.turnDraft(m.config,app:m.pinned ?? app.id,edge:row.id) {
                         let action = draft.tuning(for:row.id,app:m.pinned ?? app.id)
                         Button("Compare “" + action.caption + "”") {
@@ -214,7 +214,7 @@ struct GestureAuditView: View {
                             m.edge = row.id
                             m.editorTab = 3
                             m.draft = draft
-                        }.buttonStyle(.link)
+                        }.buttonStyle(.quietSmall)
                     }
                 }
             }.font(.callout).fixedSize(horizontal:false,vertical:true)
@@ -225,7 +225,7 @@ struct GestureAuditView: View {
                     m.edge = row.id
                     m.guided = false
                     m.page = row.id.doubleTap ? .test:.gestures
-                }
+                }.buttonStyle(.quietSmall)
             }
         }.padding(.vertical,6)
     }

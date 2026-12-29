@@ -19,42 +19,38 @@ struct Comparison: View {
         let turn = Movement.match(frames,edge:edge,config:m.config,turn:true)
         VStack(alignment:.leading,spacing:17) {
             HStack {
-                Picker("Movement",selection:$path) {
-                    ForEach(Movement.allCases,id:\.self) { Text($0.rawValue) }
-                }.pickerStyle(.segmented).labelsHidden().frame(maxWidth:348)
+                CutTabs("Movement",Movement.allCases.map { ($0,$0.rawValue) },selection:$path)
                 Spacer()
                 Picker("Edge",selection:$m.edge) {
                     Text("Left edge").tag(Trigger.left)
                     Text("Right edge").tag(Trigger.right)
-                }.labelsHidden().frame(width:116)
-                Button(up ? "Up ↑" : "Down ↓") { up.toggle() }.frame(minWidth:62)
+                }.labelsHidden().fixedSize().paperMenu()
+                Button(up ? "Up ↑" : "Down ↓") { up.toggle() }.buttonStyle(.quiet)
             }
             HStack(spacing:24) {
                 diagram(frames).aspectRatio(1.69,contentMode:.fit).frame(minWidth:200,maxWidth:345)
                 VStack(alignment:.leading,spacing:12) {
-                    Label("SIMULATION",systemImage:"play.circle").font(.caption.bold()).tracking(1.1).foregroundStyle(.cyan)
-                    Text(path.rawValue).font(.title.bold())
-                    Text(path.explanation).fixedSize(horizontal:false,vertical:true).foregroundStyle(.white.opacity(0.88))
+                    Label("Simulation",systemImage:"play.circle").font(.callout.weight(.semibold)).foregroundStyle(.ink)
+                    Text(path.rawValue).font(Ink.title(21))
+                    Text(path.explanation).fixedSize(horizontal:false,vertical:true).foregroundStyle(.soft)
                     if !still {
                         Button("Replay",systemImage:"arrow.clockwise") { replay += 1 }.buttonStyle(PrimaryButton())
                     }
                 }.frame(minWidth:185,maxWidth:.infinity,alignment:.leading)
             }
-            .padding(23).background(LinearGradient(colors:[Color(rgb:0x0b182d),Color(rgb:0x123959)],
-                startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:21))
-            .foregroundStyle(.white)
-            Text("Same movement, two rules").font(.title3.bold())
+            .padding(23).background(FlowSurface(radius:16))
+            Text("Same movement, two rules").font(Ink.title(15))
             HStack(spacing:12) {
                 result("Slide only",straight)
                 result("Inward turn",turn)
             }
             Text("Both rules use the same simulated path without a modifier. No input is captured and no system action runs.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            Divider()
+                .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
+            PaperLine()
             HStack(spacing:12) {
                 VStack(alignment:.leading,spacing:4) {
-                    Text(m.profile.name+" • "+match.action.rawValue).font(.headline)
-                    Text(blocked ? match.reason : "Current activation • "+tune.caption).foregroundStyle(.secondary)
+                    Text(m.profile.name+" • "+match.title).font(.headline)
+                    Text(blocked ? match.reason : "Current activation • "+tune.caption).foregroundStyle(.soft)
                 }.fixedSize(horizontal:false,vertical:true)
                 Spacer()
                 if tune.usesTurn && !blocked {
@@ -66,11 +62,11 @@ struct Comparison: View {
                         m.editorTab = 3; m.draft = next
                     }.buttonStyle(PrimaryButton())
                 }
-                Button("Edit edge") { m.page = .gestures }
+                Button("Edit edge") { m.page = .gestures }.buttonStyle(.quiet)
             }
             Text(blocked ? "Enable the edge in Gestures to practice." :
                  (m.selected == "*" ? "Default also applies to profiles that inherit this activation." : "Changing activation here affects only this profile.") +
-                 " This comparison never sends a system command.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                 " This comparison never sends a system command.").font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
         }
         .task(id:"\(edge.rawValue)-\(path.rawValue)-\(up)-\(replay)-\(still)") {
             guard !still else { position = 40; return }
@@ -93,9 +89,8 @@ struct Comparison: View {
                                 .frame(width:i == 0 ? 9:4,height:i == 0 ? 9:4)
                                 .position(x:f.x*g.size.width,y:(1-f.y)*g.size.height)
                         }
-                        Circle().fill(.cyan).frame(width:14,height:14)
+                        Circle().fill(Ink.azure).frame(width:14,height:14)
                             .overlay(Circle().stroke(.white,lineWidth:2))
-                            .shadow(color:.cyan,radius:7)
                             .position(x:point.x*g.size.width,y:(1-point.y)*g.size.height)
                     }
                 }
@@ -108,10 +103,10 @@ struct Comparison: View {
             Text(label).font(.headline)
             HStack(spacing:7) {
                 Image(systemName:detection == nil ? "minus.circle":"checkmark.circle.fill")
-                    .foregroundStyle(detection == nil ? Color.secondary:Color.flow)
+                    .foregroundStyle(detection == nil ? PaperInk.soft:.ink)
                 Text(detection == nil ? "Ignored" : "Recognized").font(.body.weight(.medium))
             }
         }.frame(maxWidth:.infinity,alignment:.leading).padding(16)
-            .background(.primary.opacity(0.04),in:RoundedRectangle(cornerRadius:15))
+            .background(FlowSurface(radius:12))
     }
 }

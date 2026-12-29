@@ -172,7 +172,7 @@ final class CenterMatrixTests:XCTestCase {
             let clean = stroke(slide:sign*0.24)
             for start in [8,15,27,35] {
                 let palm = clean.enumerated().map { i,f in
-                    Frame(f.time,f.x,f.y,area:(start...start+1).contains(i) ? 3:1)
+                    Frame(f.time,f.x,f.y,area:(start...start+1).contains(i) ? 380:57)
                 }
                 XCTAssertNil(play(palm,config:c))
             }

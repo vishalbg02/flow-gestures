@@ -24,7 +24,7 @@ final class LiveRouteTests: XCTestCase {
         XCTAssertEqual(run(bottom),[.media(.next)])
         var c = Config(); c.reverse = true
         XCTAssertEqual(run(bottom,c),[.media(.previous)])
-        XCTAssertEqual(run([bottom[0],bottom[1],Frame(1.08,0,0,count:0)]),[])
+        XCTAssertEqual(run([bottom[0],Frame(1.04,0.52,0.05),Frame(1.08,0,0,count:0)]),[])
         XCTAssertEqual(run([bottom[0],Frame(1.04,0.21,0.05),bottom[3]]),[.media(.previous)])
     }
     func testApplicationRoutingAndExplicitTarget() {
@@ -89,9 +89,44 @@ final class LiveRouteTests: XCTestCase {
         XCTAssertEqual(LiveRoute.level(base:0.9,change:value,precise:true),1)
         XCTAssertEqual(LiveRoute.level(base:0.11,change:-value,precise:true),0.05)
     }
+    func testLiveLevelStartsSmallThenMeetsTheFinger() {
+        for gain in [0.5,1,2] {
+            var c = Config()
+            c.update(.left,app:"*",action:.brightness,tuning:Tuning(key:.option,fresh:true,gain:gain))
+            let route = LiveRoute(.left,config:c,app:"*",pinned:nil)
+            var last = 0.0
+            for step in 0...1000 {
+                let travel = Double(step)/1000, change = LiveRoute.scaledChange(travel,gain:gain)
+                let eased = route.eased(change)
+                XCTAssertGreaterThanOrEqual(eased,last)
+                XCTAssertLessThanOrEqual(eased,change + 1e-12)
+                XCTAssertLessThan(eased-last,0.006)
+                XCTAssertEqual(route.eased(-change),-eased,accuracy:1e-12)
+                if travel <= 0.12 { XCTAssertLessThanOrEqual(eased,0.01 + 1e-12) }
+                if travel >= 0.33 { XCTAssertEqual(eased,change,accuracy:1e-12) }
+                last = eased
+            }
+            XCTAssertEqual(route.eased(0),0)
+        }
+    }
+    func testBothKeysHalveLiveMovement() {
+        for chord in [true,false] {
+            var c = Config()
+            c.precisionChord = true
+            c.update(.left,app:"*",action:.brightness,tuning:Tuning(key:.option,fresh:false,gain:1))
+            let keys: Press = chord ? .precision:.one(.option)
+            var r = LiveRouter()
+            r.sample(.clear,at:0.9,button:false); r.sample(keys,at:0.95,button:false)
+            _ = r.receive(Frame(1,0.05,0.35),config:c,app:finder,current:keys)
+            _ = r.receive(Frame(1.04,0.05,0.75),config:c,app:finder,current:keys)
+            XCTAssertNotNil(r.preview)
+            XCTAssertEqual(r.slow,chord)
+            XCTAssertEqual(r.eased(0.4),chord ? 0.2:0.4,accuracy:1e-12)
+        }
+    }
     func testOffMeansOff() {
         var c = Config()
-        for action in [Action.zoom,.volume,.off] {
+        for action in [Action.keys,.shortcut,.volume,.off] {
             c.update(.left,app:"*",action:action)
             XCTAssertTrue(run(left,c).isEmpty)
         }

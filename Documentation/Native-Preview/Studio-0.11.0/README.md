@@ -1,6 +1,6 @@
 # FLOW 0.11.0
 
-24 December 2026 · Build 25 · Apple silicon · macOS 27.2.1 · [Source revision](https://github.com/vishalbg02/flow-macos/commit/8c8f2c9a1f49c991eb5ffb6a89a3005be10c9ba5)
+24 December 2026 · Build 25 · Apple silicon · macOS 27.2.1 · [Source revision](https://github.com/vishalbg02/flow-gestures/commit/8c8f2c9a1f49c991eb5ffb6a89a3005be10c9ba5)
 
 ## Which profile will run?
 
@@ -38,7 +38,7 @@ For level adjustments, open **Settings → Feedback**, choose **Top** or **Botto
 
 ## Verification
 
-These images come from the native layout tests using example data. The app was built from the revision above. The [stricter session checks](https://github.com/vishalbg02/flow-macos/commit/08625e6) ran afterward against the same app sources.
+These images come from the native layout tests using example data. The app was built from the revision above. The [stricter session checks](https://github.com/vishalbg02/flow-gestures/commit/08625e6) ran afterward against the same app sources.
 
 | Check | Observed result |
 | --- | --- |

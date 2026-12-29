@@ -4,19 +4,68 @@ package enum Trigger: String, CaseIterable, Codable, Identifiable {
     case right = "Right edge", left = "Left edge", top = "Top edge"
     case bottom = "Bottom edge", corner = "Top-right double tap", media = "Bottom double tap"
     case shortcut = "Quick Tools"
+    case topLeft = "Top-left double tap", bottomLeft = "Bottom-left double tap", bottomRight = "Bottom-right double tap"
+    case topMiddle = "Top double tap", leftMiddle = "Left double tap", rightMiddle = "Right double tap", center = "Center double tap"
+    package static let corners: [Trigger] = [.corner,.topLeft,.bottomLeft,.bottomRight]
+    /// Files saved before 0.18 have no rule for these. They stay off.
+    package static let optional: Set<Trigger> = [.topLeft,.bottomLeft,.bottomRight,.topMiddle,.leftMiddle,.rightMiddle,.center]
+    /// Taps with a place of their own. The others share an edge with a slide.
+    package static let spots: [Trigger] = corners + [.center]
+    package static let middles: [Trigger] = [.topMiddle,.leftMiddle,.rightMiddle]
+    package var isSpot: Bool { Self.spots.contains(self) }
+    /// Ordinary taps land here all the time, so these always need a held key.
+    package var needsKey: Bool { self == .center || Self.middles.contains(self) }
+    /// The edge whose slide starts in the same place.
+    package var tapEdge: Trigger? {
+        switch self { case .media: .bottom; case .topMiddle: .top; case .leftMiddle: .left; case .rightMiddle: .right; default: nil }
+    }
+    package var middleTap: Trigger? {
+        switch self { case .bottom: .media; case .top: .topMiddle; case .left: .leftMiddle; case .right: .rightMiddle; default: nil }
+    }
+    package var isCorner: Bool { Self.corners.contains(self) }
+    package var onRight: Bool { self == .corner || self == .bottomRight || self == .rightMiddle }
+    package var onTop: Bool { self == .corner || self == .topLeft || self == .topMiddle }
     package var id: String { rawValue }
     package var vertical: Bool { self == .left || self == .right }
-    package var doubleTap: Bool { self == .corner || self == .media }
+    package var doubleTap: Bool { isSpot || tapEdge != nil }
     package var choices: [Action] {
         if self == .shortcut { return [.tools, .off] }
-        if doubleTap { return [.mute, .play, .tools, .off] }
-        return [.volume, .brightness, .tracks, .tools, .zoom, .off]
+        if doubleTap { return [.mute, .mic, .play, .next, .previous, .tools, .overview, .windows, .reveal, .launcher, .fullScreen, .minimize,
+                                 .copy, .paste, .undo, .redo, .newTab, .closeTab, .reopenTab,
+                                 .spotlight, .screenshot, .awake, .displayOff, .lock, .keys, .shortcut, .off] }
+        return [.volume, .brightness, .keylight, .micLevel, .warmth, .tracks, .seek, .tools, .apps, .desktops, .window, .zoom,
+                .tabs, .history, .keys, .shortcut, .off]
     }
 }
 
 package enum Action: String, Codable {
     case zoom = "Zoom", volume = "Volume", brightness = "Brightness", mute = "Mute"
     case tracks = "Previous / next", play = "Play / pause", tools = "Quick Tools", off = "Disabled"
+    case mic = "Mute microphone", keylight = "Keyboard brightness", seek = "Skip 15 seconds", apps = "Switch app"
+    case desktops = "Switch desktop", window = "Arrange window", keys = "Press keys", shortcut = "Apple Shortcut"
+    case overview = "Mission Control", windows = "App windows", reveal = "Show desktop"
+    case screenshot = "Screenshot", lock = "Lock screen"
+    case next = "Next track", previous = "Previous track"
+    case launcher = "Open Apps", fullScreen = "Full screen", minimize = "Minimize window"
+    case copy = "Copy", paste = "Paste", undo = "Undo"
+    case newTab = "New tab", closeTab = "Close tab", reopenTab = "Reopen closed tab"
+    case spotlight = "Spotlight", awake = "Keep awake", displayOff = "Turn display off"
+    case micLevel = "Microphone level", warmth = "Screen warmth"
+    case tabs = "Switch tab", history = "Undo / redo", redo = "Redo"
+
+    // Saved files keep the first name of a renamed action, so older ones still load.
+    private static let saved: [Action:String] = [.keylight:"Keyboard light"]
+    package init(from decoder: Decoder) throws {
+        let box = try decoder.singleValueContainer(), name = try box.decode(String.self)
+        guard let action = Self.saved.first(where:{ $0.value == name })?.key ?? Action(rawValue:name) else {
+            throw DecodingError.dataCorruptedError(in:box,debugDescription:"Unknown action.")
+        }
+        self = action
+    }
+    package func encode(to encoder: Encoder) throws {
+        var box = encoder.singleValueContainer()
+        try box.encode(Self.saved[self] ?? rawValue)
+    }
     package var icon: String {
         switch self {
         case .zoom: "plus.magnifyingglass"
@@ -26,6 +75,38 @@ package enum Action: String, Codable {
         case .tracks: "forward.end.fill"
         case .play: "playpause.fill"
         case .tools: "square.grid.2x2.fill"
+        case .mic: "mic.slash.fill"
+        case .keylight: "light.max"
+        case .seek: "goforward.15"
+        case .apps: "rectangle.on.rectangle"
+        case .desktops: "rectangle.split.3x1"
+        case .window: "rectangle.lefthalf.filled"
+        case .keys: "command"
+        case .shortcut: "sparkles.rectangle.stack"
+        case .overview: "rectangle.3.group"
+        case .windows: "macwindow.on.rectangle"
+        case .reveal: "menubar.dock.rectangle"
+        case .screenshot: "camera.viewfinder"
+        case .lock: "lock.fill"
+        case .next: "forward.end.fill"
+        case .previous: "backward.end.fill"
+        case .launcher: "square.grid.3x3.fill"
+        case .fullScreen: "arrow.up.left.and.arrow.down.right"
+        case .minimize: "arrow.down.right.and.arrow.up.left"
+        case .copy: "doc.on.doc"
+        case .paste: "doc.on.clipboard"
+        case .undo: "arrow.uturn.backward"
+        case .newTab: "plus.square"
+        case .closeTab: "xmark.square"
+        case .reopenTab: "arrow.counterclockwise"
+        case .spotlight: "magnifyingglass"
+        case .awake: "cup.and.saucer.fill"
+        case .displayOff: "display"
+        case .micLevel: "mic.fill"
+        case .warmth: "sunset.fill"
+        case .tabs: "rectangle.stack"
+        case .history: "arrow.uturn.backward.circle"
+        case .redo: "arrow.uturn.forward"
         case .off: "minus.circle"
         }
     }
@@ -80,6 +161,7 @@ package struct Profile: Codable, Equatable, Identifiable {
     package var bindings: [Trigger: Action] = [:]
     package var tuning: [Trigger: Tuning]?
     package var tools: [Tool]
+    package var details: [Trigger: ActionDetail]?
     package init(_ id: String, _ name: String, _ tools: [Tool], _ bindings: [Trigger: Action] = [:]) {
         self.id = id; self.name = name; self.tools = tools; self.bindings = bindings
     }
@@ -89,8 +171,17 @@ package struct Match: Equatable {
     package let action: Action
     package let reason: String
     package let tools: [Tool]
-    init(_ action: Action, _ reason: String, _ tools: [Tool] = []) {
+    package let detail: ActionDetail?
+    init(_ action: Action, _ reason: String, _ tools: [Tool] = [], detail: ActionDetail? = nil) {
+        self.detail = detail?.used(by:action)
         self.action = action; self.reason = reason; self.tools = action == .tools ? tools : []
+    }
+}
+
+extension Match {
+    /// One shortcut waiting for its first approval from a gesture.
+    package static func review(_ name: String) -> Match? {
+        Tool.shortcut(name).map { Match(.tools,"First run",[$0]) }
     }
 }
 
@@ -115,6 +206,8 @@ package struct Config: Codable, Equatable {
     package var shortcut = false
     package var excludeCorners: Bool?
     package var precisionChord: Bool?
+    // Only present while Easy mode is on.
+    package var easy: EasyMode?
     // Earlier profiles have no timing setting. Only an explicit on-lift
     // selection should defer volume and brightness changes.
     package var applyOnLift: Bool?
@@ -147,13 +240,15 @@ package struct Config: Codable, Equatable {
         let action = local ?? profiles[0].bindings[trigger] ?? .off
         let origin = local == nil ? "Inherited from Default" :
             (pinned == nil ? "\(active.name) rule" : "Pinned to \(active.name)")
-        return Match(action, origin, active.tools)
+        // The detail always comes from the profile that chose the action.
+        let owner = local == nil ? profiles[0] : active
+        return Match(action, origin, active.tools, detail:owner.details?[trigger])
     }
 
     package var error: String? {
         guard version == 1, profiles.first?.id == "*", profiles.count <= 100,
               Set(profiles.map(\.id)).count == profiles.count, !profiles[0].excluded,
-              Trigger.allCases.allSatisfy({ profiles[0].bindings[$0] != nil }) else {
+              Trigger.allCases.allSatisfy({ Trigger.optional.contains($0) || profiles[0].bindings[$0] != nil }) else {
             return "Check the format, default rules and duplicate profiles."
         }
         guard (0.06...0.20).contains(width), (0...1).contains(start), (0...1).contains(end),
@@ -167,6 +262,10 @@ package struct Config: Codable, Equatable {
             for (edge,tune) in p.tuning ?? [:] {
                 if tune.centerTurn && (edge != .bottom || !tune.usesTurn || tune.key != nil || tune.fresh || tune.holdMS != nil) {
                     return "Center turn is available only at the bottom without a modifier."
+                }
+                if tune.isEasy && (!Studio.edges.contains(edge) || tune.usesTurn || tune.key != nil || tune.fresh ||
+                                   tune.holdMS != nil || (edge != .bottom && tune.bottomTapKey != nil)) {
+                    return "Easy slides work on the four edges without a key or turn."
                 }
                 if let delay = tune.holdMS, !edge.vertical || ![150,300,500].contains(delay) || tune.key != nil || tune.fresh || tune.usesTurn {
                     return "Hold requires a side edge and no key."
@@ -183,10 +282,18 @@ package struct Config: Codable, Equatable {
                     }
                 }
             }
+            guard p.details?.allSatisfy({ $0.key != .shortcut && $0.value.valid }) ?? true else {
+                return "Check the keys and Apple Shortcuts chosen for \(p.name)."
+            }
             guard !p.name.isEmpty, p.name.count <= 80, p.id == "*" || (Tool(p.name,p.id).valid && !p.id.contains(":")),
                 (2...5).contains(p.tools.count), Set(p.tools.map(\.target)).count == p.tools.count,
                 p.tools.allSatisfy(\.valid), p.bindings.allSatisfy({ $0.key.choices.contains($0.value) })
             else { return "Check \(p.name). Choose 2–5 different apps, HTTPS sites or Apple Shortcuts and valid actions." }
+        }
+        // Check the way back too, so Easy mode can always be turned off.
+        if let easy {
+            guard easy.valid else { return "Check the movements saved by Easy mode." }
+            return settingEasy(false).error
         }
         return nil
     }

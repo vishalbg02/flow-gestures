@@ -36,7 +36,7 @@ final class HorizontalTurnTests:XCTestCase {
                         for i in stroke.indices {
                             XCTAssertTrue(run(stroke,config:c,fault:i).isEmpty)
                         }
-                        let outer = stroke.map { Frame($0.time,$0.x-0.29,$0.y,count:$0.count) }
+                        let outer = stroke.map { Frame($0.time,$0.x-0.40,$0.y,count:$0.count) }
                         XCTAssertTrue(run(outer,config:c).isEmpty)
                     }
                 }
@@ -45,7 +45,7 @@ final class HorizontalTurnTests:XCTestCase {
     }
     func testTapAndSwipeRemainExclusive() throws {
         let c = try XCTUnwrap(GestureAudit.turnDraft(Config(),app:"*",edge:.bottom))
-        for x in [0.19,0.5,0.83] {
+        for x in [0.14,0.5,0.86] {
             let tap = [Frame(0,x,0.03),Frame(0.04,0,0,count:0)]
             let pair = tap + [Frame(0.16,x,0.03),Frame(0.2,0,0,count:0)]
             XCTAssertEqual(run(pair,config:c),x == 0.5 ? [.media(.toggle)] : [])

@@ -77,7 +77,8 @@ test "${#source_dir[@]}" = 1
         exit 1
     fi
     echo "PASS $(grep -c 'Test Case .* passed ' "$work/tests.log") XCTest cases from unpacked source"
-    if ! ./Scripts/build.sh >"$work/build.log" 2>&1; then
+    # A throwaway copy never needs the local certificate or a keychain prompt.
+    if ! FLOW_SIGN_IDENTITY=- ./Scripts/build.sh >"$work/build.log" 2>&1; then
         tail -25 "$work/build.log" >&2
         exit 1
     fi

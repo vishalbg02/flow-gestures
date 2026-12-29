@@ -2,7 +2,7 @@
 
 ## Source formula for the first public release
 
-The planned Homebrew route is an optional third-party tap that compiles the [source release](Source-Release.md) on Apple silicon. The private repository and development builds remain private during qualification. No public install command is available today.
+The planned Homebrew route is an optional third-party tap that compiles the [source release](Source-Release.md) on Apple silicon. The tap is not published yet, so no `brew` command is available today.
 
 Run these from a clean repository checkout.
 
@@ -31,7 +31,7 @@ The older cask below is a separate path for a trusted, signed and notarized app.
 
 | Item | Proposed location |
 | --- | --- |
-| Project | https://github.com/vishalbg02/flow-macos |
+| Project | https://github.com/vishalbg02/flow-gestures |
 | Tap | https://github.com/vishalbg02/homebrew-flow |
 | Cask in the tap | `Casks/flow-macos.rb` |
 | Fully qualified cask | `vishalbg02/flow/flow-macos` |

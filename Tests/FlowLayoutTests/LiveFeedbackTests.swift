@@ -19,15 +19,15 @@ private final class FeedbackOutput: SoundDriver {
 
 final class LiveFeedbackTests: XCTestCase {
     @MainActor func testStrongConfirmationAndImmediateCancellation() async throws {
-        var events = [NSHapticFeedbackManager.FeedbackPattern]()
-        let feedback = Feedback { events.append($0) }
+        var events = [HapticPulse.Force]()
+        let feedback = Feedback { events.append($0.force) }
         var config = Config.personal
         config.hapticStyle = nil // Older profiles with no explicit preference.
         feedback.tick(config,cue:.bend)
         feedback.tick(config,cue:.confirmed)
-        XCTAssertEqual(events,[.generic,.generic])
+        XCTAssertEqual(events,[.full,.full])
         try await Task.sleep(for:.milliseconds(160))
-        XCTAssertEqual(events,[.generic,.generic,.generic])
+        XCTAssertEqual(events,[.full,.full,.full])
         feedback.tick(config,cue:.confirmed)
         feedback.cancelTicks()
         config.haptics = false
@@ -37,7 +37,16 @@ final class LiveFeedbackTests: XCTestCase {
         config.haptics = true
         config.hapticStyle = "light"
         feedback.tick(config,cue:.step)
-        XCTAssertEqual(events.last,.alignment)
+        XCTAssertEqual(events.last,.soft)
+        feedback.tick(config,cue:.confirmed)
+        XCTAssertEqual(events.last,.firm)
+        config.hapticStyle = "standard"
+        feedback.tick(config,cue:.step)
+        XCTAssertEqual(events.last,.firm)
+        events = []
+        feedback.sample(config)
+        try await Task.sleep(for:.milliseconds(700))
+        XCTAssertEqual(events,[.firm,.firm,.firm,.full])
     }
 
     func testTickFollowsActualStepAtClampEvenWhenPercentDoesNotChange() {
@@ -53,6 +62,24 @@ final class LiveFeedbackTests: XCTestCase {
             XCTAssertTrue(near.shouldTick(from:limit.level))
             XCTAssertFalse(LevelPreview(level:0.05).shouldTick(from:0.05))
         }
+    }
+
+    func testLiveTicksSitOnFixedNotchesAndNeverChatter() {
+        func slide(_ levels:[Int],minimum:Double = 0) -> [Int:Detents.Mark] {
+            var d = Detents(), marks = [Int:Detents.Mark]()
+            for (a,b) in zip(levels,levels.dropFirst()) {
+                if let mark = d.mark(from:Double(a)/100,to:Double(b)/100,minimum:minimum) { marks[b] = mark }
+            }
+            return marks
+        }
+        XCTAssertEqual(slide(Array(48...61)),[50:.step,55:.step,60:.step])
+        XCTAssertEqual(slide(Array((39...52).reversed())),[50:.step,45:.step,40:.step])
+        XCTAssertEqual(slide([53,57,63]),[57:.step,63:.step],"A fast slide still ticks")
+        XCTAssertEqual(slide([97,98,99,100]),[100:.end])
+        XCTAssertEqual(slide([8,7,6,5],minimum:0.05),[5:.end])
+        var resting = Detents()
+        let marks = zip([54,55,54,55,54],[55,54,55,54,55]).compactMap { resting.mark(from:Double($0)/100,to:Double($1)/100,minimum:0) }
+        XCTAssertEqual(marks,[.step],"A finger resting on a notch")
     }
 
     func testDelayedResultCannotReplaceNewPreviewOrReopenDismissedHUD() {
@@ -100,7 +127,8 @@ final class LiveFeedbackTests: XCTestCase {
         sound.enabled = true
         let reply = expectation(description:"Route changed")
         sound.apply(0.3,from:driver.read()) { output in
-            XCTAssertFalse(output.enabled)
+            XCTAssertTrue(output.enabled)
+            XCTAssertNil(output.current)
             XCTAssertEqual(output.status,SoundFailure.route.message)
             XCTAssertEqual(output.feedbackSymbol,"exclamationmark.triangle")
             reply.fulfill()
@@ -120,7 +148,7 @@ final class LiveFeedbackTests: XCTestCase {
         let stale = driver.read()
         driver.level = 0.2
         sound.toggleMute(from:stale) { _ in XCTFail("Stale mute should not verify") }
-        XCTAssertEqual(sound.status,"Output changed. Try again.")
+        XCTAssertEqual(sound.status,SoundFailure.outside.message)
         XCTAssertEqual(sound.muteFeedback,sound.status)
         XCTAssertEqual(sound.feedbackSymbol,"exclamationmark.triangle")
         XCTAssertTrue(driver.writes.isEmpty)

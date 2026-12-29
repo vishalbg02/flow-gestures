@@ -32,15 +32,16 @@ struct StartupJournal {
 struct PausedRecoveryView: View {
     @EnvironmentObject var m: Workspace
     @State private var confirmRestore = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing:16) {
-            Image(systemName:"pause.circle.fill").font(.system(size:44)).foregroundStyle(Color.flow)
-            Text(m.needsRecovery ? "FLOW started paused" : "FLOW is paused").font(.title.bold())
+            FlowMark(mono:Ink.idle(scheme)).frame(width:74,height:64).padding(.bottom,2)
+            Text(m.needsRecovery ? "FLOW started paused" : "FLOW is paused").font(Ink.title(22)).accessibilityAddTraits(.isHeader)
             Text(m.needsRecovery
                  ? "Startup was interrupted or your settings couldn’t load. Try your saved settings or restore the previous copy."
                  : "Pause stays on after a restart. Resuming keeps live gestures and sound off.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).foregroundStyle(Ink.soft)
                 .fixedSize(horizontal:false,vertical:true)
             if !m.recoveryNote.isEmpty {
                 Text(m.recoveryNote).multilineTextAlignment(.center)
@@ -49,8 +50,8 @@ struct PausedRecoveryView: View {
             if confirmRestore {
                 Text("Replace saved settings with the previous copy? FLOW will stay paused.")
                     .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
-                HStack {
-                    Button("Cancel") { confirmRestore = false }
+                HStack(spacing:8) {
+                    Button("Cancel") { confirmRestore = false }.buttonStyle(.quiet)
                     Button("Restore and stay paused") {
                         confirmRestore = false
                         m.restoreWhilePaused()
@@ -61,12 +62,12 @@ struct PausedRecoveryView: View {
                     .buttonStyle(PrimaryButton())
                 if m.canUndo {
                     Button("Restore previous settings") { confirmRestore = true }
-                        .buttonStyle(.link).disabled(m.draft != nil)
+                        .buttonStyle(.quiet).disabled(m.draft != nil)
                 }
                 if m.needsRecovery {
-                    Button("Use defaults for this session") { m.resumeWithDefaults() }.buttonStyle(.link)
+                    Button("Use defaults for this session") { m.resumeWithDefaults() }.buttonStyle(.quiet)
                 }
             }
-        }.frame(maxWidth:450).padding(24).frame(maxWidth:.infinity,maxHeight:.infinity)
+        }.frame(maxWidth:430).padding(32).background(FlowSurface(radius:16)).padding(24).frame(maxWidth:.infinity,maxHeight:.infinity)
     }
 }

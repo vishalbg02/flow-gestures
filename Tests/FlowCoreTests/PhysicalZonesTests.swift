@@ -30,7 +30,7 @@ final class PhysicalZonesTests: XCTestCase {
         config.update(.corner,app:app,action:.off)
         config.update(.bottom,app:app,action:.off)
         var zones = PhysicalZones(config,app:app)
-        XCTAssertEqual(zones.start(x:0.99,y:0.99)?.owner,.corner)
+        XCTAssertEqual(zones.start(x:0.99,y:0.99)?.owner,.right,"A corner without a double tap belongs to its edge")
         XCTAssertNil(zones.start(x:0.99,y:0.99)?.tap)
         XCTAssertEqual(zones.start(x:0.5,y:0.02)?.slide,false)
         XCTAssertEqual(zones.start(x:0.5,y:0.02)?.tap,.media)
@@ -53,7 +53,10 @@ final class PhysicalZonesTests: XCTestCase {
             XCTAssertEqual(zones.start(x:x,y:0.06)?.slide,false)
             XCTAssertEqual(zones.start(x:x,y:0.06)?.tap,.media)
         }
-        for x in [(0.25).nextDown,(0.75).nextUp] {
+        for x in [0.15,0.85] {
+            XCTAssertEqual(zones.start(x:x,y:0.98)?.slide,true)
+        }
+        for x in [(0.15).nextDown,(0.85).nextUp] {
             XCTAssertEqual(zones.start(x:x,y:0.98)?.slide,false)
         }
         for x in [1.0/3,2.0/3] {
@@ -66,16 +69,22 @@ final class PhysicalZonesTests: XCTestCase {
         }
     }
 
-    func testUpperBandCanBeCompletelyCoveredEvenWithCornerDisabled() {
+    func testACornerTapWithTheSameKeyCoversTheUpperBand() {
         var config = Config()
         config.start = 0.85
         config.width = 0.20
-        config.update(.corner,app:"*",action:.off)
+        var free = config
+        free.update(.corner,app:"*",action:.off)
+        XCTAssertEqual(PhysicalZones(free,app:"*").sideLimits(.right),0.85...1)
         let zones = PhysicalZones(config,app:"*")
         XCTAssertNil(config.error)
         XCTAssertNil(zones.sideLimits(.right))
         XCTAssertEqual(zones.twoWayLimits(.left),0.85...0.88)
-        XCTAssertNil(Movement.match(Movement.straight.frames(edge:.right,up:false,config:config),edge:.right,config:config,turn:false))
+        // Without the key, the same slide belongs to the edge again.
+        let slide = Movement.straight.frames(edge:.right,up:false,config:config)
+        XCTAssertNotNil(Movement.match(slide,edge:.right,config:config,turn:false))
+        config.update(.corner,app:"*",tuning:Tuning(key:nil,fresh:false,gain:1))
+        XCTAssertNil(Movement.match(slide,edge:.right,config:config,turn:false))
         config.excludeCorners = true
         XCTAssertNil(PhysicalZones(config,app:"*").sideLimits(.left))
         XCTAssertNotNil(config.error)
@@ -101,7 +110,7 @@ final class PhysicalZonesTests: XCTestCase {
                         for direction in [-1.0,1.0] {
                             var router = LiveRouter()
                             let pivot = turn ? (edge == .left ? 0.11 : 0.89) : x
-                            let distance = direction * zones.mode(edge).minimumSlide
+                            let distance = direction * zones.mode(edge).minimumSlide(edge)
                             for frame in [Frame(0,x,y), Frame(0.03,pivot,y), Frame(0.06,pivot,y+distance)] {
                                 XCTAssertNil(router.receive(frame,config:config,app:"*",current:.clear))
                             }
