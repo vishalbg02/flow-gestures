@@ -20,6 +20,8 @@ struct ProfileSearch: Equatable {
     struct Rule {
         let trigger: Trigger
         let action: Action
+        /// Includes the keys or Apple Shortcut.
+        let title: String
         let origin: String
         let instruction: String
 
@@ -31,20 +33,26 @@ struct ProfileSearch: Equatable {
             let route = LiveRoute(trigger,config:config,app:profile.id,pinned:nil)
             self.trigger = trigger
             action = route.match.action
+            title = route.match.title
             origin = profile.id == "*" ? "Default" : profile.bindings[trigger] == nil ? "Inherited" : "Custom"
             if action == .off {
                 instruction = ""
             } else if trigger == .shortcut {
                 instruction = config.shortcut ? "Enabled in settings" : "Off in settings"
             } else {
-                instruction = route.instruction + (action == .zoom ? " · Practice only" : "")
+                instruction = route.instruction + (action.needsAccess ? " · Needs Accessibility access" : "")
             }
         }
 
         var keywords: String {
-            var text = "\(Self.title(trigger)) \(action.rawValue) \(instruction) \(origin)"
+            var text = "\(Self.title(trigger)) \(title) \(instruction) \(origin)"
             switch action {
             case .tracks: text += " media skip tracks"
+            case .seek: text += " media playback rewind forward"
+            case .mic: text += " sound audio input"
+            case .keylight: text += " backlight brightness"
+            case .apps, .desktops, .window: text += " apps spaces windows"
+            case .keys: text += " keyboard hotkey"
             case .play: text += " media playback"
             case .volume, .mute: text += " sound audio"
             case .brightness: text += " display"

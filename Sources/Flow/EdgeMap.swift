@@ -20,7 +20,9 @@ extension LiveRoute {
     /// temporary availability of the player or sound device.
     var movementHint: String {
         if match.action == .off { return match.reason }
-        if match.action == .zoom { return "Zoom is unavailable. Choose another action." }
+        if match.action.needsDetail && match.detail == nil {
+            return match.action == .keys ? "Choose the keys to press first." : "Choose an Apple Shortcut first."
+        }
         let hold = tuning.key.map { tuning.fresh ? "Hold \($0.rawValue), then touch the edge right away. " : "Hold \($0.rawValue). " } ?? ""
         if trigger.doubleTap { return hold + "Tap twice in one spot." + (tuning.key == nil ? "" : " Then release.") }
         if tuning.centerTurn { return "From bottom center, move up a little, then left or right. Lift." }
@@ -28,6 +30,7 @@ extension LiveRoute {
         if tuning.usesTurn {
             return hold + "\(inwardMove), then slide \(along) about 2 cm and lift."
         }
+        if tuning.isEasy { return "Touch right at the edge, then slide \(along). Lift." }
         let delay = tuning.holdMS.map { "Hold still for \($0) ms. " } ?? ""
         return hold + delay + "Slide \(along) along the edge. Lift."
     }
@@ -46,6 +49,7 @@ struct EdgeMap: View {
     var embedded = false
     let edit: () -> Void
     @State private var hover: Trigger?
+    @Environment(\.colorScheme) private var scheme
     private var route: LiveRoute { LiveRoute(edge,config:config,app:app,pinned:pin,soundEnabled:true) }
 
     var body: some View {
@@ -59,7 +63,7 @@ struct EdgeMap: View {
     // The physical edge is also the hit target. Only the selected edge shows
     // a motion path, leaving the other assignments available for a single click.
     private var dashboardMap: some View {
-        VStack(spacing:13) {
+        VStack(spacing:18) {
             ZStack {
                 WelcomeTrackpad(config:config,edge:edge,action:route.match.action,
                                 forward:true,tuning:route.tuning)
@@ -88,12 +92,9 @@ struct EdgeMap: View {
             .aspectRatio(1.72,contentMode:.fit)
             .frame(maxWidth:.infinity)
             .animation(still ? nil:.easeInOut(duration:0.18),value:edge)
-            Picker("Gesture type",selection:Binding(get:{ edge.doubleTap },set:{ taps in
+            CutTabs("Gesture type",[(false,"Slides"),(true,"Double taps")],selection:Binding(get:{ edge.doubleTap },set:{ taps in
                 edge = taps ? .corner : .right
-            })) {
-                Text("Slides").tag(false)
-                Text("Double taps").tag(true)
-            }.labelsHidden().pickerStyle(.segmented).frame(maxWidth:224)
+            }))
         }
     }
 
@@ -101,31 +102,26 @@ struct EdgeMap: View {
         let active = edge == item
         let choice = LiveRoute(item,config:config,app:app,pinned:pin,soundEnabled:true)
         let action = choice.match.action
-        let name:String = switch action {
-        case .tracks: "Tracks"
-        case .tools: "Tools"
-        case .play: "Playback"
-        default: action.rawValue
-        }
+        let name = action == .play ? "Playback" : action.shortName
         return Button { edge = item } label: {
             HStack(spacing:5) {
                 Image(systemName:action.icon).frame(width:15)
                 if !active { Text(name).lineLimit(1) }
             }
-            .font(.system(size:compact ? 12:13,weight:.medium))
+            .font(.system(size:compact ? 12:13,weight:.semibold))
             .foregroundStyle(active ? Color.white:Color.primary)
-            .padding(.horizontal,active ? 7:9).frame(height:29)
-            .background {
-                Capsule().fill(active ? Color(rgb:0x135fcf) : Color.primary.opacity(hover == item ? 0.13:0.045))
-            }
+            .padding(.leading,8).padding(.trailing,active ? 11:13).frame(height:28)
+            .background(active ? Ink.action:hover == item ? Ink.raised(scheme):Ink.card(scheme),in:Cut(radius:7))
+            .overlay(Cut(radius:7).strokeBorder(active ? .clear:Ink.line(scheme),lineWidth:1))
             .padding(7)
             .padding(.top,active && item.vertical ? 68:0)
             .padding(.trailing,active && !item.vertical ? (item == .corner ? 72:104):0)
             .contentShape(Rectangle())
+            .animation(still ? nil:Ink.quick,value:hover)
         }.buttonStyle(.plain)
         .onHover { over in hover = over ? item:nil }
-        .help(item.rawValue + " · " + action.rawValue)
-        .accessibilityLabel(item.rawValue + " · " + action.rawValue)
+        .help(item.rawValue + " · " + choice.match.title)
+        .accessibilityLabel(item.rawValue + " · " + choice.match.title)
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityHint(choice.movementHint)
     }
@@ -135,26 +131,14 @@ struct EdgeMap: View {
             HStack {
                 Text("Trackpad").font(.headline)
                 Spacer()
-                ForEach([false,true],id:\.self) { taps in
-                    Button {
-                        edge = taps ? .corner : .right
-                    } label: {
-                        Text(taps ? "Double taps":"Slides")
-                            .font(.system(size:12,weight:.medium))
-                            .padding(.horizontal,9).frame(height:26)
-                            .background(.white.opacity(edge.doubleTap == taps ? 0.17:0),in:RoundedRectangle(cornerRadius:7))
-                            .contentShape(Capsule())
-                    }.accessibilityAddTraits(edge.doubleTap == taps ? .isSelected : [])
-                }
+                CutTabs("Gesture type",[(false,"Slides"),(true,"Double taps")],selection:Binding(get:{ edge.doubleTap },set:{ taps in
+                    edge = taps ? .corner : .right
+                }))
             }
             ZStack {
-                RoundedRectangle(cornerRadius:17)
-                    .fill(LinearGradient(colors:[.white.opacity(0.10),.white.opacity(0.025)],startPoint:.topLeading,endPoint:.bottomTrailing))
-                    .overlay(RoundedRectangle(cornerRadius:17).stroke(.white.opacity(0.21)))
-                FlowStrands().opacity(0.37)
-                    .clipShape(RoundedRectangle(cornerRadius:17))
-                Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:compact ? 31:40)
-                    .accessibilityHidden(true)
+                PadSlab(radius:14)
+                Ribbon(edge:edge,action:route.match.action,value:0.5,impulse:0,active:false,still:true)
+                    .clipShape(RoundedRectangle(cornerRadius:13,style:.continuous)).padding(1)
                 if edge.doubleTap {
                     VStack(spacing:0) {
                         HStack { Spacer(); target(.corner) }
@@ -169,56 +153,40 @@ struct EdgeMap: View {
             VStack(alignment:.leading,spacing:4) {
                 HStack(spacing:6) {
                     Text(edge.rawValue).fontWeight(.semibold)
-                    Text("·").foregroundStyle(.white.opacity(0.7)).accessibilityHidden(true)
-                    Text(route.match.action.rawValue).foregroundStyle(.white.opacity(0.88))
+                    Text("·").foregroundStyle(Ink.soft).accessibilityHidden(true)
+                    Text(route.match.title)
                     Spacer(minLength:2)
                     if canEdit {
-                        Button(action:edit) {
-                            Label("Edit",systemImage:"pencil").font(.callout.weight(.semibold))
-                                .foregroundStyle(Color(rgb:0x9cdcfe)).contentShape(Rectangle())
-                        }.accessibilityLabel("Edit " + edge.rawValue)
+                        Button("Edit",action:edit).buttonStyle(.quietSmall)
+                            .accessibilityLabel("Edit " + edge.rawValue)
                     }
                 }.font(.headline).lineLimit(1).minimumScaleFactor(0.88)
                 Text(route.movementHint)
-                    .font(compact ? .callout:.body).foregroundStyle(.white.opacity(0.84))
+                    .font(compact ? .callout:.body).foregroundStyle(Ink.soft)
                     .fixedSize(horizontal:false,vertical:true)
                     .frame(minHeight:compact ? 30:40,alignment:.topLeading)
             }
         }
-        .buttonStyle(.plain)
-        .padding(compact ? 13:18).foregroundStyle(.white)
-        .background {
-            RoundedRectangle(cornerRadius:16).fill(
-                LinearGradient(colors:[Color(rgb:0x112342),Color(rgb:0x17395c)],
-                               startPoint:.topLeading,endPoint:.bottomTrailing))
-        }
+        .padding(compact ? 13:18).foregroundStyle(.primary)
+        .background(FlowSurface())
         .animation(still ? nil:.easeInOut(duration:0.18),value:edge)
     }
 
     private func target(_ item:Trigger) -> some View {
         let active = edge == item
-        let action = config.resolve(item,app:app,pinned:pin).action
-        let tint = Color(rgb:0x7ddfff)
-        let title:String = switch action {
-        case .tracks: "Tracks"
-        case .tools: "Tools"
-        default: action.rawValue
-        }
+        let match = config.resolve(item,app:app,pinned:pin)
+        let action = match.action
         return Button { edge = item } label: {
-            Label(item.doubleTap ? (item == .corner ? "Top right":"Bottom") : title,systemImage:action.icon)
+            Label(item.doubleTap ? (item == .corner ? "Top right":"Bottom") : action.shortName,systemImage:action.icon)
                 .font(.system(size:compact ? 12:13,weight:.semibold))
-                .padding(.vertical,compact ? 7:10).padding(.horizontal,10)
-                .foregroundStyle(active ? Color(rgb:0x0a2544):.white)
-                .background(tint.opacity(active ? 1 : hover == item ? 0.18:0),in:RoundedRectangle(cornerRadius:8))
-                .padding(7)
-                .overlay(alignment:item == .left ? .leading:item == .right ? .trailing:item == .top ? .top:item == .corner ? .topTrailing:.bottom) {
-                    Capsule().fill(tint).frame(width:item.vertical ? 4:item == .corner ? 18:60,height:item.vertical ? 34:4)
-                        .opacity(active ? 1:0.35)
-                        .padding(.trailing,item == .corner ? 16:0)
-                }
+                .padding(.vertical,compact ? 5:8).padding(.leading,8).padding(.trailing,13)
+                .foregroundStyle(active ? Color.white:.primary)
+                .background(active ? Ink.action:hover == item ? Ink.raised(scheme):Ink.card(scheme),in:Cut(radius:7))
+                .overlay(Cut(radius:7).strokeBorder(active ? .clear:Ink.line(scheme),lineWidth:1))
+                .padding(8)
                 .contentShape(Rectangle())
-        }.onHover { entered in hover = entered ? item:nil }
-        .accessibilityLabel(item.rawValue + " · " + action.rawValue)
+        }.buttonStyle(.plain).onHover { entered in hover = entered ? item:nil }
+        .accessibilityLabel(item.rawValue + " · " + match.title)
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityHint(LiveRoute(item,config:config,app:app,pinned:pin,soundEnabled:true).movementHint)
     }

@@ -23,9 +23,9 @@ struct OverviewSession {
         var issues:[String] = []
         var count = 0
         for trigger in MenuSession.triggers {
-            let action = scope.config.resolve(trigger,app:appID,pinned:scope.pin).action
-            if let reason = scope.issue(action) {
-                if action != .off, !issues.contains(reason) { issues.append(reason) }
+            let match = scope.config.resolve(trigger,app:appID,pinned:scope.pin)
+            if let reason = scope.issue(match) {
+                if match.action != .off, !issues.contains(reason) { issues.append(reason) }
             } else { count += 1 }
         }
         self.available = count
@@ -35,7 +35,7 @@ struct OverviewSession {
     @MainActor init(_ m:Workspace) {
         let scope = SessionScope(config:m.config,pin:m.pinned,
                                  sound:m.sound.enabled && !m.sound.pending ? m.sound.current:nil,
-                                 display:m.light?.display,playback:Playback.available,stabilize:m.stabilize)
+                                 display:m.sessionDisplay,playback:Playback.available,stabilize:m.stabilize)
         self.init(scope:scope,appID:m.front,appName:m.frontName,live:m.live,lastAction:m.lastAction)
     }
 
@@ -49,34 +49,31 @@ struct OverviewSession {
 struct OverviewBanner:View {
     @EnvironmentObject private var m:Workspace
     let session:OverviewSession
+    @Environment(\.colorScheme) private var scheme
 
     var body:some View {
         VStack(alignment:.leading,spacing:13) {
             HStack(spacing:10) {
                 Label(m.live ? "Gestures on" : "Gestures off",
                       systemImage:m.live ? "waveform" : "power")
-                    .foregroundStyle(Color(rgb:m.live ? 0x76f0d5:0xb0d8ff))
-                    .font(.system(size:13,weight:.semibold))
-                Text("·").foregroundStyle(.white.opacity(0.6))
+                    .font(.system(size:13,weight:.bold))
+                Text("·")
                 Label(session.profile.excluded ? "Excluded app" : session.pinned ? "Pinned profile" : "Automatic",
                       systemImage:session.profile.excluded ? "hand.raised" : session.pinned ? "pin.fill":"arrow.triangle.2.circlepath")
-                    .foregroundStyle(.white.opacity(0.85))
                 Spacer(minLength:0)
-                Image(nsImage:Brand.logo).resizable().scaledToFit().frame(width:37,height:31)
-                    .accessibilityHidden(true)
             }
             VStack(alignment:.leading,spacing:5) {
-                Text(session.profile.name).font(.system(size:32,weight:.semibold)).tracking(-0.8)
+                Text(session.profile.name).font(Ink.title(28))
                     .lineLimit(1).truncationMode(.middle).help(session.profile.name)
                     .accessibilityAddTraits(.isHeader)
                 if session.app != session.profile.name {
-                    Text("For " + session.app).foregroundStyle(Color(rgb:0xaddefc))
+                    Text("For " + session.app)
                         .lineLimit(1).truncationMode(.middle).help(session.app)
                 }
-                Text(session.summary).font(.system(size:14)).foregroundStyle(Color(rgb:0xd3e6fa))
+                Text(session.summary).font(.system(size:14))
                     .fixedSize(horizontal:false,vertical:true)
             }
-            HStack(spacing:17) {
+            HStack(spacing:8) {
                 Button { m.page = .controls } label: {
                     Label("Open controls",systemImage:"slider.horizontal.3")
                 }.buttonStyle(PrimaryButton())
@@ -85,25 +82,21 @@ struct OverviewBanner:View {
                     m.page = .compare
                 } label: {
                     Label(m.live ? "Stop and compare" : "Compare gestures",systemImage:"play.fill")
-                        .font(.system(size:14,weight:.semibold)).frame(minHeight:34).contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                }.buttonStyle(.quiet)
             }.padding(.top,3)
             if let action = session.lastAction {
-                Divider().overlay(.white.opacity(0.16))
+                Ink.line(scheme).frame(height:1)
                 Label("Last action  ·  " + action,systemImage:"clock")
                     .font(.callout).lineLimit(2).help(action)
             }
-        }.padding(.horizontal,24).padding(.vertical,18)
-            .foregroundStyle(.white)
+        }.padding(.horizontal,24).padding(.vertical,20)
             .background {
-                GeometryReader { proxy in
-                    FlowStrands().frame(width:proxy.size.width * 0.58,height:proxy.size.height)
-                        .mask(LinearGradient(colors:[.clear,.white],startPoint:.leading,endPoint:.trailing))
-                        .frame(maxWidth:.infinity,alignment:.trailing)
-                }
+                // The stem runs off the lower edge of the card.
+                PaperRibbon(plain:m.live ? nil:Ink.raised(scheme)).frame(width:330)
+                    .padding(.top,16).padding(.bottom,-34)
+                    .frame(maxWidth:.infinity,alignment:.trailing).padding(.trailing,24)
+                    .clipShape(RoundedRectangle(cornerRadius:15,style:.continuous)).padding(1)
             }
-            .background(LinearGradient(colors:[Color(rgb:0x112038),Color(rgb:0x0e2748),Color(rgb:0x12375c)],
-                                       startPoint:.leading,endPoint:.trailing))
-            .clipShape(RoundedRectangle(cornerRadius:21,style:.continuous))
+            .background(FlowSurface(radius:16))
     }
 }

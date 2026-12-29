@@ -137,7 +137,7 @@ import FlowCore
 
 struct ScreenEdgeSettings: View {
     @EnvironmentObject private var m: Workspace
-    var body: some View { Card { ScreenEdgeRow(controller:m.screenEdge) } }
+    var body: some View { PaperSection(title:"Screen edge") { ScreenEdgeRow(controller:m.screenEdge) } }
 }
 
 struct ScreenEdgeRow: View {
@@ -166,25 +166,25 @@ struct ScreenEdgeRow: View {
                 }),disabled:!controller.enabled && (!m.canUseTools || m.picker != nil || sides.isEmpty))
             if !controller.selectionAvailable {
                 Label("Choose a connected display or refresh the list.",systemImage:"exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warning)
             } else if sides.isEmpty {
                 Label("Another display or the Dock covers this area. Choose a different edge.",systemImage:"exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warning)
             } else if !controller.notice.isEmpty {
-                Text(controller.notice).foregroundStyle(.orange)
+                Text(controller.notice).foregroundStyle(.warning)
             }
             if controller.settings.side == .either, sides.count == 1, let side = sides.first {
-                Text("Only the \(side.rawValue.lowercased()) edge is available in this area.").foregroundStyle(.secondary)
+                Text("Only the \(side.rawValue.lowercased()) edge is available in this area.").foregroundStyle(.soft)
             }
-            Divider()
+            PaperLine()
             if controller.enabled {
                 Text("Turns off when FLOW quits. Switch it off to change the edge or timing.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.soft)
             } else {
                 HStack {
-                    Text("Applies until you quit FLOW.").font(.callout).foregroundStyle(.secondary)
+                    Text("Applies until you quit FLOW.").font(.callout).foregroundStyle(.soft)
                     Spacer()
-                    Button(expanded ? "Hide options" : "Customize…") { expanded.toggle() }
+                    Button(expanded ? "Hide options" : "Customize…") { expanded.toggle() }.buttonStyle(.quietSmall)
                         .accessibilityLabel(expanded ? "Hide screen edge options":"Customize screen edge")
                         .help(expanded ? "Keep these settings and close the options." : "Choose where and how the pointer opens Quick Tools.")
                 }
@@ -199,48 +199,47 @@ struct ScreenEdgeRow: View {
                         ForEach(controller.screens) { screen in
                             Text(screen.name).tag(Optional(screen.id))
                         }
-                    }
+                    }.fixedSize().paperMenu()
+                    Spacer(minLength:0)
                     .help("Choose which screens can open Quick Tools from the edge.")
-                    Button("Refresh") { controller.refresh() }
+                    Button("Refresh") { controller.refresh() }.buttonStyle(.quietSmall)
                         .help("Check for displays you connected or removed.")
                 }
                 HStack(spacing:16) {
                     ScreenEdgePreview(displays:controller.screens.map(\.display),settings:controller.settings)
                         .frame(width:166)
                     VStack(alignment:.leading,spacing:10) {
-                        Picker("Edge",selection:$controller.settings.side) {
-                            ForEach(Dwell.Side.allCases,id:\.self) { side in Text(side.rawValue).tag(side) }
-                        }.pickerStyle(.segmented)
+                        CutTabs("Edge",Dwell.Side.allCases.map { ($0,$0.rawValue) },selection:$controller.settings.side)
                             .help("Choose the left edge, the right edge or both. Shared edges between displays may be unavailable.")
                         Picker("Area",selection:area) {
                             ForEach(Dwell.Segment.allCases,id:\.self) { segment in Text(segment.rawValue).tag(Optional(segment)) }
                             Text("Custom").tag(nil as Dwell.Segment?)
-                        }.frame(maxWidth:.infinity,alignment:.leading)
+                        }.fixedSize().paperMenu()
                             .help("Choose the part of the edge that responds. Custom lets you set its exact height.")
                         Picker("Hold",selection:$controller.chord) {
                             ForEach(ScreenEdgeController.Chord.allCases,id:\.self) { key in Text(key.rawValue).tag(key) }
-                        }.frame(maxWidth:.infinity,alignment:.leading)
+                        }.fixedSize().paperMenu()
                             .help("Hold these keys together while the pointer rests at the screen edge.")
                     }
                 }
                 if let custom = controller.settings.custom {
                     Text("Choose the area from the top of the screen. The first and last 10% stay clear for hot corners.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.soft)
                     ScreenEdgeMeasurement(title:"Start",range:10...(custom.end-10),step:1,unit:"%",value:bound(start:true))
                         .help("Set how far down the screen the active area begins.")
                     ScreenEdgeMeasurement(title:"End",range:(custom.start+10)...90,step:1,unit:"%",value:bound(start:false))
                         .help("Set how far down the screen the active area ends.")
                 }
-                Divider()
+                PaperLine()
                 ScreenEdgeMeasurement(title:"Wait",range:Dwell.Delay.range,step:50,unit:"ms",value:Binding(
                     get:{ controller.settings.delay.rawValue },set:{ if let delay = Dwell.Delay(rawValue:$0) { controller.settings.delay = delay } }))
                     .help("How long to rest the pointer at the edge. Increase this if Quick Tools opens by accident.")
                 ScreenEdgeMeasurement(title:"Cooldown",range:0...3000,step:50,unit:"ms",value:$controller.settings.cooldownMS)
                     .help("How long FLOW waits before it can open Quick Tools again. 1,000 ms is one second.")
                 HStack(spacing:12) {
-                    Text("Wait sets how long to pause at the edge. Cooldown delays the next opening.").foregroundStyle(.secondary)
+                    Text("Wait sets how long to pause at the edge. Cooldown delays the next opening.").foregroundStyle(.soft)
                     Spacer()
-                    Button("Restore defaults") { controller.restoreDefaults() }
+                    Button("Restore defaults") { controller.restoreDefaults() }.buttonStyle(.quietSmall)
                         .help("Reset only the screen edge options, including the display, keys and timing.")
                         .disabled(controller.settings == Dwell.Settings() && controller.chord == .controlOption)
                 }

@@ -75,38 +75,35 @@ struct TourBanner: View {
     let stop: AppTour.Stop
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.colorScheme) private var scheme
-    private var accent: Color { Color(rgb:scheme == .dark ? 0x94d2ff:0x124fb1) }
 
     var body: some View {
         VStack(alignment:.leading,spacing:9) {
             HStack(spacing:10) {
-                Image(systemName:stop == .menu ? "menubar.rectangle" : stop.page.icon)
-                    .foregroundStyle(accent).accessibilityHidden(true)
-                Text(stop.title).font(.system(size:16,weight:.semibold)).accessibilityAddTraits(.isHeader)
+                InkIcon(symbol:stop == .menu ? "menubar.rectangle" : stop.page.icon,size:28)
+                Text(stop.title).font(Ink.title(15)).lineLimit(1).minimumScaleFactor(0.75).accessibilityAddTraits(.isHeader)
                 Spacer(minLength:4)
                 Button("Skip tour") { m.moveTour(skip:true) }
-                    .buttonStyle(.link).foregroundStyle(accent).keyboardShortcut(.cancelAction)
+                    .buttonStyle(.quietSmall).keyboardShortcut(.cancelAction)
             }
             Text(stop.detail(live:m.live)).font(.system(size:14)).lineSpacing(2)
                 .fixedSize(horizontal:false,vertical:true)
             HStack(spacing:10) {
                 Text("App tour · \(stop.rawValue + 1) of \(AppTour.Stop.allCases.count)")
-                    .font(.callout.weight(.medium)).monospacedDigit().foregroundStyle(accent)
-                HStack(spacing:4) {
+                    .font(.callout.weight(.semibold)).monospacedDigit().foregroundStyle(Ink.soft)
+                HStack(spacing:2) {
                     ForEach(AppTour.Stop.allCases,id:\.self) { part in
-                        Capsule().fill(accent.opacity(part.rawValue <= stop.rawValue ? 1 : 0.22))
-                            .frame(width:14,height:4)
+                        Cut(radius:2).fill(part.rawValue <= stop.rawValue ? Ink.accent(scheme):Ink.raised(scheme))
+                            .frame(width:18,height:8)
                     }
                 }.accessibilityHidden(true)
                 Spacer()
-                if stop != .controls { Button("Back") { m.moveTour(back:true) } }
+                if stop != .controls { Button("Back") { m.moveTour(back:true) }.buttonStyle(.quiet) }
                 Button(stop == .menu ? "Finish tour" : "Next") { m.moveTour() }
-                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    .buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(.horizontal,18).padding(.vertical,14)
-        .background(RoundedRectangle(cornerRadius:15).fill(accent.opacity(0.08)))
-        .overlay(RoundedRectangle(cornerRadius:15).strokeBorder(accent.opacity(0.21)))
-        .animation(reduced || m.reduce ? nil:.easeInOut(duration:0.18),value:stop)
+        .padding(.horizontal,18).padding(.vertical,13)
+        .background(FlowSurface())
+        .animation(reduced || m.reduce ? nil:Ink.glide,value:stop)
     }
 }

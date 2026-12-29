@@ -53,7 +53,7 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(Studio.readout(config.resolve(.bottom,app:"*"),level:0.68),"Next")
         XCTAssertEqual(Studio.readout(config.resolve(.bottom,app:"*"),level:0.68,reverse:true),"Previous")
         XCTAssertEqual(Studio.readout(config.resolve(.right,app:safari),level:1),"Calculator")
-        XCTAssertEqual(Studio.readout(Match(.zoom,"test"),level:0.5),"125%")
+        XCTAssertEqual(Studio.readout(Match(.zoom,"test"),level:0.5),"Zoom in")
         XCTAssertEqual(Studio.readout(Match(.off,"test"),level:0.5),"Off")
     }
 }

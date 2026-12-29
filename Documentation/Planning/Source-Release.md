@@ -1,6 +1,6 @@
 # FLOW from source
 
-FLOW is a native macOS trackpad utility. This build targets Apple silicon, macOS 15 or later, and a built-in trackpad. Compatibility outside the tested Mac is still under evaluation. FLOW uses private macOS frameworks for physical contact input and some hardware controls. macOS updates can affect those features.
+FLOW is a native macOS trackpad utility. This build targets Apple silicon, macOS 15 or later, and a built-in trackpad. Magic Trackpad and external monitor support have not been tested on real devices. Compatibility outside the tested Mac is still under evaluation. FLOW uses private macOS frameworks for physical contact input and some hardware controls. macOS updates can affect those features.
 
 ## Build a reviewed copy
 
@@ -29,7 +29,7 @@ Choose **Open Controls** after practice. Take the optional **App tour** or skip 
 
 Quit FLOW from the menu bar first. Keep your previous build until you have checked the replacement. macOS may ask for permissions again after an upgrade.
 
-- **Direct build** — Check published releases manually. Review the new source, verify the archive checksum, then repeat the build steps above in a new directory. To uninstall, remove your copy of `.build/FLOW.app`.
+- **Direct build** — Check published releases on GitHub or with **Settings → General → Updates**. Launch checks are off until you turn them on. Review the new source, verify the archive checksum, then repeat the build steps above in a new directory. To uninstall, remove your copy of `.build/FLOW.app`.
 - **Homebrew source formula** — If you installed through the tap, run `brew upgrade flow-macos-source` and reopen with `flow-macos`. To uninstall, run `brew uninstall flow-macos-source`.
 
 Local settings and any earlier reports live in `~/Library/Application Support/local.flow.studio/`. Keep this folder for upgrades and recovery. Deleting it discards these files.

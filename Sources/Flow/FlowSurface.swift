@@ -5,12 +5,10 @@ struct FlowSurface: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     var radius:CGFloat = 14
-    private var dark:Bool { scheme == .dark }
     var body:some View {
         let outline = RoundedRectangle(cornerRadius:radius,style:.continuous)
-        outline.fill(Color(rgb:dark ? 0x19212d:0xffffff))
-            .overlay(outline.strokeBorder(contrast == .increased ? Color.primary.opacity(0.5) :
-                (dark ? .white.opacity(0.085) : Color(rgb:0x123363).opacity(0.11)),lineWidth:1))
+        outline.fill(Ink.card(scheme))
+            .overlay(outline.strokeBorder(contrast == .increased ? Color.primary.opacity(0.5):Ink.line(scheme),lineWidth:1))
     }
 }
 
@@ -22,8 +20,6 @@ struct FlowStrands: View {
         Canvas { context,size in
             let w = size.width, h = size.height
             guard w > 0, h >= 48 else { return }
-            let ink = Gradient(colors:[Color(rgb:0x414cfb),Color(rgb:0x1478ff),Color(rgb:0x12d6f7)])
-            let paint = GraphicsContext.Shading.linearGradient(ink,startPoint:CGPoint(x:0,y:h*0.85),endPoint:CGPoint(x:w,y:h*0.14))
             for n in 0..<24 {
                 let t = CGFloat(n)/23
                 var strand = Path()
@@ -32,7 +28,7 @@ struct FlowStrands: View {
                                 control1:CGPoint(x:0.34*w,y:(0.10+0.85*t)*h),
                                 control2:CGPoint(x:0.68*w,y:(0.92-1.04*t)*h))
                 context.opacity = (0.22+0.48*t*t) * (scheme == .dark ? 1:0.84)
-                context.stroke(strand,with:paint,lineWidth:n == 23 ? 1.2:0.65)
+                context.stroke(strand,with:.color(Ink.ribbon[min(3,n/6)]),lineWidth:n == 23 ? 1.2:0.65)
             }
         }.clipped().accessibilityHidden(true).allowsHitTesting(false)
     }

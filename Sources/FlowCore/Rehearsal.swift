@@ -22,7 +22,7 @@ package struct Rehearsal: Identifiable {
         router.sample(.clear,at:0,button:false)
         router.sample(key,at:test == .held && !recentPoint ? 0.1 : 0.92,button:false)
         let up = test != .backward
-        let inset = mode.centerTurn ? min(0.038,config.width * 0.31) : config.width * 0.31
+        let inset = mode.centerTurn || mode.isEasy ? min(0.038,config.width * 0.31) : config.width * 0.31
         let low = max(config.start,config.excludeCorners == true ? config.width+0.001 : inset+0.001)
         let high = min(config.end,edge == .right || config.excludeCorners == true ? 1-config.width-0.001 : 1-inset-0.001)
         let y0 = min(high,max(low,up ? 0.38 : 0.62))
@@ -42,21 +42,18 @@ package struct Rehearsal: Identifiable {
         let result = router.receive(Frame(1+Double(count+1)/50,0,0,count:0),config:config,app:app,pinned:pin,current:key,soundEnabled:true)
         action = result == nil ? nil : router.matched.map { config.resolve($0,app:app,pinned:pin).action }
         switch result {
-        case .brightness(let delta): previewResult = delta > 0 ? "Brightness increases" : "Brightness decreases"
-        case .volume(let delta): previewResult = delta > 0 ? "Volume increases" : "Volume decreases"
-        case .media(let command): previewResult = command.title
-        case .tools: previewResult = "Quick Tools appears"
-        case .mute: previewResult = "Mute toggles"
+        case let result?: previewResult = result.title
         case nil: previewResult = nil
         }
         if let result {
             switch result {
             case .media(let cmd): explanation = route.match.reason + " • " + cmd.title
             case .tools(let group): explanation = route.match.reason + " • " + group.tools.map(\.title).joined(separator:", ")
-            default: explanation = route.match.reason + (router.travel > 0 ? " • Increase" : " • Decrease")
+            case .volume, .brightness, .keylight: explanation = route.match.reason + (router.travel > 0 ? " • Increase" : " • Decrease")
+            default: explanation = route.match.reason + " • " + result.title
             }
         } else if !route.supported {
-            explanation = route.match.action == .zoom ? "Zoom is preview only." : route.match.reason + " • Disabled"
+            explanation = route.match.action.needsDetail ? "Choose what this gesture runs first." : route.match.reason + " • Disabled"
         } else { explanation = router.reason }
     }
 }

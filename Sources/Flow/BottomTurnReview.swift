@@ -32,20 +32,20 @@ struct BottomTurnReview:View {
             HStack {
                 Label("Bottom edge only",systemImage:"arrow.turn.up.right").font(.headline)
                 Spacer()
-                Text("Experimental").foregroundStyle(.secondary).font(.callout)
+                Text("Experimental").foregroundStyle(.soft).font(.callout)
             }
             Text("Start at the bottom center. Move up slightly, then slide right or left without a key.")
                 .fixedSize(horizontal:false,vertical:true)
             if let key = mode.bottomTapKey, current.resolve(.media,app:"*").action != .off {
                 Text(mode.tapMode.fresh ? "For a bottom double tap, press and hold \(key.rawValue) just before touching." : "Hold \(key.rawValue) through both taps.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
             }
             HStack(spacing:14) {
                 Button("Try without a key",systemImage:"hand.draw",action:practice).buttonStyle(PrimaryButton())
-                Button("Review bottom edge only",action:review).controlSize(.large)
+                Button("Review bottom edge only",action:review).buttonStyle(.quiet)
             }
             Text("Practice sends no actions. Review shows which apps would change before you save.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
         }
     }
 }

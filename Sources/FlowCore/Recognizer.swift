@@ -86,6 +86,16 @@ package struct Recognizer {
         edge == .bottom && (1.0/3...2.0/3).contains(start.x) && start.y <= 0.06
     }
 
+    package static func insideEasy(_ start: Frame, edge: Trigger) -> Bool {
+        let depth = switch edge {
+        case .left: start.x
+        case .right: 1-start.x
+        case .top: 1-start.y
+        default: start.y
+        }
+        return depth <= Tuning.easyStrip + 1e-12
+    }
+
     static func insideTurn(_ start: Frame, edge: Trigger) -> Bool {
         edge.vertical || (0.25...0.75).contains(start.x)
     }

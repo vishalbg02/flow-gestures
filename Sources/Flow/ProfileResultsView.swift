@@ -11,50 +11,54 @@ struct ProfileResultsView: View {
         VStack(alignment:.leading,spacing:12) {
             if m.config.profiles.count > 4 || search != ProfileSearch() {
             HStack {
-                Image(systemName:"magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName:"magnifyingglass").foregroundStyle(.soft).accessibilityHidden(true)
                 TextField("Find an app, tool, gesture or action",text:$search.query)
                     .textFieldStyle(.plain).font(.system(size:14))
                     .help("Search by app name or combine a gesture and action, like “right volume”.")
                 Text("\(results.count) of \(m.config.profiles.count)").monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.soft)
                     .accessibilityLabel("\(results.count) of \(m.config.profiles.count) profiles")
-            }.padding(.horizontal,13).frame(height:40).background { FlowSurface(radius:11) }
+            }.padding(.horizontal,13).frame(height:38).background { FlowSurface(radius:9) }
             HStack {
                 Picker("Gesture",selection:$search.trigger) {
                     Text("All gestures").tag(nil as Trigger?)
                     ForEach(Trigger.allCases) { trigger in
                         Text(ProfileSearch.Rule.title(trigger)).tag(Optional(trigger))
                     }
-                }.labelsHidden().disabled(search.scope == .excluded)
+                }.labelsHidden().fixedSize().paperMenu().disabled(search.scope == .excluded)
                     .help("Choose a gesture to see what it does in each profile.")
                 Picker("Filter profiles",selection:$search.scope) {
                     ForEach(ProfileSearch.Scope.allCases,id:\.self) { scope in
                         Text(scope.rawValue).tag(scope)
                     }
-                }.labelsHidden()
+                }.labelsHidden().fixedSize().paperMenu()
                     .help("Custom actions are set for one app. Inherited actions follow Default. Excluded apps have gestures and the Quick Tools shortcut turned off.")
                     .onChange(of:search.scope) { _,scope in
                         if scope == .excluded { search.trigger = nil }
                     }
-                Button("Clear filters") { search = ProfileSearch() }
+                Spacer(minLength:0)
+                Button("Clear filters") { search = ProfileSearch() }.buttonStyle(.quietSmall)
                     .disabled(search == ProfileSearch())
                     .help("Show every profile again. Your saved settings stay the same.")
             }
             }
             if let pin = m.config.profiles.first(where:{ $0.id == m.pinned }) {
                 Label("Showing saved rules. Your \(pin.name) pin overrides them except in excluded apps.",systemImage:"pin")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
             }
             if results.isEmpty {
-                Card {
-                    Label("No matching profiles",systemImage:"magnifyingglass").font(.headline)
-                    Text("Try an app name or clear the filters to see every profile.").foregroundStyle(.secondary)
-                }
-            }
-            LazyVStack(spacing:10) {
-                ForEach(results) { result in
-                    row(result)
-                }
+                VStack(alignment:.leading,spacing:6) {
+                    Text("No matching profiles").font(Ink.title(16))
+                    Text("Try an app name or clear the filters to see every profile.").foregroundStyle(.soft)
+                }.padding(18).frame(maxWidth:.infinity,alignment:.leading).background(FlowSurface())
+            } else {
+                // One sheet of rows, so apps compare at a glance.
+                LazyVStack(spacing:0) {
+                    ForEach(results) { result in
+                        if result.id != results.first?.id { PaperLine() }
+                        row(result)
+                    }
+                }.background(FlowSurface())
             }
         }
     }
@@ -62,75 +66,72 @@ struct ProfileResultsView: View {
     private func row(_ result: ProfileSearch.Result) -> some View {
         let profile = result.profile
         let pinned = m.pinned == profile.id
+        let open = expanded == profile.id
         let app = profile.id == "*" ? nil : NSWorkspace.shared.urlForApplication(withBundleIdentifier:profile.id)
-        return Card {
-            HStack(spacing:10) {
-                if profile.id == "*" {
-                    Image(nsImage:Brand.icon).resizable().scaledToFit().frame(width:33,height:33).accessibilityHidden(true)
-                } else if let app {
-                    Image(nsImage:NSWorkspace.shared.icon(forFile:app.path)).resizable().scaledToFit()
-                        .frame(width:33,height:33).accessibilityHidden(true)
-                } else {
-                    Image(systemName:"app.dashed").font(.title2).frame(width:33,height:33).foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
-                if pinned {
-                    Image(systemName:"pin.fill").foregroundStyle(Color.accentColor).accessibilityLabel("Pinned")
-                }
-                VStack(alignment:.leading,spacing:3) {
-                    Text(profile.name).font(.system(size:16,weight:.semibold)).lineLimit(1).help(profile.name)
-                        .accessibilityAddTraits(.isHeader)
+        return VStack(alignment:.leading,spacing:12) {
+            HStack(spacing:12) {
+                Group {
+                    if profile.id == "*" { FlowMark().padding(3) }
+                    else if let app { Image(nsImage:NSWorkspace.shared.icon(forFile:app.path)).resizable().scaledToFit() }
+                    else { Image(systemName:"app.dashed").font(.title2).foregroundStyle(.soft) }
+                }.frame(width:32,height:32).accessibilityHidden(true)
+                VStack(alignment:.leading,spacing:2) {
+                    HStack(spacing:7) {
+                        Text(profile.name).font(.system(size:15,weight:.bold)).lineLimit(1).help(profile.name)
+                            .accessibilityAddTraits(.isHeader)
+                        if pinned {
+                            Image(systemName:"pin.fill").font(.system(size:11)).foregroundStyle(.ink).accessibilityLabel("Pinned")
+                        }
+                    }
                     if profile.id == "*" {
                         Text("Used in apps without their own profile").font(.callout)
-                            .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                            .foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
+                    } else if app == nil {
+                        Text("Missing app").font(.callout).foregroundStyle(.warning)
+                            .help("FLOW can’t find this app on your Mac, so it can’t switch to this profile automatically.")
+                    } else if !profile.tools.isEmpty {
+                        let names = profile.tools.map(\.title).joined(separator:", ")
+                        Text(names).font(.callout).foregroundStyle(.soft).lineLimit(1).help(names)
+                            .accessibilityLabel("Quick Tools, " + names)
                     }
                 }
-                if profile.id != "*" && app == nil {
-                    Text("Missing app").foregroundStyle(.orange)
-                        .help("FLOW can’t find this app on your Mac, so it can’t switch to this profile automatically.")
-                }
-                Spacer()
+                Spacer(minLength:8)
                 if m.config.profiles.count > 1 || pinned {
-                Button(pinned ? "Unpin" : "Pin") {
-                    m.pinned = pinned ? nil : profile.id
-                }.disabled(profile.excluded || m.runtime.running || m.live)
-                    .accessibilityLabel((pinned ? "Unpin " : "Pin ") + profile.name)
-                    .help(pinned ? "Use each app’s own profile again." : "Use this profile everywhere except in excluded apps.")
+                    Button(pinned ? "Unpin" : "Pin") {
+                        m.pinned = pinned ? nil : profile.id
+                    }.buttonStyle(.quietSmall).disabled(profile.excluded || m.runtime.running || m.live)
+                        .accessibilityLabel((pinned ? "Unpin " : "Pin ") + profile.name)
+                        .help(pinned ? "Use each app’s own profile again." : "Use this profile everywhere except in excluded apps.")
                 }
-                Button("Edit") { m.selected = profile.id; m.edit() }.controlSize(.large)
+                Button("Edit") { m.selected = profile.id; m.edit() }.buttonStyle(.quietSmall)
                     .accessibilityLabel("Edit " + profile.name)
                     .help(profile.id == "*" ? "Set gestures and Quick Tools for apps without profiles. Apps that inherit an action follow your changes too." :
                         "Adjust this app’s gestures and Quick Tools or turn FLOW off for this app.")
             }
-            Divider()
             if profile.excluded {
-                Label("Gestures and the keyboard shortcut are off in this app.",systemImage:"pause.circle")
-                    .foregroundStyle(.secondary)
+                Label("Gestures and the keyboard shortcut are off in this app.",systemImage:"nosign")
+                    .font(.system(size:12)).foregroundStyle(.soft)
             } else {
-                DisclosureGroup(isExpanded:Binding(get:{ expanded == profile.id },set:{ expanded = $0 ? profile.id : "" })) {
-                    ForEach(Trigger.allCases) { trigger in
-                        Divider()
-                        binding(ProfileSearch.Rule(trigger,profile:profile,config:m.config))
-                    }
-                    if profile.id != "*" {
-                        Text(profile.id).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                    }
+                DisclosureGroup(isExpanded:Binding(get:{ open },set:{ expanded = $0 ? profile.id : "" })) {
+                    VStack(alignment:.leading,spacing:9) {
+                        ForEach(Trigger.allCases) { trigger in
+                            PaperLine()
+                            binding(ProfileSearch.Rule(trigger,profile:profile,config:m.config))
+                        }
+                        if profile.id != "*" {
+                            Text(profile.id).font(.caption).foregroundStyle(.soft).textSelection(.enabled)
+                        }
+                    }.padding(.top,8)
                 } label: {
-                    if let preview = result.preview, expanded != profile.id {
+                    if let preview = result.preview, !open, search != ProfileSearch() {
                         binding(preview)
                     } else {
-                        Text("Gestures and shortcuts").font(.body.weight(.medium))
-                            .help(expanded == profile.id ? "Hide this profile’s actions." : "See what each gesture and the keyboard shortcut do in this profile.")
+                        EdgeSummary(profile:profile,config:m.config)
+                            .help(open ? "Hide this profile’s actions." : "See what each gesture and the keyboard shortcut do in this profile.")
                     }
-                }
-                if !profile.tools.isEmpty {
-                    let names = profile.tools.map(\.title).joined(separator:"  ·  ")
-                    Label(names,systemImage:Action.tools.icon).font(.callout).foregroundStyle(.secondary)
-                        .lineLimit(expanded == profile.id ? nil : 1).help(names)
-                        .accessibilityLabel("Quick Tools, " + names)
-                }
+                }.disclosureGroupStyle(PaperDisclosure())
                 if profile.id == "*" && m.config.profiles.count == 1 {
-                    HStack(spacing:20) {
+                    HStack(spacing:10) {
                         Button("Change gestures",systemImage:"hand.draw") {
                             m.selected = profile.id
                             m.page = .gestures
@@ -139,25 +140,24 @@ struct ProfileResultsView: View {
                             m.selected = profile.id
                             m.page = .tools
                         }.help("Choose the apps, links and shortcuts that appear in Quick Tools.")
-                    }.buttonStyle(.link).padding(.top,6)
+                    }.buttonStyle(.quiet).padding(.top,2)
                 }
             }
-        }
+        }.padding(.horizontal,18).padding(.vertical,14)
     }
 
     private func binding(_ rule: ProfileSearch.Rule) -> some View {
         HStack {
-            Image(systemName:rule.action.icon).foregroundStyle(Color.accentColor)
-                .frame(width:22).accessibilityHidden(true)
+            EdgeGlyph(edge:rule.trigger,action:rule.action).frame(width:32,alignment:.leading)
             VStack(alignment:.leading,spacing:3) {
-                Text("\(ProfileSearch.Rule.title(rule.trigger)) → \(rule.action.rawValue)").fontWeight(.medium)
+                Text("\(ProfileSearch.Rule.title(rule.trigger)) → \(rule.title)").fontWeight(.medium)
                 if !rule.instruction.isEmpty {
-                    Text(rule.instruction.replacingOccurrences(of:"Fresh ",with:"Press ")).font(.callout).foregroundStyle(.secondary)
+                    Text(rule.instruction.replacingOccurrences(of:"Fresh ",with:"Press ")).font(.callout).foregroundStyle(.soft)
                 }
             }
             Spacer()
             if rule.origin != "Default" {
-                Text(rule.origin).font(.callout).foregroundStyle(.secondary)
+                Text(rule.origin).font(.callout).foregroundStyle(.soft)
                     .help(rule.origin == "Inherited" ? "This action follows Default. Changing the Default action changes it here too." :
                         "This action is set for this app. Changes to the Default action won’t affect it.")
             }

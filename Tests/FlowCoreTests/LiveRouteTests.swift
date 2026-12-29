@@ -91,7 +91,7 @@ final class LiveRouteTests: XCTestCase {
     }
     func testOffMeansOff() {
         var c = Config()
-        for action in [Action.zoom,.volume,.off] {
+        for action in [Action.keys,.shortcut,.volume,.off] {
             c.update(.left,app:"*",action:action)
             XCTAssertTrue(run(left,c).isEmpty)
         }

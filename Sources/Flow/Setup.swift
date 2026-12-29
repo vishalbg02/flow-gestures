@@ -71,13 +71,12 @@ struct SetupView: View {
     @EnvironmentObject private var m: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.colorScheme) private var scheme
-    @State private var completed: Set<Trigger> = []
-    @State private var hovered: Trigger?
+    @State var completed: Set<Trigger> = []
     @State private var replay = 0
     @State private var requested: Trigger?
+    @State private var calibrating = false
     private let edges: [Trigger] = [.right,.left,.top,.bottom,.corner,.media]
-    private var accent: Color { Color(rgb:scheme == .dark ? 0x8acbff:0x1456c3) }
-    private var success: Color { Color(rgb:scheme == .dark ? 0x7cead0:0x08735d) }
+    @Namespace private var picked
     private var selected: Trigger { m.lessonEdge }
     private var practising: Bool { m.lesson.running }
     private var done: Bool { m.lesson.phase == .success }
@@ -102,84 +101,42 @@ struct SetupView: View {
 
     var body: some View {
         let item = route(selected)
-        VStack(alignment:.leading,spacing:18) {
+        VStack(alignment:.leading,spacing:12) {
             HStack(spacing:14) {
-                Image(nsImage:Brand.icon).resizable().interpolation(.high)
-                    .frame(width:62,height:62).accessibilityHidden(true)
-                VStack(alignment:.leading,spacing:4) {
-                    Text(m.isFirstLesson ? "Welcome to FLOW" : "Learn FLOW").font(.system(size:29,weight:.bold)).tracking(-0.65)
+                FlowMark().frame(width:50,height:43)
+                VStack(alignment:.leading,spacing:2) {
+                    Text(m.isFirstLesson ? "Welcome to FLOW" : "Learn FLOW").font(Ink.title(26))
                         .accessibilityAddTraits(.isHeader)
-                    Text(completed.isEmpty ? "Choose a gesture to try on your built-in trackpad." :
+                    Text(completed.isEmpty ? "Pick how gestures start, then try one on your trackpad." :
                         "\(completed.count) of \(edges.count) gestures practiced")
-                        .font(.system(size:15)).foregroundStyle(.secondary)
+                        .font(.system(size:14)).foregroundStyle(.soft)
                 }
                 Spacer()
                 if let guide = PageHelp.guide(for:.setup) {
                     PageHelpButton(guide:guide)
                 }
-                Button("Open Controls") { finish(review:false) }.controlSize(.large)
+                Button("Open Controls") { finish(review:false) }.buttonStyle(.quiet)
                     .help("Leave practice with gestures off")
             }
-            HStack(spacing:22) {
-                VStack(spacing:3) {
+            GestureStyle(compact:true) {
+                // The practiced edges now move differently.
+                completed.subtract(Studio.edges)
+                replay += 1
+            }
+            HStack(spacing:0) {
+                VStack(spacing:1) {
                     ForEach(edges) { edge in
-                        if edge == .corner { Divider().padding(.vertical,4) }
+                        if edge == .corner { PaperLine().padding(.vertical,4) }
                         choice(edge)
                     }
-                }.frame(minWidth:196,idealWidth:220,maxWidth:244)
-                Divider()
-                VStack(spacing:12) {
-                    HStack {
-                        Text(item.trigger.rawValue).font(.title3.weight(.semibold))
-                        Spacer()
-                        if practising {
-                            Button("Stop practice") { m.stopLesson() }
-                                .help("Stop reading the trackpad and stay on this lesson.")
-                        } else {
-                            Button { select(selected) } label: { Label("Replay",systemImage:"arrow.clockwise") }
-                                .buttonStyle(.link).disabled(still)
-                                .help("Watch the movement again before you try it.")
-                        }
-                    }
-                    WelcomeTrackpad(config:m.config,edge:selected,action:item.match.action,forward:true,
-                                     tuning:item.tuning,practising:practising || done,point:m.lesson.point)
-                        .frame(maxWidth:320).aspectRatio(1.68,contentMode:.fit)
-                        .frame(maxHeight:174).id(replay).accessibilityHidden(true)
-                        .overlay(alignment:selected == .bottom || selected == .media ? .topLeading : .bottomLeading) {
-                            if item.supported, let key = item.tuning.key, !item.tuning.fresh, !done {
-                                keyCap(key)
-                            }
-                        }
-                    Text(feedback(item))
-                        .font(.system(size:15,weight:.medium)).lineSpacing(2)
-                        .foregroundStyle(done ? success : Color.primary)
-                        .multilineTextAlignment(.center).lineLimit(2...4).fixedSize(horizontal:false,vertical:true)
-                        .accessibilityLabel(feedback(item))
-                    actions(item)
-                }.frame(maxWidth:.infinity)
+                }.padding(10).frame(minWidth:216,idealWidth:240,maxWidth:262)
+                Rectangle().fill(Ink.line(scheme)).frame(width:1).accessibilityHidden(true)
+                lesson(item).padding(.horizontal,20).padding(.vertical,13).frame(maxWidth:.infinity)
             }
             .fixedSize(horizontal:false,vertical:true)
-            .padding(20).background(FlowSurface(radius:20))
+            .background(FlowSurface(radius:14))
             .animation(still ? nil:.easeInOut(duration:0.19),value:selected)
-            HStack(spacing:12) {
-                VStack(alignment:.leading,spacing:4) {
-                    Text("Practice leaves volume, brightness and playback unchanged.")
-                    if !m.lastAction.isEmpty {
-                        Text("Last live action · " + m.lastAction).lineLimit(2)
-                    }
-                }.font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                Spacer()
-                Toggle("Haptics",isOn:Binding(get:{ m.config.haptics },set:{ enabled in
-                    guard !practising, !m.live else { return }
-                    var config = m.config
-                    config.haptics = enabled
-                    m.commit(config,quietly:true)
-                })).toggleStyle(.switch).disabled(practising)
-                    .help("Feel each turn, level change, first tap and successful finish on a supported trackpad.")
-                Button("Turn on gestures…") { finish(review:true) }.controlSize(.large)
-                    .help("Leave practice and review the controls before starting gestures.")
-                    .disabled(practising)
-            }
+            footer
         }
         .background(DashboardWindow(mode:m.lessonWindow).allowsHitTesting(false))
         .task(id:requested) {
@@ -196,11 +153,74 @@ struct SetupView: View {
             }
             guard !Task.isCancelled, requested == edge, selected == edge, m.page == .setup else { return }
             requested = nil
-            m.startLesson()
+            m.startLesson(calibrating:calibrating)
         }
         .onDisappear { requested = nil; m.stopLesson() }
         .onChange(of:m.lesson.phase) { _,phase in
             if phase == .success { completed.insert(selected) }
+        }
+    }
+
+    private func lesson(_ item: LiveRoute) -> some View {
+        VStack(spacing:10) {
+            HStack {
+                Text(item.trigger.rawValue).font(Ink.title(15)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if practising {
+                    Button("Stop practice") { m.stopLesson() }.buttonStyle(.quietSmall)
+                        .help("Stop reading the trackpad and stay on this lesson.")
+                } else {
+                    Button { select(selected) } label: { Label("Replay",systemImage:"arrow.clockwise") }
+                        .buttonStyle(.quietSmall).disabled(still)
+                        .help("Watch the movement again before you try it.")
+                }
+            }
+            WelcomeTrackpad(config:m.config,edge:selected,action:item.match.action,forward:true,
+                             tuning:item.tuning,practising:practising || done,point:m.lesson.point)
+                .frame(maxWidth:300).aspectRatio(1.68,contentMode:.fit)
+                .frame(maxHeight:154).id(replay).accessibilityHidden(true)
+                .overlay(alignment:selected == .bottom || selected == .media ? .topLeading : .bottomLeading) {
+                    if item.supported, let key = item.tuning.key, !item.tuning.fresh, !done {
+                        keyCap(key)
+                    }
+                }
+            HStack(alignment:.firstTextBaseline,spacing:8) {
+                if done {
+                    Image(systemName:"checkmark").font(.system(size:14,weight:.heavy)).foregroundStyle(.ink)
+                        .transition(still ? .identity:.scale(scale:0.4).combined(with:.opacity)).accessibilityHidden(true)
+                }
+                Text(feedback(item))
+                    .font(.system(size:14,weight:done ? .semibold:.medium)).lineSpacing(1)
+                    .multilineTextAlignment(.center).lineLimit(2...4).fixedSize(horizontal:false,vertical:true)
+                    .accessibilityLabel(feedback(item))
+            }.animation(still ? nil:Ink.glide,value:done)
+            actions(item)
+        }
+    }
+
+    /// The ribbon grows one piece per gesture and points at the next step.
+    private var footer: some View {
+        HStack(spacing:16) {
+            VStack(alignment:.leading,spacing:4) {
+                RibbonPieces(filled:completed.count,count:edges.count).frame(maxWidth:330).frame(height:17)
+                    .help("\(completed.count) of \(edges.count) gestures practiced")
+                Text("Practice leaves volume, brightness and playback unchanged.")
+                    .fixedSize(horizontal:false,vertical:true)
+                if !m.lastAction.isEmpty {
+                    Text("Last live action · " + m.lastAction).lineLimit(2)
+                }
+            }.font(.system(size:12)).foregroundStyle(.soft)
+            Spacer(minLength:0)
+            Toggle("Haptics",isOn:Binding(get:{ m.config.haptics },set:{ enabled in
+                guard !practising, !m.live else { return }
+                var config = m.config
+                config.haptics = enabled
+                m.commit(config,quietly:true)
+            })).toggleStyle(CutToggle()).disabled(practising).fixedSize()
+                .help("Feel each turn, level change, first tap and successful finish on a supported trackpad.")
+            Button("Turn on gestures…") { finish(review:true) }.buttonStyle(.quiet).fixedSize()
+                .help("Leave practice and review the controls before starting gestures.")
+                .disabled(practising)
         }
     }
 
@@ -212,22 +232,20 @@ struct SetupView: View {
             select(edge)
         } label: {
             HStack(spacing:11) {
-                Image(systemName:binding.match.action.icon).font(.system(size:16,weight:.medium))
-                    .frame(width:23).foregroundStyle(active ? accent:Color.secondary)
-                VStack(alignment:.leading,spacing:2) {
-                    Text(title).font(.system(size:14,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(edge.rawValue).font(.system(size:12)).foregroundStyle(.secondary)
+                EdgeGlyph(edge:edge,action:binding.match.action,width:32,raised:active)
+                VStack(alignment:.leading,spacing:0) {
+                    Text(title).font(.system(size:14,weight:.bold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(edge.rawValue).font(.system(size:12,weight:.medium)).foregroundStyle(.soft)
                         .lineLimit(1).minimumScaleFactor(0.82)
                 }
                 Spacer(minLength:2)
-                if completed.contains(edge) { Image(systemName:"checkmark.circle.fill").foregroundStyle(success) }
-                else if active { Image(systemName:"chevron.right").font(.caption.bold()).foregroundStyle(accent) }
-            }
-            .padding(.horizontal,10).frame(height:49)
-            .background(active ? accent.opacity(0.115):Color.primary.opacity(hovered == edge ? 0.05:0),in:RoundedRectangle(cornerRadius:11))
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
-            .onHover { over in hovered = over ? edge : nil }
+                if completed.contains(edge) {
+                    Image(systemName:"checkmark").font(.system(size:12,weight:.heavy))
+                        .foregroundStyle(.ink)
+                }
+            }.padding(.leading,14).padding(.trailing,18).frame(height:42)
+            .background { if active { PickedRow().matchedGeometryEffect(id:"lesson",in:picked) } }
+        }.buttonStyle(PaperPress(shape:Cut(radius:9)))
             .help(binding.movementHint)
             .accessibilityLabel(title + ", " + edge.rawValue + (completed.contains(edge) ? ", completed":""))
             .accessibilityAddTraits(active ? .isSelected:[])
@@ -242,10 +260,9 @@ struct SetupView: View {
         }
         .font(.system(size:12,weight:.semibold))
         .foregroundStyle(held ? Color.white : Color.primary)
-        .padding(.horizontal,9).frame(height:26)
-        .background(held ? Color(rgb:0x08735d) : Color(nsColor:.controlBackgroundColor),in:RoundedRectangle(cornerRadius:7))
-        .overlay(RoundedRectangle(cornerRadius:7).stroke(Color.primary.opacity(0.16)))
-        .shadow(color:.black.opacity(held ? 0:0.16),radius:1,y:2)
+        .padding(.leading,9).padding(.trailing,13).frame(height:26)
+        .background(held ? Ink.action : Ink.raised(scheme),in:Cut(radius:7))
+        .overlay(Cut(radius:7).strokeBorder(.primary.opacity(held ? 0:0.3)))
         .offset(y:held ? 1:0).padding(12)
         .animation(still ? nil:.easeOut(duration:0.15),value:held)
         .accessibilityElement(children:.ignore)
@@ -261,16 +278,38 @@ struct SetupView: View {
         return item.movementHint
     }
 
+    private func start(calibrate: Bool = false) {
+        calibrating = calibrate
+        requested = selected
+    }
+
     @ViewBuilder private func actions(_ item: LiveRoute) -> some View {
         if practising {
             HStack(spacing:8) {
-                Circle().fill(m.lesson.phase == .connecting ? Color.secondary:success).frame(width:8,height:8)
-                Text(m.lesson.phase == .connecting ? "Getting ready" : "Practicing · No changes to your Mac")
-                    .font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                Cut(radius:2).fill(m.lesson.phase == .connecting ? Color.secondary:Ink.accent(scheme)).frame(width:13,height:9).accessibilityHidden(true)
+                Text(m.lesson.phase == .connecting ? "Getting ready" : calibrating ? "Measuring · No changes to your Mac" : "Practicing · No changes to your Mac")
+                    .font(.callout.weight(.medium)).foregroundStyle(.soft)
             }.frame(height:40)
+        } else if done, let result = m.lesson.calibration {
+            HStack(spacing:10) {
+                Button("Measure again") { start(calibrate:true) }.buttonStyle(.quiet)
+                if let gain = result.suggestion, result.changes {
+                    Button("Discard") { m.lesson = LessonFeedback() }.buttonStyle(.quiet)
+                    Button("Use " + GuidedLesson.percent(gain)) { m.applyCalibration() }.buttonStyle(PrimaryButton())
+                        .help(result.owner == "*" ? "Save this sensitivity for apps that use the Default movement." : "Save this sensitivity for this app’s profile.")
+                } else {
+                    Button("Done") { m.lesson = LessonFeedback() }.buttonStyle(PrimaryButton())
+                }
+            }
+        } else if m.lesson.applied {
+            HStack(spacing:14) {
+                Button("Undo") { m.undoCalibration() }.buttonStyle(.quiet)
+                    .help("Put back the sensitivity you had before calibrating.")
+                Button("Done") { m.lesson = LessonFeedback() }.buttonStyle(PrimaryButton())
+            }
         } else if done {
             HStack(spacing:14) {
-                Button("Try again") { requested = selected }.buttonStyle(.link)
+                Button("Try again") { start() }.buttonStyle(.quiet)
                 if let next = edges.first(where:{ !completed.contains($0) && $0 != selected && route($0).supported }) {
                     Button("Next · " + next.rawValue) { select(next) }.buttonStyle(PrimaryButton())
                 } else {
@@ -278,11 +317,17 @@ struct SetupView: View {
                 }
             }
         } else if item.supported {
-            Button(m.lesson.phase == .stopped ? "Try again" : "Try " + selected.rawValue.lowercased()) {
-                requested = selected
-            }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
+            HStack(spacing:14) {
+                if !selected.doubleTap && item.match.action.isLevel {
+                    Button("Calibrate") { start(calibrate:true) }.buttonStyle(.quiet)
+                        .help("Measure a few comfortable slides and get a suggested sensitivity.")
+                }
+                Button(m.lesson.phase == .stopped ? "Try again" : "Try " + selected.rawValue.lowercased()) {
+                    start(calibrate:calibrating && m.lesson.phase == .stopped)
+                }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
+            }
         } else {
-            Button("Choose a different gesture") { finish(review:false) }.controlSize(.large)
+            Button("Choose a different gesture") { finish(review:false) }.buttonStyle(.quiet)
         }
     }
 }

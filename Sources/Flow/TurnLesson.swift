@@ -56,9 +56,9 @@ struct TurnLesson: View {
         if complete {
             Card {
                 VStack(spacing:16) {
-                    Image(systemName:"checkmark.circle.fill").font(.system(size:50)).foregroundStyle(.green)
-                    Text("Both turns worked").font(.largeTitle.bold())
-                    Text("Up and down recognized. You’re done.").foregroundStyle(.secondary)
+                    RibbonPieces(filled:6,count:6).frame(width:220,height:30)
+                    Text("Both turns worked").font(Ink.title(28))
+                    Text("Up and down recognized. You’re done.").foregroundStyle(.soft)
                     if session.status.contains("Couldn’t save") { Text(session.status).font(.callout) }
                     Button("Try again") { start() }.buttonStyle(PrimaryButton())
                 }.frame(maxWidth:.infinity).padding(.vertical,36)
@@ -67,11 +67,11 @@ struct TurnLesson: View {
             VStack(alignment:.leading,spacing:18) {
                 HStack {
                     Label("Use your Mac’s trackpad",systemImage:"hand.point.up.left.fill")
-                        .font(.headline).foregroundStyle(.cyan)
+                        .font(.headline).foregroundStyle(.ink)
                     Spacer()
                     Text(up ? "1 of 2" : "2 of 2").font(.subheadline.bold()).monospacedDigit()
                 }
-                Text("Slide \(across), then \(direction)").font(.system(size:30,weight:.bold))
+                Text("Slide \(across), then \(direction)").font(Ink.title(26))
                 HStack(spacing:20) {
                     LessonPad(right:right,up:up,originY:startY,live:session.point,
                               cue:cue,still:m.reduce || session.pausedForReading)
@@ -83,18 +83,18 @@ struct TurnLesson: View {
                     }.frame(minWidth:200,maxWidth:.infinity,alignment:.leading)
                 }
                 Text("One finger. No clicking or keys.").font(.body.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.82))
-                Divider().overlay(.white.opacity(0.2))
+                    .foregroundStyle(.soft)
+                PaperLine()
                 HStack(spacing:15) {
                     Text(hint).font(.system(size:15,weight:.semibold))
-                        .foregroundStyle(cue == .lift ? Color.mint : Color.white)
+                        .foregroundStyle(cue == .lift ? AnyShapeStyle(.ink):AnyShapeStyle(.primary))
                         .fixedSize(horizontal:false,vertical:true)
                     Spacer(minLength:0)
                     if session.running {
                         if session.pausedForReading {
                             Button("Resume") { session.resumeReading() }.buttonStyle(PrimaryButton())
                         }
-                        Button("Stop") { session.stop() }.keyboardShortcut(.cancelAction).controlSize(.large)
+                        Button("Stop") { session.stop() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
                     } else {
                         Button { start() } label: { Label("Start",systemImage:"play.fill") }
                             .buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
@@ -102,16 +102,14 @@ struct TurnLesson: View {
                 }.frame(minHeight:44)
             }
             .padding(22).frame(maxWidth:.infinity,alignment:.leading)
-            .background(LinearGradient(colors:[Color(rgb:0x0a1a34),Color(rgb:0x103d65)],
-                       startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:22))
-            .foregroundStyle(.white)
+            .background(FlowSurface(radius:16))
         }
         HStack {
             Label("Practice only. Volume and pointer filtering stay off.",systemImage:"checkmark.shield")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
             Spacer()
             if !session.running {
-                Button("More options") { more = true }.buttonStyle(.link)
+                Button("More options") { more = true }.buttonStyle(.quietSmall)
             }
         }
         if !session.running {
@@ -120,28 +118,28 @@ struct TurnLesson: View {
                     VStack(alignment:.leading,spacing:4) {
                         Text("Last practice · \(summary.edge)").font(.headline)
                         Text("Up in \(tries(summary.upAttempts))  ·  Down in \(tries(summary.downAttempts))")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(.soft)
                     }
                 } else {
                     Text("Explore your app rules").font(.headline)
                 }
                 Spacer()
                 Button("Preview apps",systemImage:"square.grid.2x2") { showApps = true }
-                    .controlSize(.large)
-            }.padding(14).background(.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:14))
+                    .buttonStyle(.quiet)
+            }.padding(14).background(FlowSurface(radius:12))
         }
         if !session.running && !complete {
-            Button("Check all gestures automatically",systemImage:"checkmark.shield") { m.page = .audit }.buttonStyle(.link)
+            Button("Check all gestures automatically",systemImage:"checkmark.shield") { m.page = .audit }.buttonStyle(.quietSmall)
             Text("FLOW saves tries and retry reasons on this Mac. Finger positions aren’t saved.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                .font(.caption).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
         }
     }
     private func tries(_ value:Int) -> String { value == 1 ? "1 try" : "\(value) tries" }
     private func step(_ index:Int,_ title:String,lit:Bool) -> some View {
         HStack(alignment:.center,spacing:10) {
             Text("\(index)").font(.system(size:14,weight:.bold))
-                .foregroundStyle(lit ? Color(rgb:0x10223c) : Color.white)
-                .frame(width:26,height:26).background(lit ? Color.cyan : Color.white.opacity(0.14),in:Circle())
+                .foregroundStyle(lit ? AnyShapeStyle(.white):AnyShapeStyle(.primary))
+                .frame(width:26,height:26).background(lit ? AnyShapeStyle(Ink.action):AnyShapeStyle(.primary.opacity(0.09)),in:Cut(radius:6))
             Text(title).font(.system(size:16,weight:.medium)).fixedSize(horizontal:false,vertical:true)
         }
     }
@@ -160,12 +158,12 @@ private struct LessonPad: View {
     @Environment(\.scenePhase) private var phase
     @State private var progress = 0.0
     private func marker(turned:Bool,lift:Bool,invalid:Bool) -> some View {
-        let color:Color = invalid ? .orange : turned ? .green : .cyan
+        let color:Color = invalid ? Ink.amber : turned ? .green : Ink.azure
         return Circle().fill(color).frame(width:lift ? 25 : 17,height:lift ? 25 : 17)
             .overlay(Circle().stroke(.white,lineWidth:2))
             .overlay {
                 if lift { Image(systemName:"checkmark").font(.system(size:14,weight:.bold)).foregroundStyle(.white) }
-            }.shadow(color:color.opacity(0.6),radius:5)
+            }
     }
     private var animate: Bool { !still && !reduce && phase == .active && live == nil && cue != .retry }
     var body: some View {
@@ -181,17 +179,15 @@ private struct LessonPad: View {
             let dotY = y+(end-y)*max(0,t-1)
             let shape = RoundedRectangle(cornerRadius:15)
             ZStack {
-                shape.fill(LinearGradient(colors:[Color(rgb:0x425b75),Color(rgb:0x233951)],
-                                           startPoint:.topLeading,endPoint:.bottomTrailing))
-                shape.stroke(.white.opacity(0.5),lineWidth:1.4)
-                Capsule().fill(.cyan.opacity(0.27)).frame(width:w*0.092,height:h*0.86)
+                shape.fill(PaperPad.fill)
+                Capsule().fill(.white.opacity(0.1)).frame(width:w*0.092,height:h*0.86)
                     .position(x:x,y:h/2)
                 Path { path in
                     path.move(to:CGPoint(x:x,y:y))
                     path.addLine(to:CGPoint(x:bend,y:y))
                     path.addLine(to:CGPoint(x:bend,y:end))
                 }.stroke(.white,style:StrokeStyle(lineWidth:3.5,lineCap:.round,lineJoin:.round))
-                Image(systemName:up ? "chevron.up":"chevron.down").font(.system(size:16,weight:.bold))
+                Image(systemName:up ? "chevron.up":"chevron.down").font(.system(size:16,weight:.bold)).foregroundStyle(.white)
                     .position(x:bend,y:end)
                 Text(live == nil ? "Start here" : cue == .lift ? "Lift now" : cue == .retry ? "Lift to retry" : cue == .vertical ? (up ? "Go up ↑" : "Go down ↓") : (right ? "← Left" : "Right →"))
                     .font(.system(size:13,weight:.bold)).foregroundStyle(.white)
@@ -200,7 +196,7 @@ private struct LessonPad: View {
                     p.move(to:CGPoint(x:w*(right ? 0.40:0.60)+(right ? 39 : -39),y:labelY))
                     p.addLine(to:CGPoint(x:x+(right ? -10:10),y:y + (labelY-y)*0.24))
                 }.stroke(.white.opacity(0.5),style:StrokeStyle(lineWidth:1.5,dash:[2,3]))
-                Circle().fill(.blue).frame(width:15,height:15)
+                Circle().fill(Ink.action).frame(width:15,height:15)
                     .overlay(Circle().stroke(.white,lineWidth:2)).position(x:x,y:y)
                 if let live {
                     marker(turned:cue == .vertical || cue == .lift,lift:cue == .lift,invalid:cue == .retry)

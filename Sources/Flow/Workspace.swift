@@ -81,11 +81,16 @@ enum Page: String, CaseIterable, Identifiable {
     let lessonWindow = WindowMode()
     @Published var edge = Trigger.right
     @Published var guided = true
-    private let preferences: UserDefaults?
+    let preferences: UserDefaults?
     @Published var dark: Bool { didSet { preferences?.set(dark,forKey:"dark") } }
     @Published var reduce: Bool { didSet { preferences?.set(reduce,forKey:"reduce") } }
     @Published var pinned: String? { didSet { input.invalidate(); picker = nil; if started { registerKey() } } }
-    @Published var live = false
+    @Published var live = false { didSet { input.stayResponsive(live) } }
+    var pendingResume: LiveResume?
+    var resuming: LiveResume?
+    var resumeTask: Task<Void,Never>?
+    var settleTask: Task<Void,Never>?
+    var sessionAvailable: () -> Bool = LiveResume.sessionAvailable
     @Published var liveNote = "Off"
     @Published var gestureHint: String?
     let controlsWindow = WindowMode()
@@ -95,6 +100,8 @@ enum Page: String, CaseIterable, Identifiable {
     @Published var controlNote = ""
     @Published var lastAction = ""
     let input = LiveInput()
+    var commands = CommandDriver()
+    @Published var approvedShortcuts: [String] = []
     let sound: OutputSound
     let volumeStrip = VolumeStrip()
     let windowPairs = WindowPairs()
@@ -148,15 +155,16 @@ enum Page: String, CaseIterable, Identifiable {
 
     init(file: URL? = nil, appearance: Bool? = nil, startup: StartupJournal? = nil,
          quickToolsKey: QuickToolsShortcut? = nil, initialConfig: Config = .factory,
-         sound: OutputSound? = nil) {
+         sound: OutputSound? = nil, preferences stored: UserDefaults? = nil) {
         self.sound = sound ?? OutputSound()
         self.initialConfig = initialConfig
         self.config = initialConfig
         let key = quickToolsKey ?? SystemQuickToolsShortcut()
         self.quickToolsKey = key
         self.voiceOverEnabled = key.voiceOverEnabled
-        let preferences: UserDefaults? = file == nil ? .standard : nil
+        let preferences: UserDefaults? = stored ?? (file == nil ? .standard : nil)
         self.preferences = preferences
+        self.approvedShortcuts = preferences?.stringArray(forKey:Self.approvedKey) ?? []
         self.tourSeen = preferences?.bool(forKey:AppTour.seenKey) ?? false
         self.shortcutChord = QuickToolsChord.load(preferences)
         self._dark = Published(initialValue:appearance ?? (preferences?.object(forKey:"dark") as? Bool) ?? true)
@@ -220,12 +228,24 @@ enum Page: String, CaseIterable, Identifiable {
     func launch() {
         guard !started else { return }
         started = true
+        KeyStroke.layoutName = { code in MainActor.assumeIsolated { SystemCommands.layoutName(code) } }
+        restoreLiveAtLaunch()
         SetupCoordinator.launch(self)
+        checkUpdatesAtLaunch()
         if Self.opensEveryday && canTryAuditDraft { showEveryday() }
-        soundUpdates = sound.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        soundUpdates = sound.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+            // The new value lands after this message.
+            Task { @MainActor [weak self] in self?.rememberSound() }
+        }
+        if preferences === UserDefaults.standard { LoginItem().repair() }
         // Leave the Dock tile to Launch Services. The in-app PNG fills 96% of its canvas.
         lastApp = NSWorkspace.shared.runningApplications.first { $0.isActive && $0.bundleIdentifier != Bundle.main.bundleIdentifier }?.bundleIdentifier ?? ""
         if !paused { refreshDevices() }
+        DisplayLight.watch()
+        NotificationCenter.default.addObserver(forName:DisplayLight.changed,object:nil,queue:.main) { [weak self] note in
+            MainActor.assumeIsolated { self?.displayChanged(failed:note.userInfo?["failed"] as? String) }
+        }
         observed = NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didActivateApplicationNotification,object:nil,queue:.main) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
             MainActor.assumeIsolated {
@@ -241,19 +261,19 @@ enum Page: String, CaseIterable, Identifiable {
                 self?.registerKey()
                 if app.bundleIdentifier == "com.apple.loginwindow" {
                     self?.everyday.stop(.locked)
-                    self?.endLive("Stopped on lock")
-                }
+                    self?.suspendLive("Locked. Gestures resume when you unlock.")
+                } else { self?.scheduleResume() }
                 self?.picker = nil
                 self?.runtime.stop("Focus changed. Start again in FLOW.")
             }
         }
         NotificationCenter.default.addObserver(forName:NSApplication.willTerminateNotification,object:nil,queue:.main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.completeStartup(); self?.endLive(); self?.stop(); self?.releaseKey() }
+            MainActor.assumeIsolated { self?.completeStartup(); self?.saveLiveForRelaunch(); self?.endLive(forget:false); self?.stop(); self?.releaseKey() }
         }
         for event in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.screensDidSleepNotification] {
             let observer = NSWorkspace.shared.notificationCenter.addObserver(forName:event,object:nil,queue:.main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.endLive("Stopped for sleep or session change")
+                    self?.suspendLive("Asleep. Gestures resume when you return.")
                     self?.everyday.stop(.sleep)
                     self?.runtime.stop("Session interrupted. Start again to reconnect.")
                     self?.picker = nil
@@ -261,11 +281,22 @@ enum Page: String, CaseIterable, Identifiable {
             }
             pauseObservers.append(observer)
         }
+        for event in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.screensDidWakeNotification] {
+            pauseObservers.append(NSWorkspace.shared.notificationCenter.addObserver(forName:event,object:nil,queue:.main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleResume() }
+            })
+        }
+        // Unlocking can return to the same app without an activation event.
+        pauseObservers.append(DistributedNotificationCenter.default().addObserver(
+            forName:Notification.Name("com.apple.screenIsUnlocked"),object:nil,queue:.main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleResume() }
+            })
         startShortcutMonitoring()
         Task { @MainActor [weak self] in
             // Keep the marker through the first render and startup callbacks.
             try? await Task.sleep(for:.seconds(2))
             self?.completeStartup()
+            self?.scheduleResume(after:.zero)
         }
     }
     func startShortcutMonitoring() {
@@ -404,12 +435,12 @@ enum Page: String, CaseIterable, Identifiable {
         if let url = item.url { return url }
         return NSWorkspace.shared.urlForApplication(withBundleIdentifier:item.target)
     }
-    func open(_ item: Tool) {
+    func open(_ item: Tool, direct: Bool = false) {
         guard currentPicker else { picker = nil; return }
         guard toolReview == nil,
               picker?.tools.contains(item) == true, let url = target(item) else { return }
         if item.url != nil || item.shortcutName != nil {
-            toolReview = ToolReview(item:item,destination:url,origin:front)
+            toolReview = ToolReview(item:item,destination:url,origin:front,direct:direct)
             return
         }
         picker = nil
@@ -430,6 +461,11 @@ enum Page: String, CaseIterable, Identifiable {
             picker?.tools.contains(review.item) == true && target(review.item) == review.destination
         picker = nil
         guard allowed else { return }
+        if review.direct, let name = review.item.shortcutName {
+            approveShortcut(name)
+            if !commands.shortcut(name,{ _ in }) { issue = "Unable to run \(name)." }
+            return
+        }
         launchTarget(review.item,review.destination)
     }
     private func launchTarget(_ item: Tool,_ url: URL) {
@@ -520,7 +556,9 @@ enum Page: String, CaseIterable, Identifiable {
         do {
             try store.save(value,previous:config)
             if usingDefaults { usingDefaults = false; completeStartup() }
-            if live { endLive("Rules changed • enable again after review") }
+            // The helper only reads touches. New rules apply from the next touch,
+            // and a stroke that began under the old ones can no longer finish.
+            if live { input.invalidate(); feedback.close(); gestureHint = nil }
             previous = config; canUndo = value != config
             feedback.cancelTicks()
             config = value; draft = nil; picker = nil

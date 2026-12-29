@@ -18,9 +18,13 @@ struct SessionScope: Equatable {
               m.pinned == nil || m.config.profiles.contains(where:{ $0.id == m.pinned && !$0.excluded })
         else { return nil }
         return Self(config:m.config,pin:m.pinned,sound:m.sound.enabled ? m.sound.current:nil,
-                    display:m.light?.display,playback:playback,stabilize:m.stabilize)
+                    display:m.sessionDisplay,playback:playback,stabilize:m.stabilize)
     }
 
+    func issue(_ match: Match) -> String? {
+        if match.action.needsDetail, match.detail?.caption == nil { return "Not set up" }
+        return issue(match.action)
+    }
     func issue(_ action: Action) -> String? {
         if action == .mute, sound?.canMute == false { return "Mute unavailable" }
         return MenuSession.issue(action,sound:sound != nil,display:display != nil,playback:playback)
@@ -102,7 +106,8 @@ extension SessionScope {
         for profile in config.profiles where !profile.excluded && (pin == nil || pin == profile.id) {
             for trigger in MenuSession.triggers {
                 let action = config.resolve(trigger,app:profile.id,pinned:pin).action
-                if issue(action) == nil && !actions.contains(action) { actions.append(action) }
+                let match = config.resolve(trigger,app:profile.id,pinned:pin)
+                if issue(match) == nil && !actions.contains(action) { actions.append(action) }
             }
         }
         return actions
@@ -113,7 +118,7 @@ extension SessionScope {
             guard !profile.excluded, pin == nil || pin == profile.id else { return false }
             return Studio.edges.contains { edge in
                 let route = LiveRoute(edge,config:config,app:profile.id,pinned:pin,soundEnabled:sound != nil)
-                return issue(route.match.action) == nil && !route.tuning.usesTurn
+                return issue(route.match) == nil && !route.tuning.usesTurn
             }
         }
     }
@@ -123,15 +128,12 @@ extension SessionScope {
     var effectSummary:String {
         let actions = enabledActions
         var effects:[String] = []
-        if actions.contains(.brightness) { effects.append("adjust brightness") }
-        if actions.contains(.volume) { effects.append("change volume") }
-        if actions.contains(.mute) { effects.append("toggle mute") }
-        if actions.contains(.play) || actions.contains(.tracks) { effects.append("control playback") }
-        if actions.contains(.tools) { effects.append("show Quick Tools") }
+        for action in [Action.brightness,.volume,.mute,.mic,.keylight,.play,.tracks,.seek,.apps,.desktops,.window,.zoom,.keys,.shortcut,.tools]
+        where actions.contains(action) && !effects.contains(action.summary) { effects.append(action.summary) }
         guard let last = effects.popLast() else { return "No gestures are available with these settings." }
         let joined = effects.isEmpty ? last : effects.joined(separator:", ") + " and " + last
         let summary = "Your gestures can " + joined + "."
-        guard actions.contains(.brightness) || actions.contains(.volume) else { return summary }
+        guard actions.contains(where:\.isLevel) else { return summary }
         return summary + (config.applyOnLift == true ? " Levels change when you lift." :
             " Levels change as you slide and stay where you stop.")
     }
@@ -154,8 +156,9 @@ struct SessionSummary: View {
                 Text(report.scope.effectSummary)
             }
         }.fixedSize(horizontal:false,vertical:true)
-            .padding(12).frame(maxWidth:.infinity,alignment:.leading)
-            .background((attention ? Color.orange : Color.flow).opacity(0.09),in:RoundedRectangle(cornerRadius:11))
+            .padding(12).padding(.leading,6).frame(maxWidth:.infinity,alignment:.leading)
+            .background(FlowSurface(radius:11)).overlay(alignment:.leading) { (attention ? Ink.amber:Ink.action).frame(width:5) }
+            .clipShape(RoundedRectangle(cornerRadius:11,style:.continuous))
     }
 }
 
@@ -166,20 +169,25 @@ struct SessionStart: View {
     @State private var inventory:HardwareInventory?
     @State private var optedIn = false
     @State private var confirmed = false
+    @State private var atLogin = true
+    var item = LoginItem()
 
     var body:some View {
         let scope = SessionScope.dashboard(m,playback:Playback.available)
         let ready = checked?.canActivate(current:scope, inventory:inventory) == true
         let risk = scope?.hasStraightSlides == true
         VStack(alignment:.leading,spacing:16) {
-            Text("Turn on trackpad gestures?").font(.title2.bold())
-            Text("FLOW reads touches on your built-in trackpad in Controls and other apps. Gestures stay on until you stop them in FLOW, pause or quit.")
+            HStack(alignment:.top,spacing:14) {
+                FlowMark().frame(width:42,height:36)
+                Text("Turn on trackpad gestures?").font(Ink.title(20)).fixedSize(horizontal:false,vertical:true).accessibilityAddTraits(.isHeader)
+            }
+            Text("FLOW reads touches on your trackpad in Controls and other apps. Gestures stay on until you stop or pause them. They return after sleep, a locked screen or reopening FLOW.")
                 .fixedSize(horizontal:false,vertical:true)
             if let scope {
                 if m.sound.enabled && !optedIn {
                     Label("Volume and mute controls are on",systemImage:"speaker.wave.2")
                 } else {
-                    Toggle("Include volume and mute controls",isOn:Binding(
+                    PaperSwitch(title:"Include volume and mute controls",value:Binding(
                         get:{ m.sound.enabled },
                         set:{ on in
                             guard !m.live, !m.sound.pending, !m.menuPresented else { return }
@@ -188,8 +196,12 @@ struct SessionStart: View {
                         }
                     )).help("Allow FLOW to adjust volume and mute for this session. Checking this box leaves the current level alone.")
                     if !m.sound.enabled && m.sound.status != "Sound controls off" {
-                        Text(m.sound.status).foregroundStyle(.secondary)
+                        Text(m.sound.status).foregroundStyle(.soft)
                     }
+                }
+                if item.undecided {
+                    PaperSwitch(title:"Open FLOW when I sign in",value:$atLogin)
+                        .help("Start FLOW in the menu bar at login and turn your gestures back on. Change this later in Settings.")
                 }
                 if scope.stabilize {
                     Label("Pointer stabilization is on for level changes.",systemImage:"cursorarrow")
@@ -200,7 +212,7 @@ struct SessionStart: View {
                     Text(scope.effectSummary).fixedSize(horizontal:false,vertical:true)
                     if risk {
                         Label("Straight slides can also respond to ordinary pointing. Use an inward turn to avoid this.",systemImage:"exclamationmark.triangle")
-                            .foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
+                            .foregroundStyle(.warning).fixedSize(horizontal:false,vertical:true)
                     }
                 } else {
                     ProgressView("Connecting to your trackpad…").controlSize(.small)
@@ -210,14 +222,14 @@ struct SessionStart: View {
                         .font(.callout).lineLimit(2)
                 }
             } else {
-                Text("Finish any pending changes and resume FLOW first.").foregroundStyle(.secondary)
+                Text("Finish any pending changes and resume FLOW first.").foregroundStyle(.soft)
             }
-            Divider()
+            PaperLine()
             HStack(spacing:14) {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.buttonStyle(.quiet).keyboardShortcut(.cancelAction)
                 Spacer()
                 if risk || !ready {
-                    Button("Edit gestures") { dismiss(); m.page = .gestures }.buttonStyle(.link)
+                    Button("Edit gestures") { dismiss(); m.page = .gestures }.buttonStyle(.quiet)
                         .help("Review edge actions and activation before turning gestures on.")
                 }
                 Button("Turn on") {
@@ -225,12 +237,16 @@ struct SessionStart: View {
                           !m.menuPresented else { return }
                     confirmed = true
                     dismiss()
+                    if item.undecided {
+                        do { try item.set(atLogin) }
+                        catch { m.notice = "FLOW couldn’t add itself to Login Items. Try again in Settings." }
+                    }
                     m.enableLive()
                 }.buttonStyle(PrimaryButton())
                     .disabled(!ready)
                     .help("Start using trackpad gestures in Controls and other apps.")
             }
-        }.padding(24).frame(width:460)
+        }.padding(24).frame(width:460).background(FlowCanvas())
         .onDisappear {
             if optedIn && !confirmed && !m.live { m.sound.enabled = false }
         }

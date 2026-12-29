@@ -104,6 +104,53 @@ final class SourceUpdatesTests:XCTestCase {
         XCTAssertFalse(next.automatic)
     }
 
+    @MainActor func testLaunchCheckNeedsOptInAndNeverRunsWhilePausedOrWithoutPreferences() async throws {
+        let suite = "flow-tests-"+UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName:suite))
+        defer { defaults.removePersistentDomain(forName:suite) }
+        let result = review(try fixture())
+        var calls = 0
+        let updates = SourceUpdates(defaults:defaults,installed:"0.9.2") { _ in calls += 1; return result }
+        func workspace(_ stored:UserDefaults?) -> Workspace {
+            Workspace(file:FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),preferences:stored)
+        }
+        let m = workspace(defaults)
+        XCTAssertNil(m.checkUpdatesAtLaunch(updates))
+        updates.optIn(true)
+        XCTAssertEqual(calls,0,"Turning the switch on must not contact GitHub by itself")
+        m.paused = true
+        XCTAssertNil(m.checkUpdatesAtLaunch(updates))
+        XCTAssertNil(workspace(nil).checkUpdatesAtLaunch(updates))
+        XCTAssertEqual(calls,0)
+        m.paused = false
+        await m.checkUpdatesAtLaunch(updates)?.value
+        XCTAssertEqual(calls,1)
+        XCTAssertEqual(m.notice,"FLOW 0.10.0 source is available. See Settings.")
+        XCTAssertNil(m.checkUpdatesAtLaunch(updates))
+        XCTAssertEqual(calls,1)
+    }
+
+    @MainActor func testPrivateOrUnreachableRepositoryNeverLooksUpToDate() async throws {
+        let suite = "flow-tests-"+UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName:suite))
+        defer { defaults.removePersistentDomain(forName:suite) }
+        for (status,expected) in [(404,"couldn’t be compared"),(301,"Couldn’t get an answer"),(503,"Couldn’t get an answer"),(403,"limited")] {
+            let updates = SourceUpdates(defaults:defaults,installed:"0.9.2") {
+                SourceRelease.assess(status:status,data:Data(),installed:$0)
+            }
+            var notices = 0
+            await updates.check(onLaunch:false) { _ in notices += 1 }?.value
+            XCTAssertTrue(try XCTUnwrap(updates.result).message.contains(expected),"\(status)")
+            XCTAssertNotEqual(updates.result,.current)
+            XCTAssertEqual(notices,0)
+            XCTAssertFalse(updates.checking)
+        }
+        XCTAssertFalse(defaults.bool(forKey:"sourceUpdates.automatic"))
+        let unversioned = SourceUpdates(defaults:defaults,installed:"") { _ in XCTFail("No version to compare"); return .current }
+        XCTAssertFalse(unversioned.available)
+        XCTAssertNil(unversioned.check(onLaunch:false))
+    }
+
     @MainActor func testReleaseCardCompactLayout() async throws {
         _ = NSApplication.shared
         let suite = "flow-tests-"+UUID().uuidString

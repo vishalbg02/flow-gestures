@@ -104,19 +104,19 @@ struct PracticeReasonCard: View {
                     Text("The profile above controls this preview. Pins apply only outside practice. No actions run here.")
                     if reason.preview.result.instruction != nil { Text(reason.conditions) }
                     row(reason.preview)
-                    Divider()
+                    PaperLine()
                     if let other = reason.external {
                         row(other,hiding:reason.preview.result.warnings)
                         Text("While FLOW is in front, this comparison uses the last active app.")
                     } else {
                         Text("No other app detected. Before starting, visit another app and return to compare its rules.")
                     }
-                    Text("Practice uses the built-in trackpad and needs no Accessibility permission.")
-                }.font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    Text("Practice uses your trackpad and needs no Accessibility permission.")
+                }.font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
                     .frame(maxWidth:.infinity,alignment:.leading).padding(.top,10)
             } label: {
                 let match = reason.preview.result.match
-                Label("Why this rule?  ·  \(reason.preview.title)  ·  \(match.action.rawValue)",systemImage:match.action.icon)
+                Label("Why this rule?  ·  \(reason.preview.title)  ·  \(match.title)",systemImage:match.action.icon)
                     .font(.headline).fixedSize(horizontal:false,vertical:true)
             }
             if let conflict = reason.conflict {
@@ -127,13 +127,13 @@ struct PracticeReasonCard: View {
                 Label("Trackpad helper missing. Open the complete FLOW app to practice.",systemImage:"exclamationmark.triangle")
                     .font(.callout).fixedSize(horizontal:false,vertical:true)
             }
-        }
+        }.disclosureGroupStyle(PaperDisclosure())
     }
 
     private func row(_ rule: PracticeReason.Rule, hiding sharedWarnings: [String] = []) -> some View {
         let result = rule.result
         return VStack(alignment:.leading,spacing:5) {
-            Label(rule.title + "  ·  " + result.match.action.rawValue,systemImage:result.match.action.icon)
+            Label(rule.title + "  ·  " + result.match.title,systemImage:result.match.action.icon)
                 .font(.headline).foregroundStyle(.primary)
             Text([result.step.trigger.rawValue,result.instruction,result.match.reason].compactMap { $0 }.joined(separator:"  ·  "))
             if let skipped = result.skipped { Text(skipped) }

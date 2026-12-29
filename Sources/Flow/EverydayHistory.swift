@@ -103,15 +103,15 @@ struct EverydayHistoryView:View {
     var body:some View {
         if history.unreadable {
             Label("A saved everyday report couldn’t be read.",systemImage:"exclamationmark.triangle")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.soft)
         }
         ForEach(history.reports,id:\.complete) { report in
             Card {
                 DisclosureGroup {
                     VStack(alignment:.leading,spacing:10) {
-                        Divider()
+                        PaperLine()
                         EverydayResultView(report:report)
-                        Divider()
+                        PaperLine()
                         Text("Default activation during this test").font(.headline)
                         ForEach(Studio.edges) { edge in
                             HStack {
@@ -122,18 +122,18 @@ struct EverydayHistoryView:View {
                         }
                         Text(report.changedDefaults(config) ? "Default activation has changed since this test." :
                             "App overrides and other settings may differ today.")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(.soft)
                     }.padding(.top,6)
                 } label: {
                     VStack(alignment:.leading,spacing:5) {
                         Label(report.complete ? "Last everyday test" : "Last stopped test",systemImage:"timer")
                             .font(.headline)
                         Text("FLOW \(report.version)  ·  \(report.finished.formatted())  ·  \(report.touchLabel)  ·  \(report.triggerLabel)")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(.soft)
                         Text(report.summary).fixedSize(horizontal:false,vertical:true)
                     }
                 }
-            }
+            }.disclosureGroupStyle(PaperDisclosure())
         }
     }
 }

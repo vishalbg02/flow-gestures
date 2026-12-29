@@ -181,7 +181,7 @@ package struct Workflow {
                 if config.shortcut && !capabilities.keyboard { warnings.append("The global keyboard shortcut is unavailable.") }
             } else {
                 instruction = LiveRoute(step.trigger,config:config,app:step.app,pinned:pinned).instruction
-                if !capabilities.trackpad { warnings.append("Requires the built-in trackpad helper.") }
+                if !capabilities.trackpad { warnings.append("Requires the trackpad helper.") }
             }
             switch match.action {
             case .volume where !capabilities.volume:
@@ -189,11 +189,16 @@ package struct Workflow {
             case .mute where !capabilities.mute:
                 warnings.append("Requires enabled sound controls and a mute-capable output.")
             case .brightness where !capabilities.brightness:
-                warnings.append("Requires an adjustable built-in display.")
+                warnings.append("Requires an adjustable display.")
             case .tracks where !capabilities.media, .play where !capabilities.media:
                 warnings.append("Media controls are unavailable.")
-            case .zoom:
-                warnings.append("Zoom works in practice only.")
+            case .seek where !capabilities.media:
+                warnings.append("Media controls are unavailable.")
+            case .keys, .shortcut:
+                if match.detail == nil { warnings.append("Choose what this gesture runs first.") }
+                else if let name = match.detail?.shortcut { warnings.append("“\(name)” asks before its first run.") }
+                else { warnings.append("Needs Accessibility access.") }
+            case let action where action.needsAccess: warnings.append("Needs Accessibility access.")
             case .tools:
                 for tool in match.tools {
                     if let name = tool.shortcutName {

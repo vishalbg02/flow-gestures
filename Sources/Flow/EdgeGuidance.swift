@@ -36,6 +36,7 @@ struct EdgeGuidance {
         case .earlyTurn, .tooShort: return "\(inward) first, then slide \(along) without lifting."
         case .tooFar: return "Turn sooner. \(inward), then slide \(along)."
         case .drift, .wrongDirection: return "After the bend, slide straight \(along) and lift."
+        case .offEdge where route.tuning.isEasy: return "Start closer to the edge. " + route.movementHint
         case .offEdge: return "Start closer to the middle of the \(edge.rawValue.lowercased())."
         case .interrupted: return "Lift and start again. " + route.movementHint
         case .shortSlide: return "Slide farther \(along) before lifting."
@@ -54,7 +55,14 @@ struct EdgeGuidance {
             switch route.match.action {
             case .tools: return "Lift to open Quick Tools."
             case .tracks: return "Lift to change tracks."
-            case .volume, .brightness:
+            case .seek: return "Lift to skip 15 seconds."
+            case .apps: return "Lift to switch apps."
+            case .desktops: return "Lift to switch desktops."
+            case .window: return "Lift to arrange the window."
+            case .zoom: return "Lift to zoom."
+            case .keys: return "Lift to press the keys."
+            case .shortcut: return "Lift to run the shortcut."
+            case .volume, .brightness, .keylight:
                 let level = route.match.action.rawValue.lowercased()
                 return applyOnLift ? "Lift to apply the new \(level)." : "Slide to adjust \(level). Lift to finish."
             default: return route.movementHint

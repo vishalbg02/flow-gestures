@@ -89,22 +89,13 @@ struct SafariGuide:View {
     @State private var turn = false
 
     var body:some View {
-        Card {
-            DisclosureGroup(isExpanded:$expanded) {
-                contents.padding(.top,10)
-            } label: {
-                Label("Set up Quick Tools for Safari",systemImage:"safari").font(.headline)
-            }
-        }
+        RailSection(title:"Set up Quick Tools for Safari",symbol:"safari",open:$expanded) { contents }
     }
 
     private var contents:some View {
         let plan = SafariGuidePlan(config:m.config,pin:m.pinned,demo:demo,turn:turn)
         return VStack(alignment:.leading,spacing:14) {
-            Picker("Preview",selection:$demo) {
-                Text("Example").tag(true)
-                Text("My settings").tag(false)
-            }.labelsHidden().pickerStyle(.segmented)
+            CutTabs("Preview",[(true,"Example"),(false,"My settings")],selection:$demo)
                 .onChange(of:demo) { _,_ in turn = false }
             Text(demo ? "A right-edge gesture opens a picker in Safari. The same gesture keeps its usual action in other apps. This example uses sample rules." :
                 "Compare your right edge. Safari keeps its own tools, or copies Default’s tools if it has no profile yet.")
@@ -113,7 +104,7 @@ struct SafariGuide:View {
                 Text("App").frame(width:100,alignment:.leading)
                 Text("Before").frame(maxWidth:.infinity,alignment:.leading)
                 Text("After").frame(maxWidth:.infinity,alignment:.leading)
-            }.font(.callout.bold()).foregroundStyle(.secondary)
+            }.font(.callout.bold()).foregroundStyle(Ink.soft)
             ForEach(plan.rows) { row in
                 HStack(alignment:.top) {
                     Text(row.title).font(.headline).frame(width:100,alignment:.leading).lineLimit(2)
@@ -133,10 +124,10 @@ struct SafariGuide:View {
                         .fixedSize(horizontal:false,vertical:true)
                 }
                 if plan.canTurn {
-                    Toggle("Try an inward turn in Safari only",isOn:$turn).toggleStyle(.checkbox)
+                    Toggle("Try an inward turn in Safari only",isOn:$turn).toggleStyle(CutToggle())
                 }
                 Text("Right edge  ·  " + result.tuning.caption + "  ·  No actions run in this preview.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    .font(.callout).foregroundStyle(Ink.soft).fixedSize(horizontal:false,vertical:true)
             }
             if demo {
                 Button("Check my settings") { demo = false }.buttonStyle(PrimaryButton())
@@ -149,10 +140,10 @@ struct SafariGuide:View {
                         guard m.pinned == nil, m.config == plan.source, m.acceptsBackgroundGestures, !m.live else { return }
                         m.selected = SafariGuidePlan.safari
                         m.edit(tools:true)
-                    }.controlSize(.large)
+                    }.buttonStyle(.quiet)
                 } else {
                     Text("Review the change before saving. In Settings, choose Review previous settings to undo the last edit.")
-                        .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal:false,vertical:true)
+                        .foregroundStyle(Ink.soft).font(.callout).fixedSize(horizontal:false,vertical:true)
                     Button("Review Safari rule") { plan.review(in:m) }.buttonStyle(PrimaryButton())
                 }
             }
@@ -163,7 +154,7 @@ struct SafariGuide:View {
         VStack(alignment:.leading,spacing:3) {
             Text(match.action == .tools ? match.tools.map(\.title).joined(separator:" + ") : match.action.rawValue)
                 .lineLimit(3).fixedSize(horizontal:false,vertical:true)
-            Text(match.reason).font(.callout).foregroundStyle(.secondary)
+            Text(match.reason).font(.callout).foregroundStyle(Ink.soft)
                 .lineLimit(2).fixedSize(horizontal:false,vertical:true)
         }.frame(maxWidth:.infinity,alignment:.leading)
     }

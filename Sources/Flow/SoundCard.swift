@@ -50,43 +50,48 @@ struct SoundCard: View {
         })
     }
 
+    private var toggle: some View {
+        Toggle(isOn:soundToggle) { EmptyView() }.toggleStyle(CutToggle())
+            .accessibilityLabel("Enable sound controls")
+            .disabled(!sound.enabled && (disabled || sound.pending))
+            .help(sound.enabled ? "Stop FLOW’s sound controls. Volume stays the same." : "Allow volume and mute controls for this session.")
+    }
+
     var body: some View {
         VStack(alignment:.leading,spacing:0) {
             HStack(spacing:14) {
                 ControlHeading(title:"Sound",symbol:sound.current?.muted == true ? "speaker.slash.fill":"speaker.wave.2.fill",
                                detail:sound.enabled ? "" : inactiveNote,wrap:true)
-                    .frame(minWidth:130,alignment:.leading)
+                    .frame(width:sound.enabled ? LevelRow.heading:nil,alignment:.leading)
                 if let output = sound.current, sound.enabled {
-                    Text(draft.map { "\(Int(($0*100).rounded()))%" } ?? output.levelText)
-                        .font(.headline.monospacedDigit()).frame(width:45,alignment:.trailing).contentTransition(.numericText())
-                        .animation(reduced || m.reduce || volume.editing ? nil:.easeOut(duration:0.16),value:output.value)
-                    Slider(value:level(output),in:0...1) { editing in
+                    FlowSlider(label:"Output volume",value:level(output),valueText:LevelReadout.volume(draft ?? output.value,muted:output.muted),onEditingChanged:{ editing in
                         if editing {
                             volume.begin(output,live:m.config.applyOnLift != true)
                         } else if let target = volume.end(sound.current), !disabled, output == sound.current {
                             sound.apply(target,from:output)
                         }
-                    }
-                    .tint(.flow).accessibilityLabel("Output volume")
+                    },onCancel:{ volume.cancel() })
                     .help(volumeHelp(output))
-                    .accessibilityValue(LevelReadout.volume(draft ?? output.value,muted:output.muted))
                     .disabled(disabled || output.muted || sound.pending)
                     .onDisappear { volume.cancel() }
-                    Button {
-                        if !disabled { sound.toggleMute(from:output) }
-                    } label: {
-                        Image(systemName:output.muted ? "speaker.wave.2":"speaker.slash").font(.title3)
-                    }.buttonStyle(FlowIconButton()).accessibilityLabel(output.muted ? "Unmute":"Mute")
-                    .help(output.canMute ? (output.muted ? "Unmute this output." : "Mute this output.") : "This output doesn’t support mute.")
-                    .frame(width:50,alignment:.trailing)
-                    .disabled(disabled || !output.canMute || sound.pending)
+                    Text(draft.map { "\(Int(($0*100).rounded()))%" } ?? output.levelText)
+                        .font(.system(size:15,weight:.heavy).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.75)
+                        .frame(width:48,alignment:.trailing).contentTransition(.numericText())
+                        .animation(reduced || m.reduce || volume.editing ? nil:.easeOut(duration:0.16),value:output.value)
+                    HStack(spacing:8) {
+                        Button {
+                            if !disabled { sound.toggleMute(from:output) }
+                        } label: {
+                            Image(systemName:output.muted ? "speaker.wave.2.fill":"speaker.slash.fill").font(.system(size:13,weight:.bold))
+                        }.buttonStyle(CutIconButton()).accessibilityLabel(output.muted ? "Unmute":"Mute")
+                        .help(output.canMute ? (output.muted ? "Unmute this output." : "Mute this output.") : "This output doesn’t support mute.")
+                        .disabled(disabled || !output.canMute || sound.pending)
+                        toggle
+                    }.frame(width:LevelRow.trailing,alignment:.trailing)
                 } else {
                     Spacer()
+                    toggle
                 }
-                Toggle("Enable sound controls",isOn:soundToggle)
-                    .toggleStyle(.switch).labelsHidden()
-                    .disabled(!sound.enabled && (disabled || sound.pending))
-                    .help(sound.enabled ? "Stop FLOW’s sound controls. Volume stays the same." : "Allow volume and mute controls for this session.")
             }.frame(minHeight:62)
             if sound.enabled {
                 HStack {
@@ -94,8 +99,8 @@ struct SoundCard: View {
                     else if sound.current?.muted == true { Text("Muted") }
                     else if sound.current?.canMute == false { Text("Mute unavailable") }
                     Spacer()
-                    VolumeStripButton().controlSize(.small)
-                }.font(.callout).foregroundStyle(.secondary).padding(.bottom,10)
+                    VolumeStripButton().buttonStyle(.quietSmall)
+                }.font(.callout).foregroundStyle(Ink.soft).padding(.bottom,10)
             }
         }
         .animation(reduced || m.reduce ? nil : .easeInOut(duration:0.2),value:sound.enabled)

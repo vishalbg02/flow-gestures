@@ -23,6 +23,9 @@ import SwiftUI
         automatic = defaults.bool(forKey:preference)
     }
 
+    /// A build without a version has nothing to compare.
+    var available:Bool { !installed.isEmpty }
+
     func optIn(_ enabled:Bool) {
         automatic = enabled
         defaults.set(enabled,forKey:preference)
@@ -80,21 +83,34 @@ import SwiftUI
     }
 }
 
+extension Workspace {
+    /// Runs only after the user turned launch checks on. A paused or recovering
+    /// start and test workspaces without preferences never contact GitHub.
+    @discardableResult func checkUpdatesAtLaunch(_ updates:SourceUpdates? = nil,at date:Date = Date()) -> Task<Void,Never>? {
+        guard preferences != nil, !paused, !needsRecovery else { return nil }
+        return (updates ?? sourceUpdates).check(onLaunch:true,at:date) { [weak self] release in
+            guard let self, !self.paused, self.notice.isEmpty else { return }
+            self.notice = "FLOW \(release.version) source is available. See Settings."
+        }
+    }
+}
+
 struct SourceUpdatesView:View {
     @ObservedObject var updates:SourceUpdates
 
     var body:some View {
         VStack(alignment:.leading,spacing:10) {
-            Toggle("Check GitHub at launch, at most once a day",isOn:Binding(
-                get:{ updates.automatic },set:{ updates.optIn($0) }))
-            Text("Checks contact GitHub for public release details. GitHub sees your IP address. FLOW sends no settings, device IDs or gesture history. Installation stays manual.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            PreferenceSwitch(title:"Check for updates at launch",detail:"Contacts GitHub at most once a day. Off by default.",value:Binding(
+                get:{ updates.automatic },set:{ updates.optIn($0) }),disabled:!updates.available)
+            Text("GitHub sees your IP address. FLOW sends no settings, device IDs or gesture history, and never downloads or installs an update.")
+                .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
             HStack {
-                Button("Check for updates",systemImage:"arrow.clockwise") { updates.check(onLaunch:false) }
-                    .disabled(updates.checking)
+                Button("Check for updates",systemImage:"arrow.clockwise") { updates.check(onLaunch:false) }.buttonStyle(.quiet)
+                    .disabled(updates.checking || !updates.available)
+                    .help("Ask GitHub once whether a newer public release exists.")
                 if updates.checking {
                     ProgressView().controlSize(.small)
-                    Button("Cancel") { updates.cancel() }
+                    Button("Cancel") { updates.cancel() }.buttonStyle(.quietSmall)
                 }
             }
             if let result = updates.result {
@@ -104,7 +120,7 @@ struct SourceUpdatesView:View {
                         Text(release.name).font(.callout.monospaced()).textSelection(.enabled)
                             .fixedSize(horizontal:false,vertical:true)
                         HStack {
-                            Link("View release on GitHub",destination:release.page)
+                            Link("View release on GitHub",destination:release.page).fontWeight(.semibold).foregroundStyle(.ink)
                             Spacer()
                             Button("Verify archive…") {
                                 let panel = NSOpenPanel()
@@ -114,11 +130,13 @@ struct SourceUpdatesView:View {
                                 if panel.runModal() == .OK, let url = panel.url {
                                     updates.verify(url,for:release)
                                 }
-                            }.disabled(updates.checking)
+                            }.buttonStyle(.quietSmall).disabled(updates.checking)
                         }
                         Text(updates.verification ?? "Compare a local .tar.gz with GitHub’s checksum. A match does not verify the publisher.")
                             .font(.callout).fixedSize(horizontal:false,vertical:true)
-                    }.padding(12).background(Color.flow.opacity(0.08),in:RoundedRectangle(cornerRadius:12))
+                        Text(SourceMaintenance(bundle:Bundle.main.bundleURL).update).textSelection(.enabled)
+                            .font(.callout).foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
+                    }.padding(12).background(FlowSurface(radius:10))
                 }
             }
         }

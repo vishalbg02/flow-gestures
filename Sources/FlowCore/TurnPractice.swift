@@ -94,7 +94,7 @@ package struct TurnPreview: Identifiable {
             }
             let note: String
             if rule.action == .off { note = rule.reason }
-            else if rule.action == .zoom { note = "Zoom is practice only" }
+            else if !route.supported { note = "Choose what this gesture runs first" }
             else if effect == nil && !route.tuning.usesTurn { note = "Needs " + route.instruction }
             else if effect == nil { note = "This example misses the active zone or ends too soon." }
             else { note = rule.reason }

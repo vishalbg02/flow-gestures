@@ -70,9 +70,13 @@ extension Workspace {
     private var worker: Task<Void,Never>?
     private var timer: Timer?
     private var token = UUID()
-    private var retriedHelper = false
+    // One reconnect per failure. A second one soon after means the device is
+    // not healthy, while an unrelated failure hours later deserves its own.
+    static let retryInterval = 60.0
+    private var lastRetry: Double?
+    private var activity: NSObjectProtocol?
     private var router = LiveRouter()
-    private var stream = LiveStream(start:0,wall:Date())
+    private var stream = LiveStream(start:0,wall:LiveStream.elapsedClock())
     private weak var feedback: Feedback?
     private var contacting = false
     private let motion = PointerGate()
@@ -81,12 +85,15 @@ extension Workspace {
     private var baseline: ScreenLevel?
     private var stroke: LevelStroke?
     var displayDriver = DisplayLight.driver
+    var keyboardDriver = KeyboardLight.driver
+    private var levelDriver: BrightnessDriver { router.action == .keylight ? keyboardDriver : displayDriver }
     private var lastHUD: LevelPreview?
     private var lastStepPulse: Double?
     private var source: LiveTarget?
     private var guidance: EdgeGuidance?
     private var lastFrame = 0.0
     #if DEBUG
+    var simulatedWall: (() -> Date)?
     var simulatedClock: (() -> Double)?
     var configureTestProcess: ((Process, Pipe) -> Void)?
     var testTarget: (() -> LiveTarget?)?
@@ -140,6 +147,26 @@ extension Workspace {
         baseline = nil; lastHUD = nil; source = nil; stroke = nil
         lastStepPulse = nil
     }
+    private var wall: Date {
+        #if DEBUG
+        if let simulatedWall { return simulatedWall() }
+        #endif
+        return LiveStream.elapsedClock()
+    }
+
+    /// Without this, App Nap can delay the timer and pipe while FLOW has no
+    /// visible window. The Mac and its display still sleep on schedule.
+    func stayResponsive(_ on: Bool) {
+        if on, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options:.userInitiatedAllowingIdleSystemSleep,
+                                                             reason:"Trackpad gestures are on")
+        } else if !on, let activity {
+            ProcessInfo.processInfo.endActivity(activity)
+            self.activity = nil
+        }
+    }
+    var responsive: Bool { activity != nil }
+
     func stop() {
         practice = nil; readyForLesson = nil
         watch = StabilizationWatch()
@@ -155,7 +182,7 @@ extension Workspace {
         feedback = nil
     }
     func begin(_ owner: Workspace, waitForLift: Bool = false, practice: GuidedLesson? = nil) {
-        retriedHelper = false
+        lastRetry = nil
         startHelper(owner,waitForLift:waitForLift,practice:practice)
     }
 
@@ -178,7 +205,7 @@ extension Workspace {
                     }
                 } else if !owner.live { return }
                 guard !retiring.isRunning, !owner.paused, !owner.needsRecovery else {
-                    owner.endLive("Trackpad still busy. Try again in a moment.")
+                    owner.inputFailed("Trackpad still busy. Try again in a moment.")
                     return
                 }
                 self.launchHelper(owner,waitForLift:waitForLift,practice:practice)
@@ -197,7 +224,7 @@ extension Workspace {
             else {
                 motion.close()
                 owner.stabilize = false
-                owner.notice = "Pointer stabilization unavailable. Check Accessibility and the built-in trackpad."
+                owner.notice = "Pointer stabilization unavailable. It needs Accessibility access and a built-in trackpad."
             }
         }
         let id = token
@@ -208,8 +235,8 @@ extension Workspace {
         configureTestProcess?(process, control)
         #endif
         process.standardInput = control; process.standardOutput = output; process.standardError = FileHandle.nullDevice
-        stream = LiveStream(start:time,wall:Date(),waitForLift:waitForLift)
-        do { try process.run() } catch { owner.endLive("Trackpad unavailable. Open the packaged app."); return }
+        stream = LiveStream(start:time,wall:wall,waitForLift:waitForLift)
+        do { try process.run() } catch { owner.inputFailed("Trackpad unavailable. Open the packaged app."); return }
         child = process; pipe = control
         let reader = output.fileHandleForReading
         worker = Task.detached(priority:.userInitiated) { [weak self, weak owner] in
@@ -276,7 +303,7 @@ extension Workspace {
     private func ended(_ id: UUID, owner: Workspace?, clean: Bool) {
         guard id == token,let owner,owner.live || practice != nil else { return }
         invalidate()
-        guard clean else { owner.endLive("Gesture input interrupted. Enable it again to reconnect."); return }
+        guard clean else { owner.inputFailed("Gesture input interrupted. Enable it again to reconnect."); return }
         let now = time
         stream.finish(at:now)
         _ = check(owner,now:now)
@@ -296,7 +323,7 @@ extension Workspace {
         guard owner.live || practice != nil, let child else { return false }
         // Signal numbers can coincide with recoverable helper exit codes.
         let status: Int32? = child.isRunning ? nil : (child.terminationReason == .exit ? child.terminationStatus : -1)
-        let health = stream.health(now:now,wall:Date(),exitStatus:status)
+        let health = stream.health(now:now,wall:wall,exitStatus:status)
         switch health {
         case .reading: return true
         case .finishing:
@@ -310,23 +337,24 @@ extension Workspace {
             owner.gestureHint = nil
             owner.liveNote = "Reconnecting…"
             startHelper(owner,waitForLift:stream.waitForLift)
-        case .congested, .deviceStopped:
+        case .congested, .deviceStopped, .interrupted:
             // Share one bounded retry between recoverable failures.
             // Drop all old state, including an in-flight level or pending tap.
             guard owner.live, practice == nil, !owner.paused, !owner.needsRecovery,
-                  !retriedHelper, !stream.recovering else {
-                owner.endLive(health == .deviceStopped ?
-                    "Trackpad disconnected. Turn on gestures again when ready." :
+                  lastRetry.map({ now - $0 >= Self.retryInterval }) ?? true, !stream.recovering else {
+                owner.inputFailed(health == .deviceStopped ?
+                    "Trackpad disconnected. Turn on gestures again when ready." : health == .interrupted ?
+                    "Session interrupted. Enable gestures again when ready." :
                     "Trackpad input fell behind. Start again when ready.")
                 return false
             }
-            retriedHelper = true
+            lastRetry = now
             owner.gestureHint = nil
             owner.liveNote = "Reconnecting…"
             startHelper(owner,waitForLift:true)
-        case .disconnected: owner.endLive("Gesture input ended. Enable it again to reconnect.")
-        case .interrupted: owner.endLive("Session interrupted. Enable gestures again when ready.")
-        case .timeout: owner.endLive("Trackpad did not respond. Enable gestures again to retry.")
+        case .noTrackpad: owner.inputFailed("No trackpad found. Connect one, then turn on gestures.")
+        case .disconnected: owner.inputFailed("Gesture input ended. Enable it again to reconnect.")
+        case .timeout: owner.inputFailed("Trackpad did not respond. Enable gestures again to retry.")
         }
         return false
     }
@@ -349,12 +377,15 @@ extension Workspace {
         guard check(owner,now:now,drainingPacket:true) else { return }
         if line == "READY", stream.handshake(at:now) {
             if practice != nil { readyForLesson = now + 0.45 }
-            else { owner.liveNote = stream.waitForLift ? Self.liftNote : Self.connectedNote }
+            else {
+                owner.resumeConnected()
+                owner.liveNote = stream.waitForLift ? Self.liftNote : Self.connectedNote
+            }
             return
         }
         guard let frame = stream.parse(line,now:now) else {
             guard stream.discardInterruptedPacket(line,now:now) else {
-                owner.endLive("Incomplete trackpad data. Turn on gestures again to reconnect.")
+                owner.inputFailed("Incomplete trackpad data. Turn on gestures again to reconnect.")
                 return
             }
             invalidate()
@@ -448,7 +479,7 @@ extension Workspace {
             if tip != owner.gestureHint { owner.gestureHint = tip }
         }
         if !wasDown && contacting {
-            if router.action == .brightness { baseline = displayDriver.read() }
+            if router.action == .brightness || router.action == .keylight { baseline = levelDriver.read() }
             if owner.sound.enabled && (router.action == .volume || router.action == .mute || router.zone == .bottom) {
                 soundBase = owner.sound.snapshot()
             }
@@ -468,7 +499,7 @@ extension Workspace {
                 guard source == target else { return }
                 motion.renew(now)
             }
-            let level = LiveRoute.level(base:base,change:change,precise:router.precise,minimum:volume ? 0:0.05)
+            let level = LiveRoute.level(base:base,change:change,precise:router.precise,minimum:volume ? 0:levelDriver.minimum)
             let active = stroke ?? LevelStroke(sound:volume ? soundBase:nil,screen:volume ? nil:baseline)
             stroke = active
             guard active.requested != level, owner.liveTarget == target else { return }
@@ -477,8 +508,8 @@ extension Workspace {
             guard volume ? (active.sound != nil && !owner.sound.pending) : active.screen != nil else { return }
             let previous = active.requested ?? base
             active.requested = level
-            owner.perform(volume ? .volume(change) : .brightness(change),from:target,trigger:edge,
-                          baseline:active.screen,soundBase:active.sound,stroke:active,display:displayDriver)
+            owner.perform(volume ? .volume(change) : router.action == .keylight ? .keylight(change) : .brightness(change),from:target,trigger:edge,
+                          baseline:active.screen,soundBase:active.sound,stroke:active,display:levelDriver)
             if volume ? (active.sound == nil && !owner.sound.pending) : active.screen == nil {
                 invalidate()
                 if target.inControls { owner.gestureHint = volume ? owner.sound.status : owner.controlNote }
@@ -491,13 +522,15 @@ extension Workspace {
         }
         if let change = router.preview, let base, !volume || (owner.sound.enabled && soundBase?.muted == false) {
             if owner.stabilize { motion.renew(now) }
-            let level = LiveRoute.level(base:base,change:change,precise:router.precise,minimum:volume ? 0:0.05)
+            let level = LiveRoute.level(base:base,change:change,precise:router.precise,minimum:volume ? 0:levelDriver.minimum)
             let preview = LevelPreview(level:level)
             if preview != lastHUD {
                 if preview.shouldTick(from:lastHUD?.level ?? base) { pulse(.step,config:owner.config) }
                 if owner.config.hud, preview.percent != lastHUD?.percent {
-                    let label = volume ? "Volume" : "Brightness"
-                    owner.feedback.show("\(label) \(preview.percent)% on lift",icon:volume ? "speaker.wave.2.fill":"sun.max.fill",still:owner.reduce,style:owner.config.hudStyle,untilLift:true)
+                    let label = volume ? "Volume" : levelDriver.name
+                    let kind:LevelReading.Kind = volume ? .volume:router.action == .keylight ? .keylight:.brightness
+                    owner.feedback.show("\(label) \(preview.percent)% on lift",icon:kind.symbol(preview.level),level:.init(kind:kind,value:preview.level),
+                                        still:owner.reduce,style:owner.config.hudStyle,untilLift:true)
                 }
                 lastHUD = preview
             }
@@ -506,7 +539,7 @@ extension Workspace {
             if lastHUD != nil && effect == nil { owner.feedback.closePreview(); lastHUD = nil }
         }
         guard let effect, let trigger = router.matched, !contacting else { return }
-        owner.perform(effect,from:target,trigger:trigger,baseline:baseline,soundBase:soundBase,precise:router.precise,display:displayDriver)
+        owner.perform(effect,from:target,trigger:trigger,baseline:baseline,soundBase:soundBase,precise:router.precise,display:levelDriver)
     }
 }
 
@@ -549,73 +582,6 @@ enum TouchCue: Equatable {
         case .bend, .firstTap: return .alignment
         case .confirmed: return .generic
         case .step: return .levelChange
-        }
-    }
-}
-
-@MainActor final class Feedback {
-    private var followup: Task<Void,Never>?
-    private let emit: (NSHapticFeedbackManager.FeedbackPattern) -> Void
-    init(emit: @escaping (NSHapticFeedbackManager.FeedbackPattern) -> Void = {
-        NSHapticFeedbackManager.defaultPerformer.perform($0,performanceTime:.now)
-    }) {
-        self.emit = emit
-    }
-    func tick(_ config: Config, cue: TouchCue = .step) {
-        followup?.cancel()
-        guard config.haptics else { return }
-        emit(cue.pattern(style:config.effectiveHapticStyle))
-        if cue == .confirmed && config.effectiveHapticStyle == "strong" {
-            followup = Task { @MainActor [weak self] in
-                do { try await Task.sleep(for:.milliseconds(85)) } catch { return }
-                self?.emit(.generic)
-            }
-        }
-    }
-    func cancelTicks() { followup?.cancel(); followup = nil }
-    private var panel: NSPanel?
-    private var hide: Task<Void,Never>?
-    var timeline = FeedbackTimeline()
-    func closePreview() { if timeline.holding { close() } }
-    func close() {
-        timeline.close()
-        hide?.cancel()
-        panel?.orderOut(nil)
-    }
-    func show(_ message: String, icon: String, still: Bool, style: String? = nil,
-              untilLift: Bool = false, action: UUID? = nil) {
-        guard let screen = NSScreen.main else { close(); return }
-        timeline.present(action:action,untilLift:untilLift)
-        let box = panel ?? NSPanel(contentRect:NSRect(x:0,y:0,width:330,height:52),
-            styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
-        panel = box
-        box.level = .floating; box.hidesOnDeactivate = false; box.ignoresMouseEvents = true
-        box.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.transient]
-        box.backgroundColor = .clear; box.isOpaque = false; box.hasShadow = true
-        let light = style == "light" || (style != "dark" && NSApp.effectiveAppearance.bestMatch(from:[.aqua,.darkAqua]) == .aqua)
-        let colors = light ? [Color.white,Color(rgb:0xd3efff)] : [Color(rgb:0x14223b),Color(rgb:0x104e78)]
-        box.contentView = NSHostingView(rootView:Label(message,systemImage:icon).font(.headline)
-            .foregroundStyle(light ? Color(rgb:0x132b42) : .white).padding(.horizontal,20).frame(width:330,height:52)
-            .background(LinearGradient(colors:colors,startPoint:.leading,endPoint:.trailing),in:Capsule()))
-        let position = LevelPosition(rawValue:UserDefaults.standard.string(forKey:LevelPosition.key) ?? "") ?? .top
-        guard let origin = PanelPlacement.level(size:box.frame.size,position:position,visible:screen.visibleFrame)
-        else { close(); return }
-        box.setFrameOrigin(origin)
-        hide?.cancel()
-        box.alphaValue = 1; box.orderFrontRegardless()
-        guard !untilLift else { return }
-        hide = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for:.milliseconds(1100)) } catch { return }
-            if !still && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                for i in (0..<10).reversed() {
-                    guard !Task.isCancelled else { return }
-                    box.alphaValue = Double(i)/10
-                    do { try await Task.sleep(for:.milliseconds(16)) } catch { return }
-                }
-            }
-            guard !Task.isCancelled else { return }
-            self?.timeline.close()
-            box.orderOut(nil)
         }
     }
 }

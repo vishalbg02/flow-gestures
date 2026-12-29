@@ -59,10 +59,10 @@ final class GestureAuditTests:XCTestCase {
         XCTAssertEqual(c.profiles[2],partial.draft.profiles[2])
     }
 
-    func testReportFlagsPointingAndUnsupportedZoom() {
+    func testReportFlagsPointingAndUnfinishedKeys() {
         var c = Config()
         c.update(.right,app:"*",tuning:Tuning(key:nil,fresh:false,gain:1))
-        c.update(.left,app:"*",action:.zoom)
+        c.update(.left,app:"*",action:.keys)
         let rows = GestureAudit(c.profiles[0],config:c).rows
         XCTAssertTrue(rows[0].collisions.contains("Point without a key"))
         XCTAssertTrue(rows[1].needsReview)

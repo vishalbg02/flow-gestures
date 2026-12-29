@@ -12,11 +12,28 @@ package struct Tuning: Codable, Equatable {
     package private(set) var bottomTapKey:Key?
     // Older center turns required a timed press for both taps.
     private var bottomTapFresh:Bool?
-    package var centerTurn:Bool { bottomTapKey != nil }
+    package var centerTurn:Bool { bottomTapKey != nil && !isEasy }
+    // A plain slide that must begin in a shallow strip. Missing in older profiles.
+    private var easy:Bool?
+    package var isEasy:Bool { easy == true }
+    /// About 7 mm at the sides and 4 mm at the top and bottom of a 12 x 7.4 cm pad.
+    package static let easyStrip = 0.06
+    /// Bottom taps keep the key they already use, so a slide needs no key
+    /// and an ordinary double tap still does nothing.
+    package static func easySlide(from existing:Tuning, edge:Trigger) -> Self {
+        var mode = Tuning(key:nil,fresh:false,gain:existing.gain)
+        mode.easy = true
+        let tap = existing.tapMode
+        if edge == .bottom, let key = tap.key {
+            mode.bottomTapKey = key
+            mode.bottomTapFresh = tap.fresh
+        }
+        return mode
+    }
     package static func bottomCenter(from existing:Tuning) -> Self {
         var mode = Tuning(key:nil,fresh:false,gain:existing.gain,inward:true)
         mode.bottomTapKey = existing.bottomTapKey ?? existing.key ?? .option
-        if existing.centerTurn {
+        if existing.bottomTapKey != nil {
             mode.bottomTapFresh = existing.bottomTapFresh
         } else if existing.usesTurn && existing.key != nil && !existing.fresh {
             mode.bottomTapFresh = false
@@ -48,6 +65,7 @@ package struct Tuning: Codable, Equatable {
     }
     package var caption: String {
         if centerTurn { return "Center turn · No key" }
+        if isEasy { return "Easy slide" }
         if let holdMS { return "Hold \(holdMS) ms + Slide" }
         if usesTurn { return key.map { (fresh ? "Fresh " : "Hold ") + $0.rawValue + " + Turn" } ?? "Inward turn" }
         guard let key else { return "Slide only" }
@@ -85,15 +103,19 @@ extension Config {
         return mode.resolved(for:edge)
     }
 
-    package mutating func update(_ edge: Trigger, app: String, action: Action? = nil,
+    package mutating func update(_ edge: Trigger, app: String, action: Action? = nil, detail: ActionDetail? = nil,
                                  tuning: Tuning? = nil, inherit: Bool = false) {
         guard let index = profiles.firstIndex(where: { $0.id == app }) else { return }
         if inherit, index > 0 {
             profiles[index].bindings[edge] = nil
             profiles[index].tuning?[edge] = nil
+            setDetail(nil,for:edge,app:app)
             return
         }
-        if let action, edge.choices.contains(action) { profiles[index].bindings[edge] = action }
+        if let action { assign(action,to:edge,app:app) }
+        if let detail, let action = profiles[index].bindings[edge], let used = detail.used(by:action) {
+            setDetail(used,for:edge,app:app)
+        }
         if let tuning {
             let mode = tuning.resolved(for:edge)
             // Re-selecting an existing rule must not open an empty review
@@ -122,9 +144,9 @@ package enum Studio {
     }
     /// The on-screen pad previews level changes without requiring a physical activation.
     package static func preview(_ base: Double, delta: Double, gain: Double, action: Action, precise: Bool) -> Double {
-        guard action == .volume || action == .brightness else { return projected(base,delta:delta,gain:gain) }
+        guard action.isLevel else { return projected(base,delta:delta,gain:gain) }
         return LiveRoute.level(base:base,change:LiveRoute.scaledChange(delta,gain:gain),
-                               precise:precise,minimum:action == .volume ? 0 : 0.05)
+                               precise:precise,minimum:action == .brightness ? 0.05 : 0)
     }
     package static func projected(_ base: Double, delta: Double, gain: Double) -> Double {
         min(1,max(0,base+delta*gain/0.84))
@@ -137,7 +159,18 @@ package enum Studio {
         case .tracks:
             if (0.38...0.62).contains(level) { return "Now playing" }
             return (level < 0.38) != reverse ? "Previous" : "Next"
-        case .zoom: return "\(Int((50 + level*150).rounded()))%"
+        case .seek: return (level < 0.5) != reverse ? "Back 15 seconds" : "Ahead 15 seconds"
+        case .zoom: return level < 0.5 ? "Zoom out" : "Zoom in"
+        case .apps: return level < 0.5 ? "Previous app" : "Next app"
+        case .desktops: return level < 0.5 ? "Desktop to the left" : "Desktop to the right"
+        case .window: return level < 0.5 ? "Left half or restore" : "Right half or fill"
+        case .keys:
+            guard let forward = match.detail?.forward else { return "Not set up" }
+            return (level < 0.5 ? match.detail?.backward ?? forward : forward).caption
+        case .shortcut: return match.detail?.caption ?? "Not set up"
+        case .mute: return "Toggle mute"
+        case .mic: return "Toggle microphone"
+        case .play: return "Play / pause"
         case .off: return "Off"
         default: return "\(Int((level*100).rounded()))%"
         }

@@ -44,6 +44,7 @@ private final class LoopSound: SoundDriver {
                             failure) exit 7 ;;
                             congested) exit 8 ;;
                             lost) exit 9 ;;
+                            nopad) exit 4 ;;
                             killed) kill -9 $$ ;;
                             malformed) echo invalid ;;
                         esac
@@ -112,6 +113,48 @@ private final class LoopSound: SoundDriver {
             XCTAssertNil(h.owner.lesson.point)
             XCTAssertNil(h.owner.picker)
         }
+    }
+
+    func testCalibrationPipeMeasuresThreeSlidesWithoutActionsAndDropsAnInterruptedOne() async throws {
+        let audio = LoopSound()
+        let h = Harness(sound:OutputSound(driver:audio),lesson:true)
+        defer { h.owner.endLive() }
+        h.owner.stopLesson()
+        h.owner.startLesson(calibrating:true)
+        try await h.wait { h.owner.input.lessonConnected }
+        let before = h.owner.config
+        h.now = 101
+        try await h.wait { h.owner.lesson.text.contains("Slide 1 of 3") }
+        var frame = 0
+        func send(_ time: Double, _ x: Double, _ y: Double, down: Bool = true) throws {
+            frame += 1
+            try h.send("F \(frame) \(time) \(down ? "1 9 \(frame == 1 ? 3:4) \(x) \(y) 0" : "0 0 0 0 0 0")")
+        }
+        for stroke in 0..<4 {
+            let time = 101 + Double(stroke)
+            h.now = time
+            try send(time-0.08,0.96,0.45)
+            try send(time-0.06,0.88,0.45)
+            try send(time-0.04,0.88,0.70)
+            try await h.wait { h.owner.lesson.text.contains("full slide") }
+            if stroke == 1 {
+                // The contact stalls. Its late lift must not be measured.
+                h.now = time + 0.2
+                try await h.wait { h.owner.lesson.phase == .retry }
+                h.now = time + 0.25
+                try send(time+0.23,0,0,down:false)
+                try await Task.sleep(for:.milliseconds(60))
+                continue
+            }
+            try send(time-0.02,0,0,down:false)
+            let next = stroke == 0 ? "Slide 2 of 3" : stroke == 2 ? "Slide 3 of 3" : "150%"
+            try await h.wait { h.owner.lesson.text.contains(next) }
+        }
+        XCTAssertEqual(h.owner.lesson.phase,.success)
+        XCTAssertEqual(h.owner.lesson.calibration?.suggestion,1.5)
+        XCTAssertEqual(h.owner.config,before)
+        XCTAssertFalse(h.owner.live || h.owner.sound.enabled || h.owner.stabilize)
+        XCTAssertTrue(audio.writes.isEmpty && h.owner.lastAction.isEmpty)
     }
 
     func testPracticePipeAcceptsOptionHeldOverTenSecondsOnBothHorizontalEdges() async throws {
@@ -240,6 +283,44 @@ private final class LoopSound: SoundDriver {
         try h.send("malformed")
         try await h.wait { !h.owner.live }
         XCTAssertEqual(output.writes.count,5)
+    }
+
+    func testRemovingTheOnlyTrackpadExplainsWhatToConnect() async throws {
+        let h = Harness(ready:false)
+        defer { h.owner.endLive() }
+        try await h.wait { h.processes.count == 1 }
+        try h.send("nopad")
+        try await h.wait { !h.owner.live }
+        XCTAssertEqual(h.owner.liveNote,"No trackpad found. Connect one, then turn on gestures.")
+    }
+
+    func testSlideStaysOnItsDisplayWhenThePointerMovesToAnother() async throws {
+        let h = Harness()
+        defer { h.owner.endLive() }
+        try await h.connected(1)
+        var levels: [UInt32:Double] = [5:0.5,6:0.3]
+        var pointer: UInt32 = 5
+        var writes = [UInt32]()
+        let read = { (id: UInt32) in levels[id].map { ScreenLevel(display:id,value:$0) } }
+        h.owner.light = ScreenLevel(display:6,value:0.3)
+        h.owner.input.displayDriver = BrightnessDriver(read:{ read(pointer) },write:{ level,id in
+            levels[id] = level
+            writes.append(id)
+            return true
+        },reread:read,answersLater:{ _ in true })
+        h.owner.input.testTarget = { [controls] in controls }
+        h.now = 101
+        try h.send("F 1 100.93 1 9 3 0.04 0.50 0")
+        try h.send("F 2 100.94 1 9 4 0.12 0.50 0")
+        try h.send("F 3 100.95 1 9 4 0.12 0.70 0")
+        try await h.wait { writes.count == 1 }
+        pointer = 6
+        try h.send("F 4 100.96 1 9 4 0.12 0.02 0")
+        try h.send("F 5 100.97 0 0 0 0 0 0")
+        try await h.wait { writes.count == 2 }
+        XCTAssertEqual(writes,[5,5])
+        XCTAssertEqual(levels,[5:0.05,6:0.3])
+        XCTAssertEqual(h.owner.light,ScreenLevel(display:6,value:0.3))
     }
 
     func testLiveBrightnessAndOnLiftUseTheSameFinalTarget() async throws {
@@ -578,6 +659,212 @@ private final class LoopSound: SoundDriver {
         try h.send("lost")
         try await h.wait { !h.owner.live }
         XCTAssertEqual(h.processes.count,2)
+    }
+
+    func testUnrelatedFailuresHoursApartEachGetOneReconnect() async throws {
+        let h = Harness()
+        defer { h.owner.endLive() }
+        try await h.connected(1)
+        for (index,cause) in ["lost","congested","lost"].enumerated() {
+            try h.send(cause)
+            try await h.wait { h.processes.count == index+2 && h.owner.liveNote == LiveInput.liftNote }
+            XCTAssertTrue(h.owner.live)
+            h.now += LiveInput.retryInterval
+            try h.send("F 1 \(h.now) 0 0 0 0 0 0")
+            try await h.wait { h.owner.liveNote == LiveInput.connectedNote }
+        }
+        try h.send("lost")
+        try await h.wait { h.processes.count == 5 && h.owner.liveNote == LiveInput.liftNote }
+        h.now += LiveInput.retryInterval - 1
+        try h.send("lost")
+        try await h.wait { !h.owner.live }
+        XCTAssertEqual(h.processes.count,5)
+    }
+
+    func testMissedSleepReconnectsAndDropsTheOldStroke() async throws {
+        let audio = LoopSound()
+        let h = Harness(sound:OutputSound(driver:audio))
+        defer { h.owner.endLive() }
+        var wall = Date(timeIntervalSinceReferenceDate:1000)
+        h.owner.input.simulatedWall = { wall }
+        h.owner.endLive()
+        h.owner.live = true
+        h.owner.input.begin(h.owner)
+        try await h.wait { h.owner.liveNote == LiveInput.connectedNote && h.processes.last?.isRunning == true }
+        h.owner.config.applyOnLift = true
+        h.owner.sound.enabled = true
+        h.owner.input.testTarget = { [controls] in controls }
+        h.now = 101
+        try h.send("F 1 100.96 1 9 3 0.96 0.50 0")
+        try h.send("F 2 100.97 1 9 4 0.88 0.50 0")
+        try h.send("F 3 100.98 1 9 4 0.88 0.70 0")
+        try await h.wait { h.owner.gestureHint?.contains("Lift to apply") == true }
+        let count = h.processes.count
+        wall += 600
+        try await h.wait { h.processes.count == count+1 && h.owner.liveNote == LiveInput.liftNote }
+        XCTAssertTrue(h.owner.live && h.owner.sound.enabled)
+        XCTAssertTrue(audio.writes.isEmpty)
+        XCTAssertNil(h.owner.gestureHint)
+    }
+
+    func testSavingRulesKeepsGesturesOnAndDropsTheOldStroke() async throws {
+        let audio = LoopSound()
+        let h = Harness(sound:OutputSound(driver:audio))
+        defer { h.owner.endLive() }
+        try await h.connected(1)
+        var rules = h.owner.config
+        rules.applyOnLift = true
+        h.owner.commit(rules)
+        h.owner.sound.enabled = true
+        h.owner.input.testTarget = { [controls] in controls }
+        h.now = 101
+        try h.send("F 1 100.96 1 9 3 0.96 0.50 0")
+        try h.send("F 2 100.97 1 9 4 0.88 0.50 0")
+        try h.send("F 3 100.98 1 9 4 0.88 0.70 0")
+        try await h.wait { h.owner.gestureHint?.contains("Lift to apply") == true }
+        rules.profiles[0].bindings[.left] = .off
+        h.owner.commit(rules)
+        XCTAssertEqual(h.owner.config,rules)
+        XCTAssertTrue(h.owner.live && h.owner.sound.enabled)
+        XCTAssertNil(h.owner.gestureHint)
+        // Only a lift after the save can start a new gesture.
+        h.now = 101.05
+        try h.send("F 4 101.04 0 0 0 0 0 0")
+        try await Task.sleep(for:.milliseconds(60))
+        XCTAssertTrue(audio.writes.isEmpty)
+        h.now = 102
+        try h.send("F 5 101.96 1 9 3 0.96 0.50 0")
+        try h.send("F 6 101.97 1 9 4 0.88 0.50 0")
+        try h.send("F 7 101.98 1 9 4 0.88 0.30 0")
+        try h.send("F 8 101.99 0 0 0 0 0 0")
+        try await h.wait { !audio.writes.isEmpty }
+        XCTAssertEqual(audio.writes.count,1)
+        XCTAssertLessThan(audio.level,0.44)
+        XCTAssertEqual(h.processes.count,1)
+    }
+
+    func testSleepAndLockResumeTheSameSession() async throws {
+        let audio = LoopSound()
+        let h = Harness(sound:OutputSound(driver:audio))
+        defer { h.owner.endLive() }
+        var available = false
+        h.owner.sessionAvailable = { available }
+        try await h.connected(1)
+        XCTAssertTrue(h.owner.input.responsive)
+        h.owner.sound.enabled = true
+        // Sleep usually sends several notifications in a row.
+        h.owner.suspendLive("Asleep")
+        h.owner.suspendLive("Locked")
+        XCTAssertFalse(h.owner.live || h.owner.sound.enabled || h.owner.input.responsive)
+        XCTAssertEqual(h.owner.liveNote,"Locked")
+        XCTAssertFalse(h.owner.resumeLive())
+        try await h.wait { !h.processes[0].isRunning }
+        available = true
+        h.owner.picker = h.owner.config.resolve(.shortcut,app:"*")
+        XCTAssertFalse(h.owner.resumeLive(), "Waits for an open picker")
+        h.owner.picker = nil
+        h.owner.scheduleResume(after:.zero)
+        try await h.wait { h.owner.live && h.owner.liveNote == LiveInput.connectedNote }
+        XCTAssertTrue(h.owner.sound.enabled)
+        XCTAssertEqual(h.processes.count,2)
+        XCTAssertNil(h.owner.pendingResume)
+        XCTAssertTrue(audio.writes.isEmpty)
+    }
+
+    func testDeliberateStopOrPauseNeverResumes() async throws {
+        for stop in [{ $0.endLive() },{ $0.suspendLive("Asleep"); $0.endLive() },
+                     { $0.suspendLive("Asleep"); $0.togglePause() }] as [(Workspace) -> Void] {
+            let h = Harness()
+            defer { h.owner.endLive() }
+            h.owner.sessionAvailable = { true }
+            try await h.connected(1)
+            stop(h.owner)
+            h.owner.suspendLive("Asleep")
+            XCTAssertNil(h.owner.pendingResume)
+            h.owner.scheduleResume(after:.zero)
+            try await Task.sleep(for:.milliseconds(60))
+            XCTAssertFalse(h.owner.live)
+            XCTAssertEqual(h.processes.count,1)
+        }
+    }
+
+    private func relaunching(_ body:(UserDefaults,() -> Workspace) throws -> Void) throws {
+        let name = "flow.tests." + UUID().uuidString
+        let store = try XCTUnwrap(UserDefaults(suiteName:name))
+        defer { store.removePersistentDomain(forName:name) }
+        try body(store) {
+            Workspace(file:FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                      initialConfig:.personal,sound:OutputSound(driver:LoopSound()),preferences:store)
+        }
+    }
+
+    func testGesturesReturnAfterQuitRestartOrPowerCut() throws {
+        try relaunching { store,workspace in
+            let first = workspace()
+            first.live = true
+            first.sound.enabled = true
+            first.resumeConnected()
+            // Nothing else is written, as when the power goes out.
+            let next = workspace()
+            next.restoreLiveAtLaunch()
+            XCTAssertEqual(next.pendingResume,LiveResume(sound:true,stabilize:false,attempts:LiveResume.launchAttempts))
+            first.sound.enabled = false
+            first.rememberSound()
+            XCTAssertEqual(LiveResume.load(store)?.sound,false)
+            first.saveLiveForRelaunch()
+            first.endLive(forget:false)
+            XCTAssertEqual(store.integer(forKey:LiveResume.launchesKey),0)
+            XCTAssertNotNil(LiveResume.load(store))
+            let paused = workspace()
+            paused.paused = true
+            paused.restoreLiveAtLaunch()
+            XCTAssertNil(paused.pendingResume)
+            store.set(false,forKey:LiveResume.startKey)
+            let manual = workspace()
+            manual.restoreLiveAtLaunch()
+            XCTAssertNil(manual.pendingResume)
+        }
+    }
+
+    func testDeliberateStopStaysOffAfterRelaunch() throws {
+        for stop in [{ $0.endLive() },{ $0.suspendLive("Asleep"); $0.endLive() },{ $0.togglePause() }] as [(Workspace) -> Void] {
+            try relaunching { store,workspace in
+                let m = workspace()
+                m.live = true
+                m.resumeConnected()
+                stop(m)
+                m.saveLiveForRelaunch()
+                XCTAssertNil(LiveResume.load(store))
+            }
+        }
+        // Losing the trackpad or going to sleep is not a choice.
+        for stop in [{ $0.inputFailed("Lost") },{ $0.suspendLive("Asleep") }] as [(Workspace) -> Void] {
+            try relaunching { store,workspace in
+                let m = workspace()
+                m.live = true
+                m.resumeConnected()
+                stop(m)
+                m.cancelResume()
+                XCTAssertNotNil(LiveResume.load(store))
+            }
+        }
+    }
+
+    func testRepeatedCrashesKeepGesturesOff() throws {
+        try relaunching { store,workspace in
+            LiveResume(sound:false,stabilize:false).save(store)
+            for _ in 0..<2 {
+                let m = workspace()
+                m.restoreLiveAtLaunch()
+                XCTAssertNotNil(m.pendingResume)
+                XCTAssertEqual(m.notice,"")
+            }
+            let third = workspace()
+            third.restoreLiveAtLaunch()
+            XCTAssertNil(third.pendingResume)
+            XCTAssertTrue(third.notice.contains("closed unexpectedly"))
+            XCTAssertNil(LiveResume.load(store))
+        }
     }
 
     func testRapidRestartWaitsForTeardownAndCanBeCancelled() async throws {

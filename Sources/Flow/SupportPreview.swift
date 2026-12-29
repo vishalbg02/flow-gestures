@@ -41,7 +41,7 @@ struct SupportReportButton:View {
     @EnvironmentObject private var m:Workspace
     @State private var previewing = false
     var body:some View {
-        Button("Preview diagnostic report…",systemImage:"doc.text.magnifyingglass") { previewing = true }
+        Button("Preview diagnostic report…",systemImage:"doc.text.magnifyingglass") { previewing = true }.buttonStyle(.quiet)
             .sheet(isPresented:$previewing) {
                 SupportPreview(snapshot:SupportSnapshot(m),practice:DraftReport.load(from:Session.folder))
             }
@@ -58,9 +58,9 @@ struct SupportPreview:View {
     var body:some View {
         let data = try? snapshot.preview(including:includeCounts ? practice:.absent)
         VStack(alignment:.leading,spacing:15) {
-            Label("Diagnostic report",systemImage:"checkmark.shield").font(.title2.bold())
+            Text("Diagnostic report").font(Ink.title(20)).accessibilityAddTraits(.isHeader)
             Text("Review the exact file before saving. FLOW excludes names, links, identifiers, file paths and finger movements. Nothing is sent.")
-                .fixedSize(horizontal:false,vertical:true).foregroundStyle(.secondary)
+                .fixedSize(horizontal:false,vertical:true).foregroundStyle(.soft)
             if case .saved = practice {
                 Toggle("Include totals from the last saved practice",isOn:$includeCounts).toggleStyle(.checkbox)
             }
@@ -69,10 +69,10 @@ struct SupportPreview:View {
                     .font(.system(.callout,design:.monospaced))
                     .frame(maxWidth:.infinity,alignment:.leading)
                     .padding(14)
-            }.background(.quaternary,in:RoundedRectangle(cornerRadius:12))
-            if failed { Text("Couldn’t save this file. Choose another location.").foregroundStyle(.orange) }
+            }.background(FlowSurface(radius:12))
+            if failed { Text("Couldn’t save this file. Choose another location.").foregroundStyle(.warning) }
             HStack {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.buttonStyle(.quiet).keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Save JSON…") {
                     guard let data else { return }
@@ -86,6 +86,6 @@ struct SupportPreview:View {
                     } catch { failed = true }
                 }.buttonStyle(PrimaryButton()).disabled(data == nil)
             }
-        }.padding(24).frame(width:528,height:516)
+        }.padding(24).frame(width:528,height:516).background(FlowCanvas())
     }
 }

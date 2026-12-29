@@ -100,7 +100,8 @@ final class LiveFeedbackTests: XCTestCase {
         sound.enabled = true
         let reply = expectation(description:"Route changed")
         sound.apply(0.3,from:driver.read()) { output in
-            XCTAssertFalse(output.enabled)
+            XCTAssertTrue(output.enabled)
+            XCTAssertNil(output.current)
             XCTAssertEqual(output.status,SoundFailure.route.message)
             XCTAssertEqual(output.feedbackSymbol,"exclamationmark.triangle")
             reply.fulfill()

@@ -228,7 +228,7 @@ final class VolumeStripTests: XCTestCase {
             strip.drag(-50,height:200,finished:true)
             XCTAssertTrue(driver.writes.isEmpty)
             XCTAssertNil(strip.draft)
-            if [0,4,5].contains(scenario) { XCTAssertFalse(strip.visible) }
+            XCTAssertEqual(strip.visible,![4,5].contains(scenario))
         }
     }
 }

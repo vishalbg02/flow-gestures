@@ -4,6 +4,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <pthread.h>
@@ -58,13 +59,47 @@ static ssize_t fixtureWrite(int fd,const void *bytes,size_t len) {
     }
     return write(fd,bytes,len);
 }
+// Each letter is one device: a built-in trackpad (B), Magic Trackpads (M, N),
+// Magic Mouse (m), Touch Bar (t), and trackpads of unknown size (u) or
+// identity (i). "BM-B@3" changes the connected set after three seconds.
+static const char *setup = "B";
+static bool named(void *device,char c) { return CFStringGetCharacterAtIndex(device,0) == c; }
 static CFArrayRef devices(void) {
-    const void *fake = CFSTR("internal");
-    return CFArrayCreate(NULL,&fake,1,&kCFTypeArrayCallBacks);
+    const char *change = strchr(setup,'-'), *at = strchr(setup,'@');
+    const char *from = setup, *end = change ? change : setup+strlen(setup);
+    if (change && at && secondsElapsed >= (uint64_t)atoi(at+1)) { from = change+1; end = at; }
+    CFMutableArrayRef list = CFArrayCreateMutable(NULL,0,&kCFTypeArrayCallBacks);
+    for (;from < end;from++) {
+        // Fixed strings keep one address per device, as the framework does.
+        switch (*from) {
+        case 'B': CFArrayAppendValue(list,CFSTR("B")); break;
+        case 'M': CFArrayAppendValue(list,CFSTR("M")); break;
+        case 'N': CFArrayAppendValue(list,CFSTR("N")); break;
+        case 'm': CFArrayAppendValue(list,CFSTR("m")); break;
+        case 't': CFArrayAppendValue(list,CFSTR("t")); break;
+        case 'u': CFArrayAppendValue(list,CFSTR("u")); break;
+        case 'i': CFArrayAppendValue(list,CFSTR("i")); break;
+        }
+    }
+    return list;
 }
-static bool yes(void *device) { return true; }
+static bool isBuiltIn(void *device) { return named(device,'B') || named(device,'t'); }
+static int surface(void *device,int *width,int *height) {
+    if (named(device,'u')) return 1;
+    *width = 16000; *height = 11490;
+    if (named(device,'B')) { *width = 12194; *height = 7408; }
+    if (named(device,'m')) { *width = 5152; *height = 9056; }
+    if (named(device,'t')) { *width = 30000; *height = 800; }
+    return 0;
+}
+static int identity(void *device,uint64_t *id) {
+    if (named(device,'i')) return 1;
+    *id = CFStringGetCharacterAtIndex(device,0);
+    return 0;
+}
 static bool isRunning(void *device) {
     ++runningChecks;
+    if (deviceFault && !strcmp(deviceFault,"device-external-asleep")) return named(device,'B');
     if (!deviceFault || !strcmp(deviceFault,"device-idle")) return true;
     if (!strcmp(deviceFault,"device-start")) return false;
     if (!strcmp(deviceFault,"device-last")) return secondsElapsed < 615;
@@ -73,14 +108,18 @@ static bool isRunning(void *device) {
 static int startDevice(void *device,int flags) { ++starts; return 0; }
 static int stopDevice(void *device) {
     ++stops;
+    // An unplugged pad cannot be stopped any more.
+    if (strchr(setup,'@') && named(device,'M')) return 1;
     return deviceFault && !strcmp(deviceFault,"device-stop-error") ? 1 : 0;
 }
 typedef void (*Callback)(void *,const void *,int,double,int);
 static void registration(void *device,Callback callback) {}
 static void *resolve(const char *name) {
     if (!strcmp(name,"MTDeviceCreateList")) return devices;
-    if (!strcmp(name,"MTDeviceIsBuiltIn")) return yes;
+    if (!strcmp(name,"MTDeviceIsBuiltIn")) return isBuiltIn;
     if (!strcmp(name,"MTDeviceIsRunning")) return isRunning;
+    if (!strcmp(name,"MTDeviceGetSensorSurfaceDimensions")) return surface;
+    if (!strcmp(name,"MTDeviceGetDeviceID")) return identity;
     if (!strcmp(name,"MTDeviceStart")) return startDevice;
     if (!strcmp(name,"MTDeviceStop")) return stopDevice;
     if (!strcmp(name,"MTRegisterContactFrameCallback") ||
@@ -112,7 +151,27 @@ static void advance(void) {
     if (fault && secondsElapsed == 615) emitContact(NULL);
 }
 
+// Two shared pads. "B4" is a touch on the first, "M0" an empty frame, "M7" a
+// finger leaving, "B1" an approach and "M+" two fingers.
+static int script(int count,char **steps) {
+    streaming = speedTrial = true;
+    padCount = 2;
+    pads[0] = (void *)CFSTR("B"); pads[1] = (void *)CFSTR("M");
+    atomic_store(&active,true);
+    for (int i=0;i<count;i++) {
+        void *pad = steps[i][0] == 'B' ? pads[0] : steps[i][0] == 'M' ? pads[1] : NULL;
+        char kind = steps[i][1];
+        EllipsePrefix finger = {.prefix = {.id=9, .phase=kind-'0', .x=0.5, .y=0.9}};
+        if (kind == '0') contact(pad,NULL,0,0,0);
+        else if (kind == '+') contact(pad,&finger,2,0,0);
+        else contact(pad,&finger,1,0,0);
+    }
+    return !atomic_load(&active);
+}
+
 int main(int argc,char **argv) {
+    if (argc > 2 && !strcmp(argv[1],"--script")) return script(argc-2,argv+2);
+    if (getenv("FIXTURE_DEVICES")) setup = getenv("FIXTURE_DEVICES");
     if (argc == 2 && !strcmp(argv[1],"--overlap")) {
         pthread_t thread;
         concurrent = streaming = speedTrial = true;

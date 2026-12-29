@@ -30,7 +30,7 @@ enum SoundFailure: Error {
         case .missing: "No active audio output."
         case .fixed: "Fixed output. Adjust volume on the device."
         case .unreadable: "Cannot read output volume or mute."
-        case .route: "Output changed. Enable sound again."
+        case .route: "Output changed. Try again."
         case .rejected: "The output refused the change."
         case .unverified: "Change unverified. Check your sound settings."
         }
@@ -116,6 +116,9 @@ private struct SystemSoundDriver: SoundDriver {
     @Published private(set) var current: SoundSnapshot?
     @Published private(set) var status = "Sound controls off"
     @Published private(set) var pending = false
+    private var arming = false
+    /// The user's choice. Losing or switching an output leaves it on, with no
+    /// current level until the next readable output appears.
     @Published var enabled = false {
         didSet {
             guard oldValue != enabled else { return }
@@ -124,12 +127,23 @@ private struct SystemSoundDriver: SoundDriver {
             pending = false
             if enabled {
                 current = nil
+                arming = !resuming
                 refresh()
+                arming = false
             } else {
                 current = nil
                 status = "Sound controls off"
             }
         }
+    }
+
+    private var resuming = false
+    /// Continue an earlier choice. A Bluetooth output may still be reconnecting
+    /// after sleep, so an unavailable output must not cancel that choice.
+    func resume() {
+        resuming = true
+        enabled = true
+        resuming = false
     }
 
     convenience init() { self.init(driver:SystemSoundDriver()) }
@@ -142,14 +156,24 @@ private struct SystemSoundDriver: SoundDriver {
         return status
     }
 
+    /// Drop the old output but keep listening. Every write still requires a
+    /// snapshot of the same route, so an old gesture cannot reach a new output.
+    private func lose(_ error: Error) {
+        verification?.cancel()
+        verification = nil
+        if current != nil { current = nil }
+        if pending { pending = false }
+        let message = (error as? SoundFailure ?? .unverified).message
+        if status != message { status = message }
+    }
+
     func refresh() {
         guard enabled, !pending else { return }
         do {
             let next = try driver.read()
             guard next.valid else { throw SoundFailure.unreadable }
-            if let current, !current.sameRoute(next) { throw SoundFailure.route }
             if current != next { current = next; status = next.summary }
-        } catch { fail(error) }
+        } catch { if arming { fail(error) } else { lose(error) } }
     }
 
     func snapshot() -> SoundSnapshot? {
@@ -179,9 +203,8 @@ private struct SystemSoundDriver: SoundDriver {
     private func commit(_ change: SoundChange, from original: SoundSnapshot, verified: ((SoundSnapshot) -> Void)? = nil,
                         onDeferredResult: ((OutputSound) -> Void)?) -> String {
         guard let fresh = snapshot() else { return status }
-        guard fresh.sameRoute(original) else { return fail(SoundFailure.route) }
         guard fresh == original else {
-            status = "Output changed. Try again."
+            status = SoundFailure.route.message
             return status
         }
         switch change {
@@ -193,6 +216,9 @@ private struct SystemSoundDriver: SoundDriver {
         }
         do {
             try driver.write(change,on:fresh)
+        } catch SoundFailure.route {
+            lose(SoundFailure.route)
+            return status
         } catch { return fail(error) }
         pending = true
         status = "Checking output…"
@@ -200,10 +226,16 @@ private struct SystemSoundDriver: SoundDriver {
             // Some drivers apply the property later. Poll for confirmation without
             // repeating the write or reverting a change made outside FLOW.
             verification = Task { @MainActor [weak self] in
-                for _ in 0..<8 {
+                var last: Double?
+                for attempt in 1...8 {
                     do { try await Task.sleep(for:.milliseconds(40)) } catch { return }
                     guard let self, self.enabled, self.pending else { return }
-                    if self.verify(change,from:fresh,verified:verified) {
+                    let seen = last
+                    last = (try? self.driver.read())?.value
+                    // Two equal readings away from the old level mean the
+                    // output has settled on its own nearest step.
+                    let settled = attempt == 8 || (last != nil && last == seen && last != fresh.value)
+                    if self.verify(change,from:fresh,settled:settled,verified:verified) {
                         onDeferredResult?(self)
                         return
                     }
@@ -216,7 +248,11 @@ private struct SystemSoundDriver: SoundDriver {
         return status
     }
 
-    private func verify(_ change: SoundChange, from original: SoundSnapshot, verified: ((SoundSnapshot) -> Void)?) -> Bool {
+    /// The widest step macOS itself uses. A settled output within one step of
+    /// the request rounded it. Anything farther away ignored the request.
+    static let coarsestStep = 1.0/16
+
+    private func verify(_ change: SoundChange, from original: SoundSnapshot, settled: Bool = false, verified: ((SoundSnapshot) -> Void)?) -> Bool {
         do {
             let actual = try driver.read()
             guard actual.sameRoute(original) else { throw SoundFailure.route }
@@ -225,7 +261,8 @@ private struct SystemSoundDriver: SoundDriver {
             switch change {
             case .level(let level):
                 guard actual.muted == original.muted else { throw SoundFailure.unverified }
-                guard abs(level-actual.value) < 0.002 else { return false }
+                guard abs(level-actual.value) < 0.002 ||
+                      (settled && abs(level-actual.value) <= Self.coarsestStep + 0.002) else { return false }
             case .mute(let expected):
                 guard actual.value == original.value else { throw SoundFailure.unverified }
                 guard actual.muted == expected else { return false }
@@ -234,7 +271,9 @@ private struct SystemSoundDriver: SoundDriver {
             status = actual.summary
             pending = false
             verified?(actual)
-        } catch { fail(error) }
+        } catch SoundFailure.unverified {
+            fail(SoundFailure.unverified)
+        } catch { lose(error) }
         return true
     }
 }

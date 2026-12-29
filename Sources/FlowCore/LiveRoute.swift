@@ -1,19 +1,23 @@
 import Foundation
 
 package enum MediaCommand: Int32, Equatable {
-    case toggle = 2, next = 4, previous = 5
+    case toggle = 2, next = 4, previous = 5, back = 12, ahead = 13
     package var title: String {
         switch self {
         case .toggle: "Play / pause"
         case .next: "Next track"
         case .previous: "Previous track"
+        case .back: "Back 15 seconds"
+        case .ahead: "Ahead 15 seconds"
         }
     }
 }
 
 package enum LiveEffect: Equatable {
     case volume(Double), mute
-    case brightness(Double)
+    case brightness(Double), keylight(Double)
+    case microphone, keys(KeyStroke), shortcut(String)
+    case app(Bool), desktop(Bool), window(WindowMove)
     case media(MediaCommand)
     case tools(Match)
 }
@@ -41,13 +45,15 @@ package struct LiveRoute {
     }
     package var acceptsPrecisionChord: Bool {
         supported && (tuning.key == .shift || tuning.key == .option)
-            && (match.action == .volume || match.action == .brightness)
+            && match.action.isLevel
     }
     package var supported: Bool {
         switch match.action {
-        case .brightness,.play,.tracks,.tools: true
         case .mute,.volume: soundEnabled
-        case .zoom,.off: false
+        case .keys: match.detail?.forward != nil
+        case .shortcut: match.detail?.shortcut != nil
+        case .off: false
+        default: true
         }
     }
     static func scaledChange(_ delta: Double, gain: Double) -> Double { delta * gain / 0.75 }
@@ -60,6 +66,19 @@ package struct LiveRoute {
         case .tracks: return .media((delta > 0) != config.reverse ? .next : .previous)
         case .play: return .media(.toggle)
         case .tools: return .tools(match)
+        case .keylight: return .keylight(Self.scaledChange(delta,gain:tuning.gain))
+        case .seek: return .media((delta > 0) != config.reverse ? .ahead : .back)
+        case .mic: return .microphone
+        case .zoom: return .keys(delta > 0 ? LiveEffect.zoomIn : LiveEffect.zoomOut)
+        case .apps: return .app(delta > 0)
+        case .desktops: return .desktop(delta > 0)
+        case .window:
+            // Side edges move up and down. Top and bottom edges move sideways.
+            return .window(trigger.vertical ? (delta > 0 ? .fill : .restore) : (delta > 0 ? .right : .left))
+        case .keys:
+            guard let forward = match.detail?.forward else { return nil }
+            return .keys(delta < 0 ? match.detail?.backward ?? forward : forward)
+        case .shortcut: return match.detail?.shortcut.map { .shortcut($0) }
         default: return nil
         }
     }
@@ -98,7 +117,7 @@ package struct LiveRouter {
     /// threshold. Continue tracking back through the origin on reversal.
     package var continuedLevelChange: Double? {
         guard !cancelled, let active, active.supported, let displacement,
-              active.match.action == .volume || active.match.action == .brightness else { return nil }
+              active.match.action.isLevel else { return nil }
         return LiveRoute.scaledChange(displacement,gain:active.tuning.gain)
     }
     package var action: Action? { active?.match.action }
@@ -172,7 +191,7 @@ package struct LiveRouter {
             guard let edge = detector.zone(frame,config) else { reject("Contact began outside the active zones.",.offEdge); return nil }
             let route = LiveRoute(edge,config:config,app:app,pinned:pinned,soundEnabled:soundEnabled)
             let mode = route.tuning
-            let activation = mode.centerTurn && current != .clear ? mode.tapMode : mode
+            let activation = mode.bottomTapKey != nil && current != .clear ? mode.tapMode : mode
             let wanted = activation.key.map(Press.one) ?? .clear
             let fresh = pressedAt.map { (-0.02...0.5).contains(frame.time-$0) } ?? false
             let chord = config.precisionChord == true && current == .precision && route.acceptsPrecisionChord
@@ -210,8 +229,14 @@ package struct LiveRouter {
             }
         }
         let center = route.tuning.centerTurn && current == .clear
-        if route.tuning.centerTurn && !center && frame.count > 0 && hypot(frame.x-start.x,frame.y-start.y) >= 0.03 {
-            reject("Release the key before a center turn. The key is only for double taps.",.key)
+        let moved = frame.count > 0 && hypot(frame.x-start.x,frame.y-start.y) >= 0.03
+        if route.tuning.bottomTapKey != nil && current != .clear && moved {
+            reject("Release the key before a \(route.tuning.isEasy ? "slide" : "center turn"). The key is only for double taps.",.key)
+            return nil
+        }
+        // Double taps keep the whole edge, so only a movement is held to the strip.
+        if route.tuning.isEasy && moved && !Recognizer.insideEasy(start,edge:route.trigger) {
+            reject("Start closer to the edge.",.offEdge)
             return nil
         }
         // The bottom strip shares its initial contact with a separate tap binding.
@@ -220,6 +245,7 @@ package struct LiveRouter {
         // pointing. Reject brief contact chatter on either tap, and keep
         // bottom taps in the same central area as the illustrated turn.
         var allowTap = current != .precision
+        if route.tuning.isEasy && route.tuning.bottomTapKey != nil && current == .clear { allowTap = false }
         if frame.count == 0 && (route.trigger == .bottom || route.trigger == .corner) {
             let tap = route.tuning.tapMode
             if tap.key != nil && !tap.fresh {
@@ -241,7 +267,7 @@ package struct LiveRouter {
                 }
                 displacement = hit.delta; travel = hit.delta
                 switch route.effect(delta:hit.delta,config:config) {
-                case .brightness(let change), .volume(let change): preview = change
+                case .brightness(let change), .volume(let change), .keylight(let change): preview = change
                 default: preview = nil
                 }
                 reason = !route.tuning.reachedSlide(hit.delta) ? (center ? "Slide at least 18% of the trackpad." : "Slide at least 12% of the trackpad.") : route.match.reason

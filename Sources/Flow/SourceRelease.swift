@@ -17,9 +17,9 @@ struct SourceRelease:Equatable,Sendable {
         case unavailable, invalid, offline, current, limited, newer(SourceRelease)
         var message:String {
             switch self {
-            case .unavailable: "No public release is available to check."
+            case .unavailable: "GitHub shows no public FLOW release, so this copy couldn’t be compared."
             case .invalid: "Couldn’t verify the release details. Keep your installed build."
-            case .offline: "Couldn’t reach GitHub. Try again later."
+            case .offline: "Couldn’t get an answer from GitHub. Try again later."
             case .current: "No newer stable source release found."
             case .limited: "GitHub limited this check. Try again later."
             case .newer(let release): "FLOW \(release.version) source is available."

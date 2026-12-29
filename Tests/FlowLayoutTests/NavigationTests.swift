@@ -68,13 +68,13 @@ final class NavigationTests:XCTestCase {
 
     func testOverviewMuteAndPreviewOnlyCountIndependently() {
         var config = Config.factory
-        config.profiles[0].bindings[.top] = .zoom
+        config.profiles[0].bindings[.top] = .shortcut
         for canMute in [true,false] {
             let sound = SoundSnapshot(device:5,property:6,value:0.5,muted:true,canMute:canMute)
             let scope = SessionScope(config:config,pin:nil,sound:sound,display:1,playback:true,stabilize:false)
             let summary = OverviewSession(scope:scope,appID:"*",appName:"Test",live:false,lastAction:"")
             XCTAssertEqual(summary.available,canMute ? 5:4)
-            XCTAssertEqual(summary.issues,canMute ? ["Unavailable"]:["Unavailable","Mute unavailable"])
+            XCTAssertEqual(summary.issues,canMute ? ["Not set up"]:["Not set up","Mute unavailable"])
         }
     }
 

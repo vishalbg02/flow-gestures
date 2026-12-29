@@ -2,9 +2,9 @@
 
 *Make your Mac flow.*
 
-FLOW is a native macOS menu-bar app. Use the edges of your trackpad to adjust volume and brightness, control music or open your favorite tools. Give an app its own gestures or turn them off for that app.
+FLOW is a native macOS menu-bar app. Use the edges of your trackpad to adjust volume, brightness and the keyboard light, control music, switch apps and desktops, arrange windows, press keys, run Apple Shortcuts or open your favorite tools. Give an app its own gestures or turn them off for that app.
 
-**Development build.** The experimental input helper uses a private macOS framework. The current target is Apple silicon with a built-in trackpad. The build floor is macOS 15. Supported hardware and OS versions still require qualification.
+**Development build.** The experimental input helper uses a private macOS framework. The current target is Apple silicon with a built-in trackpad. Magic Trackpad and external monitor support are new and have not been tested on real devices yet. The build floor is macOS 15. Supported hardware and OS versions still require qualification.
 
 ## Help and feedback
 
@@ -24,9 +24,11 @@ open .build/FLOW.app
 
 On first launch, select **Try right edge** to practice on your own trackpad without changing your Mac. Choose **Turn on gestures…** when ready. You can also select **Open Controls → Turn on gestures**. Include volume and mute for sound control. Close the menu and use your built-in trackpad in Controls or in another app. You can pause from the menu bar. Pointer stabilization is optional and off by default.
 
-To keep gestures active, choose **Keep running in menu bar** in Controls, click the red close button or press **⌘W**. Click the FLOW icon at the top of your screen and choose **Open FLOW** to reopen the window. **Quit FLOW** (**⌘Q**) exits the app and stops gestures. **Settings → General → Menu bar only** hides the Dock icon and is optional.
+To keep gestures active, choose **Keep running in menu bar** in Controls, click the red close button or press **⌘W**. Click the FLOW icon at the top of your screen and choose **Open FLOW** to reopen the window. **Quit FLOW** (**⌘Q**) exits the app. If gestures were on, they turn on again the next time FLOW opens, including after a restart or a power cut. If FLOW closes unexpectedly twice in a row, gestures stay off until you turn them on. **Settings → General → Menu bar only** hides the Dock icon and is optional.
 
-If you see **Trackpad reconnected**, touch the pad and lift once. Then start a new gesture. FLOW discards interrupted movements and tries one automatic reconnect per live session if the device reports it has stopped or the helper’s output pipe fills. A second failure stops gestures. Use **Controls → Turn on gestures** to start again. Locking your Mac, putting it to sleep or quitting FLOW also stops gestures.
+To start FLOW automatically, leave **Open FLOW when I sign in** on the first time you turn on gestures in Controls, or use **Settings → General → Startup → Open at login**. FLOW then opens in the menu bar without a window. Turn off **Turn gestures back on** in the same place if you prefer to start gestures yourself.
+
+If you see **Trackpad reconnected**, touch the pad and lift once. Then start a new gesture. FLOW discards interrupted movements and reconnects on its own if the trackpad stops, the helper falls behind or the Mac slept. A second problem within a minute stops gestures. Use **Controls → Turn on gestures** to start again. Gestures pause while your Mac is locked or asleep and return afterwards. Stopping or pausing them yourself keeps them off.
 
 With the default profile, touch the middle of the **right edge** lightly with one finger. Move left about 1–2 cm, then turn up or down about 2 cm. Volume changes as you slide. Reverse direction to fine-tune the level and lift to finish. Use the **left edge** and move right first for brightness. A straight slide is ignored.
 
@@ -34,11 +36,25 @@ In **Settings → Feedback → Volume and brightness**, choose **Live** (default
 
 **Hold Option** before touching the top or bottom edge. Take your time. Move about 1–2 cm toward the center, then slide left or right about 2 cm and lift. Keep Option down to repeat. For mute or playback, hold Option through two quick taps in the top-right corner or at the bottom center. From 0.14.1, even older top and bottom turns accept Option for as long as it stays down. You still need two quick taps for playback. Timed rules for straight slides and other keys are unchanged.
 
+**Easy mode**, at the top of Gestures and in Learn FLOW, replaces every turn with a plain slide that starts at the very edge, with no key to hold. It is easier to learn, but it can react when you point near an edge. Turn it off to get your earlier movements back. **Calibrate** measures a few comfortable slides and suggests a sensitivity.
+
+In **Gestures**, an edge can also skip 15 seconds, switch apps or desktops, arrange the front window, zoom, press keys you record or run an Apple Shortcut. A double tap can mute the microphone. Zoom, keys, desktops and windows need Accessibility access. FLOW asks before a gesture runs a Shortcut for the first time and remembers the answer only on this Mac. Remove approvals in **Settings → Quick Tools**. Some players ignore 15-second skips.
+
+**Profiles** has presets for study, browsing, development, presenting, video editing and media. Each one opens as a draft to review.
+
+Brightness follows the display under the pointer. Other monitors than Apple’s need **Settings → General → External monitor brightness**, which is experimental and off by default.
+
 Starting in [0.12.1](Documentation/Native-Preview/Controls-0.12.1/README.md), Controls uses the profile shown and gives live guidance. Switching apps during a gesture cancels it. Other FLOW pages and open menus or sheets do not accept gestures while they have focus.
 
 Run `./Scripts/verify-local.sh` for replay, debug and optimized tests, native renders, packaging and a read-only device inventory. The first replay downloads pinned public recordings. The session checks run against factory defaults. Pass a local settings file as a single argument to also test saved rules without changing them. Misses, unintended matches, failed recoveries and a configuration with no testable actions fail the session check. Temporary data and test outputs stay under `.build/`. The [source inventory](Documentation/Native-Preview/Turn-0.4/Corpus/README.md) explains the limits of the recordings.
 
 ## Current interface
+
+FLOW 0.16.0 has a new look based on its mark: flat paper surfaces, solid ribbon pieces and one slanted cut, with no gradients. It covers every page, the menu bar icon and panel, and the display that appears while you change volume or brightness. See the [visual style](Documentation/Planning/Visual-Style.md).
+
+<img src="Documentation/Native-Preview/Paper-0.16.0/ControlsLight.png" alt="FLOW Controls in the flat light design" width="820">
+
+<img src="Documentation/Native-Preview/Paper-0.16.0/LevelDisplay.png" alt="Volume, brightness and message displays in FLOW" width="820">
 
 FLOW 0.14.1 adds **?** beside the page title and in Learn FLOW. Open it for a quick explanation of the current page or Settings section. Hover over a control for a tip. In **Profiles**, add an app to change its gestures and Quick Tools while keeping the rest of your setup. The Media preset now uses held Option turns on the top and bottom edges.
 

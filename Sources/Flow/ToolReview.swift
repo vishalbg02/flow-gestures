@@ -7,6 +7,8 @@ struct ToolReview: Equatable {
     let item: Tool
     let destination: URL
     let origin: String
+    /// Asked for by a gesture. Approving once lets that gesture run it again.
+    var direct = false
 
     var isShortcut: Bool { item.shortcutName != nil }
     var detail: String { item.shortcutName ?? destination.absoluteString }
@@ -38,27 +40,26 @@ struct ToolReviewPanel: View {
     let review: ToolReview
 
     var body: some View {
-        Label(review.isShortcut ? "Review Apple Shortcut" : "Review link",
-              systemImage:review.isShortcut ? "square.stack.3d.up.fill":"globe").font(.headline)
-        if !review.isShortcut {
-            Text(review.item.title).font(.headline).fixedSize(horizontal:false,vertical:true)
-        }
-        ScrollView {
-            Text(verbatim:review.detail).textSelection(.enabled)
-                .fixedSize(horizontal:false,vertical:true)
-                .frame(maxWidth:.infinity,alignment:.leading).padding(12)
-        }.frame(height:115)
-            .background(Color.flow.opacity(0.09),in:RoundedRectangle(cornerRadius:12))
+        HStack(spacing:11) {
+            InkIcon(symbol:review.isShortcut ? "square.stack.3d.up.fill":"globe",size:36)
+            VStack(alignment:.leading,spacing:2) {
+                Text(review.isShortcut ? "Review Apple Shortcut" : "Review link").font(.system(size:15,weight:.bold))
+                if !review.isShortcut {
+                    Text(review.item.title).font(.callout).foregroundStyle(Color.soft).fixedSize(horizontal:false,vertical:true)
+                }
+            }
+        }.accessibilityElement(children:.combine)
+        ReviewWell(text:review.detail)
         Text(review.isShortcut
              ? "This can run actions on your Mac. Continue only if you reviewed this shortcut in the Shortcuts app."
              : "Check the full address above before opening it in your browser.")
-            .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-        HStack {
-            Button("Back") { m.toolReview = nil }
+            .font(.callout).foregroundStyle(Color.soft).fixedSize(horizontal:false,vertical:true)
+        HStack(spacing:8) {
+            Button("Back") { m.toolReview = nil }.buttonStyle(.quiet)
             Spacer()
-            Button("Cancel") { m.picker = nil }.keyboardShortcut(.cancelAction)
+            Button("Cancel") { m.picker = nil }.buttonStyle(.quiet).keyboardShortcut(.cancelAction)
             Button(review.action + "  ⌘↩") { m.confirmTool(review) }
-                .buttonStyle(.borderedProminent).keyboardShortcut(.return,modifiers:.command)
+                .buttonStyle(PrimaryButton()).keyboardShortcut(.return,modifiers:.command)
                 .accessibilityLabel(review.action)
         }
     }

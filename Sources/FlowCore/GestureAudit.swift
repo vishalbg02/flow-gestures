@@ -10,7 +10,7 @@ package struct GestureAudit:Identifiable {
         package let intended, matched, ordinary:Int
         package let collisions:[String]
         package let misses:[String]
-        package var needsReview:Bool { !collisions.isEmpty || !misses.isEmpty || action == .zoom }
+        package var needsReview:Bool { !collisions.isEmpty || !misses.isEmpty || (action.needsDetail && intended == 0) }
     }
     package let id:String
     package let name:String
@@ -52,7 +52,7 @@ package struct GestureAudit:Identifiable {
               !before.conflicts.isEmpty, !before.tuning.usesTurn,
               config.profiles.contains(where:{ $0.id == app }) else { return nil }
         let mode = edge == .bottom && centerBottom ? Tuning.bottomCenter(from:before.tuning) :
-            Tuning(key:edge.vertical ? nil:before.tuning.key ?? .option,
+            Tuning(key:edge.vertical ? nil:before.tuning.bottomTapKey ?? before.tuning.key ?? .option,
                           fresh:!edge.vertical,gain:before.tuning.gain,inward:true)
         var draft = config
         draft.update(edge,app:app,tuning:mode)

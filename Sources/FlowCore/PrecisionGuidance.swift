@@ -25,9 +25,13 @@ extension Config {
 extension LiveRoute {
     package func activationGuidance(config: Config) -> String {
         guard supported else {
-            return match.action == .zoom ? "Zoom is available in preview only." : "This edge is disabled."
+            return match.action.needsDetail ? "Choose what this gesture runs first." : "This edge is disabled."
         }
         guard let key = tuning.key else {
+            if tuning.isEasy {
+                let taps = tuning.bottomTapKey.map { " Hold \($0.rawValue) for double taps." } ?? ""
+                return "Touch right at the edge without a key and slide along it. Pointing that starts there can also trigger the action." + taps
+            }
             if let key = tuning.bottomTapKey {
                 let taps = tuning.tapMode.fresh ? "Double taps require a fresh \(key.rawValue) press." : "Hold \(key.rawValue) through both taps."
                 return "Start at the bottom center without a key. " + taps

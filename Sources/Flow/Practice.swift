@@ -20,7 +20,7 @@ struct Practice: View {
     }
     @State private var more = false
     private var easy: Bool {
-        !guided && selected.vertical && tuning.usesTurn && match.action != .off && match.action != .zoom
+        !guided && selected.vertical && tuning.usesTurn && match.action != .off
     }
     var body: some View {
         if easy && !more {
@@ -28,7 +28,7 @@ struct Practice: View {
             if !session.running { PracticeReasonPanel() }
         } else {
             if easy && !session.running {
-                Button("Back to two turns",systemImage:"chevron.left") { more = false }.buttonStyle(.link)
+                Button("Back to two turns",systemImage:"chevron.left") { more = false }.buttonStyle(.quietSmall)
             }
             advanced
         }
@@ -36,13 +36,10 @@ struct Practice: View {
     @ViewBuilder private var advanced: some View {
         Heading("Physical trackpad",guided ? "Guided practice uses a sample Option + Volume rule. Your profiles and pins are ignored. No actions run." : "Follow the cues here. Volume, pointer filtering and tool launches stay off.")
         HStack {
-            Picker("Mode",selection:$m.guided) {
-                Text("Guided confirmation").tag(true)
-                Text("Movement check").tag(false)
-            }.labelsHidden().pickerStyle(.segmented).frame(maxWidth:300).disabled(session.running)
+            CutTabs("Mode",[(true,"Guided confirmation"),(false,"Movement check")],selection:$m.guided).disabled(session.running)
             Spacer()
             if !guided {
-                Picker("Edge",selection:$m.edge) { ForEach(Studio.edges + [.corner,.media]) { Text($0.rawValue).tag($0) } }.labelsHidden().frame(width:135).disabled(session.running)
+                Picker("Edge",selection:$m.edge) { ForEach(Studio.edges + [.corner,.media]) { Text($0.rawValue).tag($0) } }.labelsHidden().fixedSize().paperMenu().disabled(session.running)
             }
         }
         HStack(spacing:20) {
@@ -67,30 +64,30 @@ struct Practice: View {
                         Spacer()
                         if guided || session.checking { Text("AT YOUR PACE") }
                         else { Text("\(session.seconds)s").monospacedDigit() }
-                    }.font(.caption.bold()).tracking(1.1).foregroundStyle(.cyan)
+                    }.font(.caption.bold()).tracking(1.1).foregroundStyle(.ink)
                     Text(session.checking && (session.settled || session.capturing && !session.pausedForReading && !session.status.hasPrefix("Connecting")) ? session.checkCue : guided ? session.prompt : session.status).font(.title3.bold()).fixedSize(horizontal:false,vertical:true)
-                    if guided && session.intro == nil { ProgressView(value:Double(session.scores.count),total:Double(Session.tasks.count)).tint(.cyan) }
+                    if guided && session.intro == nil { ProgressView(value:Double(session.scores.count),total:Double(Session.tasks.count)).tint(Ink.action) }
                     if session.settled {
                         Button(session.checks.count == 7 ? "Finish ↵":"Next ↵") { session.nextCheck() }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
                     } else if session.pausedForReading {
                         Button("Resume") { session.resumeReading() }.buttonStyle(PrimaryButton())
                     } else if let direction = session.pendingDirection {
                         Label("Preview • Volume \(direction)",systemImage:"speaker.wave.2")
-                            .font(.headline).foregroundStyle(.cyan).monospacedDigit()
+                            .font(.headline).foregroundStyle(.ink).monospacedDigit()
                         HStack {
                             Button("Confirm ↵") { session.respond(.confirmed) }
                                 .buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
-                            Button("Skip") { session.respond(.dismissed) }.controlSize(.large)
+                            Button("Skip") { session.respond(.dismissed) }.buttonStyle(.quiet)
                         }
                     } else {
-                        Text(!guided && tuning.key == nil ? "No key needed" : session.fresh ? "Fresh press" : session.held ? "Key held":"Key released").font(.callout).foregroundStyle(.white.opacity(0.8))
+                        Text(!guided && tuning.key == nil ? "No key needed" : session.fresh ? "Fresh press" : session.held ? "Key held":"Key released").font(.callout).foregroundStyle(.soft)
                     }
-                    Button("Stop") { session.stop() }.keyboardShortcut(.cancelAction).controlSize(.large)
+                    Button("Stop") { session.stop() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
                 } else {
                     Text(guided ? "Practice at your pace" : selected.doubleTap ? "Practice two taps" : "Check your own movements").font(.title2.bold())
                     Text(match.action == .off ? "Disabled for \(m.profile.name). Open “Why this rule?” below." : !guided && selected.doubleTap ? tapInstruction : guided ? "Two examples, then eight movements. Read each cue before you move. Every preview waits for your choice." : "\(tuning.caption) on the \(selected.rawValue.lowercased()). \(tuning.usesTurn ? turnInstruction : tuning.fresh ? "Touch within half a second of pressing the key." : "Start with a clean contact.")")
-                        .foregroundStyle(.white.opacity(0.84)).fixedSize(horizontal:false,vertical:true)
-                    if !guided && !selected.doubleTap && match.action != .zoom {
+                        .foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
+                    if !guided && !selected.doubleTap {
                         Text("Two slides and five ordinary movements. Only the latest completed summary is saved locally.").font(.callout).fixedSize(horizontal:false,vertical:true)
                         Button {
                             session.start(config:m.config,app:m.selected,guided:false,edge:selected,check:true)
@@ -101,19 +98,18 @@ struct Practice: View {
                         session.start(config:m.config,app:m.selected,guided:guided,edge:selected)
                     } label: {
                         Text(guided ? "Start guided confirmation" : "Free practice")
-                    }.controlSize(.large).disabled(m.paused || match.action == .off)
+                    }.buttonStyle(.quiet).disabled(m.paused || match.action == .off)
                 }
             }.frame(maxWidth:.infinity,alignment:.leading)
         }.padding(23).frame(minHeight:218)
-        .background(LinearGradient(colors:[Color(red:0.05,green:0.12,blue:0.22),Color(red:0.08,green:0.24,blue:0.37)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:20))
-        .foregroundStyle(.white)
+        .background(FlowSurface(radius:16))
         if !guided && !session.running { PracticeReasonPanel() }
         if !guided && !session.running && Studio.edges.contains(selected) {
             if !session.quickTurn && !session.checks.isEmpty {
                 Card {
                     Text(session.status).font(.headline)
-                    Text(session.checkContext).foregroundStyle(.secondary)
-                    if !session.report.isEmpty { Button("Show local summary") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:session.report)]) } }
+                    Text(session.checkContext).foregroundStyle(.soft)
+                    if !session.report.isEmpty { Button("Show local summary") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:session.report)]) }.buttonStyle(.quiet) }
                     ForEach(session.checks,id:\.self) { row in Text(row).font(.callout) }
                 }
             }
@@ -124,22 +120,22 @@ struct Practice: View {
             if guided && !session.running && session.scores.isEmpty {
                 Button("Try the buttons only") {
                     session.start(config:m.config,app:m.selected,guided:true,examplesOnly:true)
-                }.buttonStyle(.link)
+                }.buttonStyle(.quietSmall)
             }
             if session.guided && guided && !session.scores.isEmpty {
                 Text(session.summary).monospacedDigit().lineSpacing(4)
                 if !session.report.isEmpty {
-                    Button("Show local report") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:session.report)]) }
+                    Button("Show local report") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:session.report)]) }.buttonStyle(.quiet)
                 }
             }
             if !session.result.isEmpty && session.running && !guided {
                 Text(session.result).font(.title3.bold())
-                if m.config.hud { ProgressView(value:session.level).tint(Color.flow) }
-                Text(session.explanation).foregroundStyle(.secondary)
+                if m.config.hud { ProgressView(value:session.level).tint(Ink.action) }
+                Text(session.explanation).foregroundStyle(.soft)
             }
             Text(match.action == .off ? "To try a different rule, choose another profile or edge above." : session.checking ? "Follow the cue above. Lift fully between movements. Compact results stay here until you start another practice session." : guided ? "Keep FLOW in front. Start halfway up the right edge. Move about a fifth of the trackpad height, then lift before releasing Option. Confirm a matching slide. Skip any preview when pointing." : selected.doubleTap ? tapInstruction : tuning.usesTurn ? turnInstruction : "Start with one finger near the middle of the \(selected.rawValue.lowercased()). Move \(selected.vertical ? "up or down":"left or right") to preview \(match.action.rawValue). Keep any required key held through lift.")
                 .fixedSize(horizontal:false,vertical:true)
-            Text(guided ? "After both examples, FLOW connects to the built-in trackpad through a private macOS framework. Capture pauses while you decide. Switching apps ends practice. Only completed scores are saved locally." : "Start connects to the built-in trackpad through a private macOS framework. Switching apps ends capture.").font(.callout).foregroundStyle(.secondary)
+            Text(guided ? "After both examples, FLOW connects to your trackpad through a private macOS framework. Capture pauses while you decide. Switching apps ends practice. Only completed scores are saved locally." : "Start connects to the built-in trackpad through a private macOS framework. Switching apps ends capture.").font(.callout).foregroundStyle(.soft)
         }
     }
 }
@@ -158,14 +154,9 @@ struct Preferences: View {
     var body: some View {
         VStack(alignment:.leading,spacing:18) {
             if m.paused { PausedRecoveryView() }
-            Picker("Settings section",selection:Binding(
+            CutTabs("Settings section",PreferencePane.visible.map { ($0,$0.rawValue) },selection:Binding(
                 get:{ m.preferencesPane.destination },set:{ m.preferencesPane = $0 }
-            )) {
-                ForEach(PreferencePane.visible,id:\.self) { pane in
-                    Text(pane.rawValue).tag(pane)
-                }
-            }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
-                .accessibilityLabel("Settings section")
+            ))
                 .help(PageHelp.guide(for:.settings,pane:m.preferencesPane)?.summary ?? "Settings")
                 .frame(maxWidth:.infinity,alignment:.leading)
             PreferenceContent(selection:m.preferencesPane.destination)
@@ -189,6 +180,7 @@ struct PreferenceContent:View {
             FeedbackSettings()
         case .tools:
             ShortcutSettings()
+            ApprovedShortcuts()
             ScreenEdgeSettings()
         case .recovery:
             recovery
@@ -196,26 +188,22 @@ struct PreferenceContent:View {
     }
 
     private var recovery:some View {
-        Card {
-            Text("Restore settings").font(.headline).accessibilityAddTraits(.isHeader)
-            Text("Review what will change. Nothing is replaced until you save.")
-                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            Divider()
+        PaperSection(title:"Restore settings",note:"Review what will change. Nothing is replaced until you save.") {
             PreferenceRow(title:"Previous settings",detail:m.canUndo
                 ? "Go back to the version before your last change."
                 : "A backup will appear here after your next change.") {
-                Button("Review…") { m.reviewPreviousSettings() }
+                Button("Review…") { m.reviewPreviousSettings() }.buttonStyle(.quiet)
                     .accessibilityLabel("Review previous settings")
                     .help("Compare your last backup with your current setup before restoring it.")
                     .disabled(!m.canUndo || m.paused || m.needsRecovery)
             }
-            Divider()
+            PaperLine()
             PreferenceRow(title:"Factory defaults",detail:"Reset gestures, app profiles and tools to their original settings.") {
                 Button("Review…") {
                     m.selected = "*"
                     m.editorTab = 3
                     m.draft = m.initialConfig
-                }.accessibilityLabel("Review original settings")
+                }.buttonStyle(.quiet).accessibilityLabel("Review original settings")
                     .help("Review the original FLOW setup. Your settings stay unchanged until you save.").disabled(m.needsRecovery)
             }
         }
@@ -227,15 +215,15 @@ struct Diagnostics: View {
         Heading("System status","Local development build • \(ProcessInfo.processInfo.operatingSystemVersionString)")
         DeviceStatus()
         Card {
-            LabeledContent("Input source",value:FileManager.default.isExecutableFile(atPath:Bundle.main.bundlePath+"/Contents/Helpers/ContactSource") ? "Bundled · built-in trackpad":"Unavailable")
+            LabeledContent("Input source",value:FileManager.default.isExecutableFile(atPath:Bundle.main.bundlePath+"/Contents/Helpers/ContactSource") ? "Bundled":"Unavailable")
             LabeledContent("Capture",value:m.live ? m.liveNote:m.runtime.capturing ? "Practice":"Stopped")
             LabeledContent("Volume control",value:m.sound.enabled ? m.sound.status : "Off")
-            LabeledContent("Built-in brightness",value:m.light == nil ? "Unavailable":"Available")
+            LabeledContent("Brightness",value:m.light == nil ? "Unavailable":"Available")
             LabeledContent("Media controls",value:Playback.available ? m.player:"Unavailable")
             LabeledContent("Pointer filter",value:m.stabilize ? "Requested for slides" : "Off")
             LabeledContent("Keyboard shortcut",value:m.shortcutStatus)
             LabeledContent("Accessibility",value:AXIsProcessTrusted() ? "Allowed" : "Optional for pointer stabilization")
-            Divider()
+            PaperLine()
             SupportReportButton()
         }
         Card {
@@ -249,17 +237,17 @@ struct Diagnostics: View {
                         let a = up[issue.rawValue,default:0], b = down[issue.rawValue,default:0]
                         if a+b > 0 {
                             Text("\(a) up · \(b) down  —  " + issue.tip(edge:Trigger(rawValue:last.edge) ?? .right,up:a >= b))
-                                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                                .foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
                         }
                     }
                 } else {
-                    Text("This earlier run saved counts only.").foregroundStyle(.secondary)
+                    Text("This earlier run saved counts only.").foregroundStyle(.soft)
                 }
             }
-            Text("Physical capture uses an experimental private macOS framework. Check your rules before enabling background gestures.").foregroundStyle(.secondary)
-            Button("Check all gestures") { m.page = .audit }.disabled(m.paused)
+            Text("Physical capture uses an experimental private macOS framework. Check your rules before enabling background gestures.").foregroundStyle(.soft)
+            Button("Check all gestures") { m.page = .audit }.buttonStyle(.quiet).disabled(m.paused)
             if FileManager.default.fileExists(atPath:Session.folder.path) {
-                Button("Show practice reports") { NSWorkspace.shared.open(Session.folder) }
+                Button("Show practice reports") { NSWorkspace.shared.open(Session.folder) }.buttonStyle(.quiet)
             }
         }
     }

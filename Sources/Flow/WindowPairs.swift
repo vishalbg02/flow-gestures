@@ -1,7 +1,7 @@
 import SwiftUI
 import ApplicationServices
 
-@MainActor private final class SelectedWindow: PairWindow {
+@MainActor final class SelectedWindow: PairWindow {
     private let application: NSRunningApplication
     private let element: AXUIElement
     let name: String
@@ -36,6 +36,10 @@ import ApplicationServices
     private func settable(_ attribute: String) -> Bool {
         var answer = DarwinBoolean(false)
         return AXUIElementIsAttributeSettable(element,attribute as CFString,&answer) == .success && answer.boolValue
+    }
+
+    func isSame(as other: any PairWindow) -> Bool {
+        (other as? SelectedWindow).map { CFEqual(element,$0.element) } ?? false
     }
 
     func checkedFrame() throws -> CGRect {
@@ -94,7 +98,7 @@ import ApplicationServices
     @Published private(set) var review: WindowPairLayout.Review?
     private let layout = WindowPairLayout(snapshot:WindowPairs.displays)
 
-    private static func displays() -> [PairDisplay] {
+    static func displays() -> [PairDisplay] {
         let list = NSScreen.screens
         guard let primary = list.first else { return [] }
         let result: [PairDisplay] = list.compactMap { screen in
@@ -167,21 +171,19 @@ private struct WindowPairCard: View {
     @State private var replacing: WindowPairLayout.Review?
 
     var body: some View {
-        Card {
-            Toggle(isOn:$pair.enabled) {
-                Label("Window Pairs",systemImage:"rectangle.split.2x1").font(.headline)
-            }.toggleStyle(.switch).disabled(pair.canRestore)
+        VStack(alignment:.leading,spacing:13) {
+            PaperSwitch(title:"Window Pairs",value:$pair.enabled).font(.system(size:14,weight:.semibold)).disabled(pair.canRestore)
                 .help(pair.canRestore ? "Restore or forget the saved positions first." : "Windows stay put until you click Arrange.")
             Text("Arrange two apps’ main windows side by side on the same display. FLOW keeps their original positions only until you quit.")
-                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                .foregroundStyle(.soft).fixedSize(horizontal:false,vertical:true)
             if pair.enabled {
                 if !pair.trusted {
                     Text("Allow FLOW in System Settings › Privacy & Security › Accessibility, then refresh. No prompt is sent.")
                         .fixedSize(horizontal:false,vertical:true)
                 }
-                if blocked { Text("Resume FLOW and finish any practice or editing first.").foregroundStyle(.secondary) }
+                if blocked { Text("Resume FLOW and finish any practice or editing first.").foregroundStyle(.soft) }
                 if !pair.canRestore {
-                    HStack {
+                    HStack(spacing:4) {
                         select("Left",selection:$pair.left,excluding:pair.right)
                         select("Right",selection:$pair.right,excluding:pair.left)
                     }.disabled(!pair.trusted || blocked)
@@ -190,7 +192,7 @@ private struct WindowPairCard: View {
                     if pair.canRestore {
                         Button("Restore") { pair.restore() }.buttonStyle(PrimaryButton()).disabled(!pair.trusted || blocked)
                             .help("Return both windows to their saved sizes and positions.")
-                        Button("Forget positions…") { confirming = true }
+                        Button("Forget positions…") { confirming = true }.buttonStyle(.quiet)
                             .help("Leave both windows where they are and discard the saved layout.")
                             .confirmationDialog("Forget saved positions without moving either window?",isPresented:$confirming) {
                                 Button("Forget positions",role:.destructive) { pair.forget() }
@@ -200,12 +202,12 @@ private struct WindowPairCard: View {
                             .help("Save the current layout and place the selected windows side by side.")
                             .disabled(blocked || !pair.trusted || pair.left == nil || pair.right == nil || pair.left == pair.right)
                     }
-                    Button("Refresh") { pair.refresh() }
+                    Button("Refresh") { pair.refresh() }.buttonStyle(.quiet)
                         .help("Check Accessibility permission and update the list of visible apps.")
                 }
                 if !pair.status.isEmpty { Text(pair.status).fixedSize(horizontal:false,vertical:true) }
                 if let review = pair.review {
-                    Button("Restore changed windows…") { replacing = review }
+                    Button("Restore changed windows…") { replacing = review }.buttonStyle(.quiet)
                         .help("Review before replacing any window positions you changed since arranging.")
                         .disabled(!pair.trusted || blocked)
                         .confirmationDialog("Replace the current positions of \(review.apps) with their original positions?",
@@ -226,12 +228,16 @@ private struct WindowPairCard: View {
     }
 
     private func select(_ side: String, selection: Binding<UUID?>, excluding: UUID?) -> some View {
-        Picker(side,selection:selection) {
-            Text("Select app").tag(UUID?.none)
-            ForEach(pair.apps.filter { $0.id != excluding }) { app in
-                Text(app.title).tag(Optional(app.id))
-            }
-        }.frame(maxWidth:.infinity)
-            .help("Choose an open app for the " + side.lowercased() + " half of the display.")
+        // Two halves of one screen, each holding the app that goes there.
+        VStack(spacing:8) {
+            Text(side).font(Ink.title(13)).accessibilityHidden(true)
+            Picker(side,selection:selection) {
+                Text("Select app").tag(UUID?.none)
+                ForEach(pair.apps.filter { $0.id != excluding }) { app in
+                    Text(app.title).tag(Optional(app.id))
+                }
+            }.labelsHidden().paperMenu().padding(.horizontal,14)
+                .help("Choose an open app for the " + side.lowercased() + " half of the display.")
+        }.frame(maxWidth:.infinity,minHeight:96).background(FlowSurface(radius:8))
     }
 }

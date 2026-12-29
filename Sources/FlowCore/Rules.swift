@@ -9,14 +9,16 @@ package enum Trigger: String, CaseIterable, Codable, Identifiable {
     package var doubleTap: Bool { self == .corner || self == .media }
     package var choices: [Action] {
         if self == .shortcut { return [.tools, .off] }
-        if doubleTap { return [.mute, .play, .tools, .off] }
-        return [.volume, .brightness, .tracks, .tools, .zoom, .off]
+        if doubleTap { return [.mute, .mic, .play, .tools, .keys, .shortcut, .off] }
+        return [.volume, .brightness, .keylight, .tracks, .seek, .tools, .apps, .desktops, .window, .zoom, .keys, .shortcut, .off]
     }
 }
 
 package enum Action: String, Codable {
     case zoom = "Zoom", volume = "Volume", brightness = "Brightness", mute = "Mute"
     case tracks = "Previous / next", play = "Play / pause", tools = "Quick Tools", off = "Disabled"
+    case mic = "Mute microphone", keylight = "Keyboard light", seek = "Skip 15 seconds", apps = "Switch app"
+    case desktops = "Switch desktop", window = "Arrange window", keys = "Press keys", shortcut = "Apple Shortcut"
     package var icon: String {
         switch self {
         case .zoom: "plus.magnifyingglass"
@@ -26,6 +28,14 @@ package enum Action: String, Codable {
         case .tracks: "forward.end.fill"
         case .play: "playpause.fill"
         case .tools: "square.grid.2x2.fill"
+        case .mic: "mic.slash.fill"
+        case .keylight: "light.max"
+        case .seek: "goforward.15"
+        case .apps: "rectangle.on.rectangle"
+        case .desktops: "rectangle.split.3x1"
+        case .window: "rectangle.lefthalf.filled"
+        case .keys: "command"
+        case .shortcut: "sparkles.rectangle.stack"
         case .off: "minus.circle"
         }
     }
@@ -80,6 +90,7 @@ package struct Profile: Codable, Equatable, Identifiable {
     package var bindings: [Trigger: Action] = [:]
     package var tuning: [Trigger: Tuning]?
     package var tools: [Tool]
+    package var details: [Trigger: ActionDetail]?
     package init(_ id: String, _ name: String, _ tools: [Tool], _ bindings: [Trigger: Action] = [:]) {
         self.id = id; self.name = name; self.tools = tools; self.bindings = bindings
     }
@@ -89,8 +100,17 @@ package struct Match: Equatable {
     package let action: Action
     package let reason: String
     package let tools: [Tool]
-    init(_ action: Action, _ reason: String, _ tools: [Tool] = []) {
+    package let detail: ActionDetail?
+    init(_ action: Action, _ reason: String, _ tools: [Tool] = [], detail: ActionDetail? = nil) {
+        self.detail = detail?.used(by:action)
         self.action = action; self.reason = reason; self.tools = action == .tools ? tools : []
+    }
+}
+
+extension Match {
+    /// One shortcut waiting for its first approval from a gesture.
+    package static func review(_ name: String) -> Match? {
+        Tool.shortcut(name).map { Match(.tools,"First run",[$0]) }
     }
 }
 
@@ -115,6 +135,8 @@ package struct Config: Codable, Equatable {
     package var shortcut = false
     package var excludeCorners: Bool?
     package var precisionChord: Bool?
+    // Only present while Easy mode is on.
+    package var easy: EasyMode?
     // Earlier profiles have no timing setting. Only an explicit on-lift
     // selection should defer volume and brightness changes.
     package var applyOnLift: Bool?
@@ -147,7 +169,9 @@ package struct Config: Codable, Equatable {
         let action = local ?? profiles[0].bindings[trigger] ?? .off
         let origin = local == nil ? "Inherited from Default" :
             (pinned == nil ? "\(active.name) rule" : "Pinned to \(active.name)")
-        return Match(action, origin, active.tools)
+        // The detail always comes from the profile that chose the action.
+        let owner = local == nil ? profiles[0] : active
+        return Match(action, origin, active.tools, detail:owner.details?[trigger])
     }
 
     package var error: String? {
@@ -168,6 +192,10 @@ package struct Config: Codable, Equatable {
                 if tune.centerTurn && (edge != .bottom || !tune.usesTurn || tune.key != nil || tune.fresh || tune.holdMS != nil) {
                     return "Center turn is available only at the bottom without a modifier."
                 }
+                if tune.isEasy && (!Studio.edges.contains(edge) || tune.usesTurn || tune.key != nil || tune.fresh ||
+                                   tune.holdMS != nil || (edge != .bottom && tune.bottomTapKey != nil)) {
+                    return "Easy slides work on the four edges without a key or turn."
+                }
                 if let delay = tune.holdMS, !edge.vertical || ![150,300,500].contains(delay) || tune.key != nil || tune.fresh || tune.usesTurn {
                     return "Hold requires a side edge and no key."
                 }
@@ -183,10 +211,18 @@ package struct Config: Codable, Equatable {
                     }
                 }
             }
+            guard p.details?.allSatisfy({ $0.key != .shortcut && $0.value.valid }) ?? true else {
+                return "Check the keys and Apple Shortcuts chosen for \(p.name)."
+            }
             guard !p.name.isEmpty, p.name.count <= 80, p.id == "*" || (Tool(p.name,p.id).valid && !p.id.contains(":")),
                 (2...5).contains(p.tools.count), Set(p.tools.map(\.target)).count == p.tools.count,
                 p.tools.allSatisfy(\.valid), p.bindings.allSatisfy({ $0.key.choices.contains($0.value) })
             else { return "Check \(p.name). Choose 2–5 different apps, HTTPS sites or Apple Shortcuts and valid actions." }
+        }
+        // Check the way back too, so Easy mode can always be turned off.
+        if let easy {
+            guard easy.valid else { return "Check the movements saved by Easy mode." }
+            return settingEasy(false).error
         }
         return nil
     }

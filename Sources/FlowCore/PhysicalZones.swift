@@ -32,6 +32,7 @@ package struct PhysicalZones {
         let tuning = mode(owner)
         let slide = !owner.doubleTap && action(owner) != .off
             && (!tuning.usesTurn || Recognizer.insideTurn(frame,edge:owner))
+            && (!tuning.isEasy || Recognizer.insideEasy(frame,edge:owner))
             && (!tuning.centerTurn || Recognizer.insideCenterTurn(frame,edge:owner))
         return Start(owner:owner,slide:slide,tap:tap)
     }

@@ -129,9 +129,13 @@ final class OutputSoundTests: XCTestCase {
         let second = try XCTUnwrap(sound.snapshot())
         output.device = 22
         sound.toggleMute(from:second)
-        XCTAssertFalse(sound.enabled)
-        XCTAssertNil(sound.current)
+        // The old gesture cannot reach the new output, but the next one can.
+        XCTAssertTrue(sound.enabled)
+        XCTAssertEqual(sound.current?.device,22)
         XCTAssertTrue(output.writes.isEmpty)
+        XCTAssertFalse(output.muted)
+        sound.apply(0.5,from:try XCTUnwrap(sound.snapshot()))
+        XCTAssertEqual(output.writes,[.level(0.5)])
     }
 
     @MainActor func testReadbackFailuresDoNotRetryOrChangeOtherDevice() async throws {
@@ -147,7 +151,7 @@ final class OutputSoundTests: XCTestCase {
                 if scenario == 3 { output?.muted = true }
             }
             sound.apply(0.25,from:sample)
-            XCTAssertFalse(sound.enabled)
+            XCTAssertEqual(sound.enabled,[1,2].contains(scenario))
             XCTAssertFalse(sound.pending)
             XCTAssertNil(sound.current)
             XCTAssertEqual(output.writes.count,scenario == 0 ? 0:1)
@@ -178,7 +182,7 @@ final class OutputSoundTests: XCTestCase {
                 if scenario == 2 { output?.canMute = false }
             }
             sound.toggleMute(from:sample)
-            XCTAssertFalse(sound.enabled)
+            XCTAssertEqual(sound.enabled,scenario != 0)
             XCTAssertNil(sound.current)
             XCTAssertFalse(sound.pending)
             XCTAssertEqual(output.writes,[.mute(true)])
@@ -186,7 +190,7 @@ final class OutputSoundTests: XCTestCase {
         }
     }
 
-    @MainActor func testLateLevelReadbackOnDifferentDeviceDisarmsWithoutRetry() async throws {
+    @MainActor func testLateLevelReadbackOnDifferentDeviceNeverRetries() async throws {
         let output = SimulatedOutput()
         let sound = OutputSound(driver:output)
         sound.enabled = true
@@ -196,7 +200,7 @@ final class OutputSoundTests: XCTestCase {
         output.device = 22
         output.level = 0.2
         for _ in 0..<50 where sound.pending { try await Task.sleep(for:.milliseconds(20)) }
-        XCTAssertFalse(sound.enabled)
+        XCTAssertTrue(sound.enabled)
         XCTAssertFalse(sound.pending)
         XCTAssertEqual(sound.status,SoundFailure.route.message)
         XCTAssertNil(sound.current)
@@ -247,5 +251,57 @@ final class OutputSoundTests: XCTestCase {
         XCTAssertFalse(sound.enabled)
         XCTAssertEqual(sound.status,SoundFailure.unverified.message)
         XCTAssertEqual(output.writes,[.mute(true)])
+    }
+
+    @MainActor func testSwitchingOrLosingAnOutputKeepsSoundOn() async throws {
+        let output = SimulatedOutput()
+        let sound = OutputSound(driver:output)
+        sound.enabled = true
+        output.device = 22
+        output.level = 0.8
+        XCTAssertEqual(sound.snapshot()?.device,22)
+        for error in [SoundFailure.missing,.fixed,.unreadable] {
+            output.error = error
+            XCTAssertNil(sound.snapshot())
+            XCTAssertTrue(sound.enabled)
+            XCTAssertEqual(sound.status,error.message)
+        }
+        output.error = nil
+        output.device = 23
+        XCTAssertEqual(sound.snapshot()?.device,23)
+        XCTAssertEqual(sound.status,"Volume 80%")
+        XCTAssertTrue(output.writes.isEmpty)
+    }
+
+    @MainActor func testResumeWaitsForAnOutputThatIsStillConnecting() async throws {
+        let output = SimulatedOutput()
+        output.error = .missing
+        let sound = OutputSound(driver:output)
+        sound.resume()
+        XCTAssertTrue(sound.enabled)
+        XCTAssertNil(sound.current)
+        output.error = nil
+        XCTAssertNotNil(sound.snapshot())
+    }
+
+    @MainActor func testOutputThatRoundsToItsOwnStepsStaysOnAndReportsTheRealLevel() async throws {
+        let output = SimulatedOutput()
+        let sound = OutputSound(driver:output)
+        sound.enabled = true
+        output.onWrite = { [weak output] in output?.level = 0.6875 }
+        output.deferWrite = true
+        sound.apply(0.70,from:try XCTUnwrap(sound.snapshot()))
+        XCTAssertTrue(sound.pending)
+        for _ in 0..<60 where sound.pending { try await Task.sleep(for:.milliseconds(20)) }
+        XCTAssertTrue(sound.enabled)
+        XCTAssertEqual(sound.current?.value,0.6875)
+        XCTAssertEqual(sound.status,"Volume 69%")
+        XCTAssertEqual(output.writes,[.level(0.70)])
+        // More than one step away is not rounding.
+        output.onWrite = { [weak output] in output?.level = 0.5 }
+        sound.apply(0.2,from:try XCTUnwrap(sound.snapshot()))
+        for _ in 0..<60 where sound.pending { try await Task.sleep(for:.milliseconds(20)) }
+        XCTAssertFalse(sound.enabled)
+        XCTAssertEqual(sound.status,SoundFailure.unverified.message)
     }
 }

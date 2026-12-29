@@ -138,6 +138,12 @@ final class LiveStreamTests: XCTestCase {
         var cold = LiveStream(start:1,wall:wall)
         cold.finish(at:2)
         XCTAssertEqual(cold.health(now:2,wall:wall,exitStatus:9),.disconnected)
+        // The same status after a handshake is not a missing trackpad.
+        var absent = LiveStream(start:1,wall:wall)
+        XCTAssertEqual(absent.health(now:2,wall:wall,exitStatus:4),.noTrackpad)
+        var late = LiveStream(start:1,wall:wall)
+        XCTAssertTrue(late.handshake())
+        XCTAssertEqual(late.health(now:2,wall:wall,exitStatus:4),.disconnected)
         var sleep = ready()
         sleep.finish(at:2)
         XCTAssertEqual(sleep.health(now:2,wall:wall.addingTimeInterval(4),exitStatus:9),.interrupted)
@@ -226,5 +232,34 @@ final class LiveStreamTests: XCTestCase {
         var wake = ready()
         XCTAssertEqual(wake.health(now:1.1,wall:wall.addingTimeInterval(0.1),exitStatus:nil),.reading)
         XCTAssertEqual(wake.health(now:1.2,wall:wall.addingTimeInterval(300),exitStatus:nil),.interrupted)
+    }
+
+    func testFrozenAppKeepsTheStreamWhileMissedSleepInterruptsIt() {
+        for freeze in [4.0,45,400] {
+            var stream = ready()
+            XCTAssertEqual(stream.health(now:2,wall:wall.addingTimeInterval(1),exitStatus:nil),.reading)
+            XCTAssertEqual(stream.health(now:2+freeze,wall:wall.addingTimeInterval(1+freeze),exitStatus:nil),.reading)
+            // Samples captured during the freeze are stale and never act.
+            XCTAssertFalse(stream.accepts(Frame(3,0.96,0.5),now:2+freeze))
+        }
+        // Uptime stands still while the Mac sleeps.
+        var slept = ready()
+        XCTAssertEqual(slept.health(now:2,wall:wall.addingTimeInterval(1),exitStatus:nil),.reading)
+        XCTAssertEqual(slept.health(now:2.1,wall:wall.addingTimeInterval(5),exitStatus:nil),.interrupted)
+        // A freeze before the first line must not look like a silent trackpad.
+        var starting = LiveStream(start:1,wall:wall)
+        XCTAssertEqual(starting.health(now:6,wall:wall.addingTimeInterval(5),exitStatus:nil),.reading)
+        XCTAssertTrue(starting.handshake(at:6))
+        // The guided observation run keeps its strict rule.
+        var observer = LiveStream(start:1,wall:wall,purpose:.everyday)
+        XCTAssertTrue(observer.handshake())
+        XCTAssertEqual(observer.health(now:5,wall:wall.addingTimeInterval(4),exitStatus:nil),.interrupted)
+    }
+
+    func testElapsedClockIgnoresDateChanges() {
+        let first = LiveStream.elapsedClock(), second = LiveStream.elapsedClock()
+        XCTAssertGreaterThanOrEqual(second,first)
+        // Seconds since boot, nowhere near the calendar date.
+        XCTAssertGreaterThan(abs(first.timeIntervalSinceNow),86_400*365)
     }
 }
