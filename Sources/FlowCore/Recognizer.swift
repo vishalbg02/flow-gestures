@@ -96,6 +96,15 @@ package struct Recognizer {
         return depth <= Tuning.easyStrip(edge) + 1e-12
     }
 
+    /// The two edges that meet where this finger landed. In Easy mode the
+    /// direction of the slide decides between them, not the landing point.
+    package static func cornerEdges(_ f: Frame, _ c: Config) -> (side: Trigger, end: Trigger)? {
+        let w = c.width
+        guard c.excludeCorners != true, (0...1).contains(f.x), (0...1).contains(f.y),
+              f.x <= w || f.x >= 1-w, f.y <= w || f.y >= 1-w else { return nil }
+        return (f.x <= w ? .left:.right,f.y <= w ? .bottom:.top)
+    }
+
     static func insideTurn(_ start: Frame, edge: Trigger) -> Bool {
         edge.vertical || (0.15...0.85).contains(start.x)
     }

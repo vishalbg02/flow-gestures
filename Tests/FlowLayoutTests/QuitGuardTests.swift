@@ -27,6 +27,16 @@ final class QuitGuardTests: XCTestCase {
         XCTAssertEqual(guardian.applicationShouldTerminate(app),.terminateNow)
         XCTAssertEqual(asked,3,"Don’t ask again")
     }
+    @MainActor func testOnlyTheFirstStartOpensAWindow() throws {
+        let suite = "test.flow." + UUID().uuidString, store = try XCTUnwrap(UserDefaults(suiteName:suite))
+        defer { store.removePersistentDomain(forName:suite) }
+        XCTAssertFalse(SetupCoordinator.welcomed(store))
+        store.set(false,forKey:LiveResume.soundKey)
+        XCTAssertTrue(SetupCoordinator.welcomed(store),"Gestures were used before")
+        store.removeObject(forKey:LiveResume.soundKey)
+        store.set(true,forKey:SetupCoordinator.completedKey)
+        XCTAssertTrue(SetupCoordinator.welcomed(store))
+    }
     @MainActor func testReturnKeepsFlowRunning() {
         _ = NSApplication.shared
         let alert = QuitGuard.alert(live:true)

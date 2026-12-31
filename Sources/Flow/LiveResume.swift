@@ -155,10 +155,15 @@ extension Workspace {
         LiveResume.settle(preferences)
     }
 
+    /// Opening FLOW means using it, even if gestures were off when it closed.
+    private var lastSetup: LiveResume? {
+        startedBefore ? LiveResume(sound:preferences?.bool(forKey:LiveResume.soundKey) == true,stabilize:false):nil
+    }
+
     /// Pause and interrupted startups always win over an earlier session.
     func restoreLiveAtLaunch() {
         guard !paused, !needsRecovery, !live, LiveResume.startsAtLaunch(preferences),
-              var saved = LiveResume.load(preferences) else { return }
+              var saved = LiveResume.load(preferences) ?? lastSetup else { return }
         guard LiveResume.countLaunch(preferences) else {
             LiveResume.forget(preferences)
             notice = "FLOW closed unexpectedly twice, so gestures stayed off. Turn them on when you’re ready."

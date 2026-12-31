@@ -94,6 +94,9 @@ struct GuidedLesson {
         if !down {
             let zone = Recognizer().zone(frame,config,corners:config.corners(app:app,pinned:pin,press:keys))
             correctStart = selected.needsKey && selected.tapEdge != nil ? Recognizer.middle(frame,config.width) == selected:zone == (selected == .media ? .bottom : selected)
+            if route.tuning.isEasy, !route.trigger.doubleTap, keys == .clear, let meeting = Recognizer.cornerEdges(frame,config) {
+                correctStart = [meeting.side,meeting.end].contains(selected)
+            }
             if route.tuning.isEasy, !route.trigger.doubleTap, !Recognizer.insideEasy(frame,edge:selected) { correctStart = false }
             if selected == .media, route.tuning.key != nil, !route.tuning.fresh, !(0.25...0.75).contains(frame.x) {
                 correctStart = false

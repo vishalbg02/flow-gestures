@@ -39,14 +39,14 @@ final class LiveFeedbackTests: XCTestCase {
         feedback.tick(config,cue:.step)
         XCTAssertEqual(events.last,.soft)
         feedback.tick(config,cue:.confirmed)
-        XCTAssertEqual(events.last,.firm)
+        XCTAssertEqual(events.last,.crisp)
         config.hapticStyle = "standard"
         feedback.tick(config,cue:.step)
-        XCTAssertEqual(events.last,.firm)
+        XCTAssertEqual(events.last,.crisp)
         events = []
         feedback.sample(config)
         try await Task.sleep(for:.milliseconds(700))
-        XCTAssertEqual(events,[.firm,.firm,.firm,.full])
+        XCTAssertEqual(events,[.crisp,.crisp,.crisp,.full])
     }
 
     func testTickFollowsActualStepAtClampEvenWhenPercentDoesNotChange() {
@@ -72,13 +72,13 @@ final class LiveFeedbackTests: XCTestCase {
             }
             return marks
         }
-        XCTAssertEqual(slide(Array(48...61)),[50:.step,55:.step,60:.step])
-        XCTAssertEqual(slide(Array((39...52).reversed())),[50:.step,45:.step,40:.step])
+        XCTAssertEqual(slide(Array(49...57)),[50:.step,52:.step,54:.step,56:.step])
+        XCTAssertEqual(slide(Array((45...51).reversed())),[50:.step,48:.step,46:.step])
         XCTAssertEqual(slide([53,57,63]),[57:.step,63:.step],"A fast slide still ticks")
-        XCTAssertEqual(slide([97,98,99,100]),[100:.end])
-        XCTAssertEqual(slide([8,7,6,5],minimum:0.05),[5:.end])
+        XCTAssertEqual(slide([97,98,99,100]),[98:.step,100:.end])
+        XCTAssertEqual(slide([8,7,6,5],minimum:0.05),[6:.step,5:.end])
         var resting = Detents()
-        let marks = zip([54,55,54,55,54],[55,54,55,54,55]).compactMap { resting.mark(from:Double($0)/100,to:Double($1)/100,minimum:0) }
+        let marks = zip([53,54,53,54,53],[54,53,54,53,54]).compactMap { resting.mark(from:Double($0)/100,to:Double($1)/100,minimum:0) }
         XCTAssertEqual(marks,[.step],"A finger resting on a notch")
     }
 

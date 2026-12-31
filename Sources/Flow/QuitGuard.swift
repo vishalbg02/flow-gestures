@@ -6,6 +6,19 @@ import AppKit
     static let askKey = "quit.ask"
     static var live: () -> Bool = { false }
     static var stayed: () -> Void = {}
+    static var reopened: () -> Void = {}
+    /// False when macOS opened FLOW at login, which should stay silent.
+    private(set) static var openedByHand = false
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        Self.openedByHand = event?.paramDescriptor(forKeyword:keyAEPropData)?.enumCodeValue != keyAELaunchedAsLogInItem
+    }
+    /// The window opens from the menu bar, or from the Dock if FLOW is kept there.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard !hasVisibleWindows, SetupCoordinator.menuOnly, !SetupCoordinator.opensWindow else { return true }
+        Self.reopened()
+        return false
+    }
     var preferences = UserDefaults.standard
     var fromSystem: () -> Bool = { NSAppleEventManager.shared().currentAppleEvent != nil }
     /// Returns whether to quit, and whether to stop asking.

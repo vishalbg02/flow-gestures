@@ -31,6 +31,8 @@ extension Workspace {
     func watchWindows() {
         QuitGuard.live = { [weak self] in self?.live == true }
         QuitGuard.stayed = { [weak self] in self?.returnFocus() }
+        QuitGuard.reopened = { [weak self] in self?.openedAgain() }
+        if QuitGuard.openedByHand { greet(after:.milliseconds(900)) }
         NotificationCenter.default.addObserver(forName:NSWindow.willCloseNotification,object:nil,queue:.main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let window = note.object as? NSWindow, window.styleMask.contains(.titled), !BackgroundFocus.isPicker(window) else { return }
@@ -39,6 +41,23 @@ extension Workspace {
         }
         NotificationCenter.default.addObserver(forName:NSWindow.didMiniaturizeNotification,object:nil,queue:.main) { [weak self] _ in
             MainActor.assumeIsolated { self?.returnFocus() }
+        }
+    }
+
+    /// Opening FLOW while it runs starts gestures instead of showing a window.
+    func openedAgain() {
+        if startedBefore && !live && pendingResume == nil { startAgain() }
+        returnFocus()
+        greet(after:.zero)
+    }
+    /// Without a window, say that FLOW is running and where to find it.
+    func greet(after delay: Duration) {
+        Task { @MainActor [weak self] in
+            do { try await Task.sleep(for:delay) } catch { return }
+            guard let self, !BackgroundFocus.hasWindow(), !self.menuPresented else { return }
+            let on = self.live || self.pendingResume != nil
+            self.feedback.show(on ? "FLOW is on":"Gestures are off",icon:on ? "hand.draw":"hand.raised.slash",
+                               still:self.reduce,style:self.config.hudStyle)
         }
     }
 

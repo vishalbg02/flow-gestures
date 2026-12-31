@@ -1,4 +1,4 @@
-# FLOW 0.20.1 source inventory
+# FLOW 0.21.0 source inventory
 
 Updated for the first public release. Use this inventory when deciding what can be distributed and when investigating missing functionality on another Mac. FLOW is released under the [MIT license](../../LICENSE).
 

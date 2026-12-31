@@ -78,6 +78,78 @@ static int arbitrate(int pad, int count, int phase) {
     return count;
 }
 
+// Contacts are 96 bytes apart. Every contact in a frame repeats its number and
+// time, so a layout that ever changes is noticed instead of misread.
+enum { contactStride = 96, maxContacts = 32 };
+typedef struct { int id; double since; float x, y; bool moved, resting; } Track;
+static Track tracks[maxPads][maxContacts];
+static int trackCount[maxPads], lastContact[maxPads];
+static bool touching(int phase) { return phase == 3 || phase == 4; }
+
+// A thumb left on the pad, or a finger only hovering, must not cancel a slide.
+// Returns the count to report and points at the one contact that matters.
+// A finger counts as resting if it has not moved since it landed, at least
+// 0.4 s before the next one. Two fingers that move together never do.
+static int settle(int pad, const char *data, int count, const char **chosen, bool *handover) {
+    Prefix all[maxContacts];
+    for (int i=0;i<count;i++) {
+        memcpy(&all[i],data+i*contactStride,sizeof(Prefix));
+        if (all[i].phase < 0 || all[i].phase > 7 || (i && (all[i].frame != all[0].frame || all[i].seconds != all[0].seconds))) {
+            trackCount[pad]=0;
+            return count;
+        }
+    }
+    Track next[maxContacts];
+    int down=0, fresh=0, resting=0, active=-1, actives=0;
+    for (int i=0;i<count;i++) {
+        if (!touching(all[i].phase)) continue;
+        Track t={all[i].id,all[i].seconds,all[i].x,all[i].y,false,false};
+        bool known=false;
+        for (int k=0;k<trackCount[pad];k++) if (tracks[pad][k].id==t.id) { t=tracks[pad][k]; known=true; }
+        // A pad is about 0.6 times as tall as it is wide. 0.012 is 1.5 mm.
+        if (hypotf(all[i].x-t.x,(all[i].y-t.y)*0.6f) > 0.012f) t.moved=true;
+        fresh+=!known;
+        next[down++]=t;
+    }
+    if (down==2 && fresh==1) for (int k=0;k<2;k++) {
+        Track *t=&next[k];
+        if (t->since < all[0].seconds && !t->moved && !t->resting && all[0].seconds-t->since >= 0.4) {
+            t->resting=true;
+            *handover=lastContact[pad]==t->id;
+        }
+    }
+    // It moves together with another finger, so it was not resting after all.
+    for (int k=0;k<down;k++) if (next[k].resting && next[k].moved && down>1) next[k].resting=false;
+    memcpy(tracks[pad],next,sizeof(Track)*(size_t)down);
+    trackCount[pad]=down;
+    for (int i=0;i<count;i++) for (int k=0;k<down;k++) if (touching(all[i].phase) && next[k].id==all[i].id) {
+        if (next[k].resting) resting++;
+        else { active=i; actives++; }
+    }
+    if (actives>1) return actives;
+    if (actives==1) { *chosen=data+active*contactStride; lastContact[pad]=all[active].id; return 1; }
+    // Prefer the lift of the finger that was sliding.
+    int leaving=-1;
+    for (int i=0;i<count;i++) if (!touching(all[i].phase)) {
+        if (leaving<0 || all[i].id==lastContact[pad] || (all[i].phase>4 && all[leaving].phase<3)) leaving=i;
+        if (all[i].id==lastContact[pad]) break;
+    }
+    if (leaving<0 || (resting && all[leaving].phase<3)) return 0;
+    *chosen=data+leaving*contactStride;
+    return 1;
+}
+
+static void emitFrame(int pad, const void *data, int count);
+static void emitSettled(int pad, const void *data, int count) {
+    const char *chosen=data;
+    bool handover=false;
+    if (count>0 && count<=maxContacts && data) count=settle(pad,data,count,&chosen,&handover);
+    else trackCount[pad]=0;
+    // The resting finger reported first, so end its contact before the slide.
+    if (handover) emitFrame(pad,NULL,0);
+    emitFrame(pad,count ? chosen:NULL,count);
+}
+
 static void emitFrame(int pad, const void *data, int count) {
     if (!atomic_load(&active)) return;
     if (count < 0 || count > 32 || (count && !data)) {
@@ -86,7 +158,7 @@ static void emitFrame(int pad, const void *data, int count) {
         return;
     }
     Prefix p = {0};
-    // Never walk the array using a guessed stride. Multi-contact cancels the trial.
+    // More than one moving contact cancels the stroke.
     if (count == 1) {
         memcpy(&p,data,sizeof(p));
         if (p.phase < 0 || p.phase > 7 ||
@@ -136,7 +208,7 @@ static void contact(Device device, const void *data, int count, double stamp, in
     if (padCount > 1) {
         while (pad < padCount && pads[pad] != device) pad++;
     }
-    if (pad < maxPads && (pad < padCount || padCount < 2)) emitFrame(pad,data,count);
+    if (pad < maxPads && (pad < padCount || padCount < 2)) emitSettled(pad,data,count);
     pthread_mutex_unlock(&outputLock);
 }
 

@@ -218,11 +218,11 @@ final class EasyModeTests: XCTestCase {
             XCTAssertEqual(row.collisions,row.id.doubleTap ? [] : row.id.vertical ? ["Point without a key"] :
                 ["Point without a key","Point with a held key","Point just after a key press"])
         }
-        // Strokes from anywhere on the pad: none, 5.5% and 6.6%. Starting 7 mm
-        // deep at the top and bottom, as at the sides, accounts for the difference.
+        // Strokes from anywhere on the pad: none, 5.9% and 6.6%. It was 5.5%
+        // before a slide could follow either edge from a corner. Starting 7 mm deep at the top and bottom, as at the sides, accounts for the difference.
         XCTAssertEqual(models.map(\.total),[82_484,82_484,82_484])
         XCTAssertEqual(models[0].hits,0)
-        XCTAssertEqual(Double(models[1].hits)/82_484,0.0554,accuracy:0.0005)
+        XCTAssertEqual(Double(models[1].hits)/82_484,0.0593,accuracy:0.0005)
         XCTAssertEqual(Double(models[2].hits)/82_484,0.0662,accuracy:0.0005)
     }
 

@@ -77,6 +77,25 @@ for name,steps,expected in [
             any(r[3] != "1" and r[4:] != ["0"]*2+["0.000000"]*2+["0"] for r in rows)):
         sys.exit(f"Unexpected frames when {name}: {p!r}")
 print("PASS one trackpad owns each stroke and a second one cancels it")
+# Contact count, number and phase for each frame.
+thumb = "7:4:0.5:0.1"
+for name,steps,expected in [
+    ("a resting thumb does not cancel a slide",
+     ["1 "+thumb,"1.5 "+thumb,f"1.6 {thumb} 8:3:0.97:0.4",f"1.7 {thumb} 8:4:0.97:0.6",f"1.8 {thumb} 8:5:0.97:0.6","1.9 "+thumb,"2 7:5:0.5:0.1","2.1"],
+     "1:7:4 1:7:4 0:0:0 1:8:3 1:8:4 1:8:5 0:0:0 1:7:5 0:0:0"),
+    ("two fingers that land together cancel",[f"1 {thumb} 8:4:0.97:0.4",f"1.6 {thumb} 8:4:0.97:0.6"],"2:0:0 2:0:0"),
+    ("a scroll cancels after a pause",["1 "+thumb,f"1.6 {thumb} 8:4:0.97:0.4","1.7 7:4:0.5:0.13 8:4:0.97:0.43"],"1:7:4 0:0:0 1:8:4 2:0:0"),
+    ("a finger that moved never counts as resting",["1 "+thumb,"1.1 7:4:0.5:0.3","1.8 7:4:0.5:0.3","1.9 7:4:0.5:0.3 8:4:0.97:0.4"],"1:7:4 1:7:4 1:7:4 2:0:0"),
+    ("a quick second finger cancels",["1 "+thumb,f"1.2 {thumb} 8:4:0.97:0.4"],"1:7:4 2:0:0"),
+    ("three fingers cancel",["1 "+thumb,f"1.6 {thumb} 8:4:0.9:0.4 9:4:0.97:0.4"],"1:7:4 3:0:0"),
+    ("a hovering finger is ignored",["1 8:4:0.97:0.4 9:2:0.5:0.5","1.1 9:1:0.5:0.5 8:4:0.97:0.5","1.2 9:2:0.5:0.5 8:5:0.97:0.5"],"1:8:4 1:8:4 1:8:5"),
+    ("an unknown layout is never read",["1! 8:4:0.97:0.4 9:2:0.5:0.5"],"2:0:0"),
+]:
+    p = subprocess.run([sys.argv[1],"--fingers",*steps],capture_output=True,timeout=5)
+    rows = [line.split() for line in p.stdout.decode().splitlines()]
+    if p.returncode or " ".join(f"{r[3]}:{r[4]}:{r[5]}" for r in rows) != expected:
+        sys.exit(f"Unexpected contacts when {name}: {p!r}")
+print("PASS resting and hovering fingers are ignored, moving ones still cancel")
 for mode,device,status,seconds,checks in [
     ("--speed","device-lost",9,3,4),
     ("--speed","device-start",7,0,1),

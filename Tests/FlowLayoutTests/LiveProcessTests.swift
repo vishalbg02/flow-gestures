@@ -1012,7 +1012,7 @@ private final class LoopSound: SoundDriver {
         }
     }
 
-    func testDeliberateStopStaysOffAfterRelaunch() throws {
+    func testOpeningFlowStartsGesturesUnlessTurnedOffInSettings() throws {
         for stop in [{ $0.endLive() },{ $0.suspendLive("Asleep"); $0.endLive() },{ $0.togglePause() }] as [(Workspace) -> Void] {
             try relaunching { store,workspace in
                 let m = workspace()
@@ -1021,7 +1021,21 @@ private final class LoopSound: SoundDriver {
                 stop(m)
                 m.saveLiveForRelaunch()
                 XCTAssertNil(LiveResume.load(store))
+                // Opening FLOW again starts them, with the same setup.
+                let next = workspace()
+                next.restoreLiveAtLaunch()
+                XCTAssertEqual(next.pendingResume,LiveResume(sound:false,stabilize:false,attempts:LiveResume.launchAttempts))
+                store.set(false,forKey:LiveResume.startKey)
+                let manual = workspace()
+                manual.restoreLiveAtLaunch()
+                XCTAssertNil(manual.pendingResume)
             }
+        }
+        // Someone who never started gestures reads the explanation first.
+        try relaunching { _,workspace in
+            let m = workspace()
+            m.restoreLiveAtLaunch()
+            XCTAssertNil(m.pendingResume)
         }
         // Losing the trackpad or going to sleep is not a choice.
         for stop in [{ $0.inputFailed("Lost") },{ $0.suspendLive("Asleep") }] as [(Workspace) -> Void] {
