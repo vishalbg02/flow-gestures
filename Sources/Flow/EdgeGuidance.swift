@@ -6,8 +6,8 @@ struct EdgeGuidance {
     private let tap: LiveRoute?
     private let applyOnLift: Bool
 
-    init?(_ frame: Frame, config: Config, app: String, pin: String?, sound: Bool, keys: Press = .clear) {
-        guard frame.count == 1, let edge = Recognizer().zone(frame,config,corners:config.corners(app:app,pinned:pin,press:keys)) else { return nil }
+    init?(_ frame: Frame, config: Config, app: String, pin: String?, sound: Bool, keys: Press = .clear, edge chosen: Trigger? = nil) {
+        guard frame.count == 1, let edge = chosen ?? Recognizer().zone(frame,config,corners:config.corners(app:app,pinned:pin,press:keys)) else { return nil }
         route = LiveRoute(edge,config:config,app:app,pinned:pin,soundEnabled:sound)
         applyOnLift = config.applyOnLift == true
         // While its key is held, a middle tap is what the finger is here for.

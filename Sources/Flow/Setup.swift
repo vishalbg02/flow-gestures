@@ -21,7 +21,10 @@ enum FlowTheme: String, CaseIterable {
     static let themeKey = "theme.mode"
     static let menuKey = "menuOnly"
     private static var appearance: NSKeyValueObservation?
-    static var menuOnly: Bool { UserDefaults.standard.bool(forKey:menuKey) }
+    static var menuOnly: Bool { UserDefaults.standard.object(forKey:menuKey) as? Bool ?? true }
+    /// FLOW works from the menu bar. Only a first start needs its window.
+    static var opensWindow: Bool { Workspace.opensAudit || !welcomed(UserDefaults.standard) }
+    static func welcomed(_ d: UserDefaults) -> Bool { d.bool(forKey:completedKey) || d.object(forKey:LiveResume.soundKey) != nil }
 
     static var theme: FlowTheme {
         let d = UserDefaults.standard

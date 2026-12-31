@@ -5,7 +5,7 @@ import ServiceManagement
 struct StartupSettings:View {
     @EnvironmentObject private var m:Workspace
     @Environment(\.scenePhase) private var phase
-    @AppStorage(SetupCoordinator.menuKey) private var menuOnly = false
+    @AppStorage(SetupCoordinator.menuKey) private var menuOnly = true
     @AppStorage(QuitGuard.askKey) private var asksToQuit = true
     @State private var status = SMAppService.mainApp.status
     @State private var resumes = true
@@ -23,9 +23,9 @@ struct StartupSettings:View {
                 }
             }
             if !problem.isEmpty { Text(problem).foregroundStyle(.warning).fixedSize(horizontal:false,vertical:true) }
-            PreferenceSwitch(title:"Turn gestures back on",detail:"When FLOW opens, continue if gestures were on last time. If you turned them off, they stay off.",value:Binding(
+            PreferenceSwitch(title:"Start gestures when FLOW opens",detail:"Your gestures work as soon as FLOW is running.",value:Binding(
                 get:{ resumes },set:{ resumes = $0; m.preferences?.set($0,forKey:LiveResume.startKey) }))
-            PreferenceSwitch(title:"Menu bar only",detail:"Hide the Dock icon and open FLOW from the menu bar.",value:Binding(
+            PreferenceSwitch(title:"Menu bar only",detail:"Hide the Dock icon. Open this window from the FLOW icon in the menu bar.",value:Binding(
                 get:{ menuOnly },set:setMenuOnly))
             PreferenceSwitch(title:"Ask before quitting",detail:"Confirm before FLOW quits, because your gestures stop with it.",value:$asksToQuit)
         }

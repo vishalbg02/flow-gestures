@@ -14,7 +14,7 @@ struct FlowApp: App {
                 .onDisappear { model.stop() }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultLaunchBehavior(SetupCoordinator.menuOnly && !Workspace.opensAudit ? .suppressed : .presented)
+        .defaultLaunchBehavior(SetupCoordinator.opensWindow ? .presented:.suppressed)
         .restorationBehavior(.disabled)
         .defaultSize(width: 1112,height: 758)
         .commands {

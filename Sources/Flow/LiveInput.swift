@@ -120,7 +120,7 @@ extension Workspace {
             // Use delivery time so a burst of buffered frames cannot turn
             // separate notches into one buzz.
             let now = time
-            if let lastStepPulse, now - lastStepPulse < 0.03 { return }
+            if let lastStepPulse, now - lastStepPulse < 0.02 { return }
             lastStepPulse = now
         }
         #if DEBUG
@@ -481,7 +481,7 @@ extension Workspace {
             }
         }
         if !wasDown && !contacting { return }
-        let wasReady = router.turnReady, wasArmed = router.armed
+        let wasReady = router.turnReady, wasArmed = router.armed, oldZone = router.zone
         let effect = router.receive(frame,config:owner.config,app:app,pinned:owner.pinned,
                                     current:keys,button:clicking,soundEnabled:owner.sound.enabled)
         if !wasReady && router.turnReady && router.activeSupported {
@@ -489,6 +489,11 @@ extension Workspace {
         }
         // The finger is still down here, so this is the tap people feel.
         if !wasArmed && router.armed { pulse(.confirmed,config:owner.config) }
+        // From a corner, the direction of the slide picks the edge.
+        let switched = wasDown && contacting && oldZone != nil && router.zone != nil && router.zone != oldZone
+        if switched, target.inControls {
+            guidance = EdgeGuidance(frame,config:owner.config,app:app,pin:owner.pinned,sound:owner.sound.enabled,keys:keys,edge:router.zone)
+        }
         if let guidance {
             let adjusting = stroke != nil && router.continuedLevelChange != nil
             let tip = guidance.hint(router:router,down:contacting,
@@ -496,7 +501,8 @@ extension Workspace {
                                     adjusting:adjusting)
             if tip != owner.gestureHint { owner.gestureHint = tip }
         }
-        if !wasDown && contacting {
+        if (!wasDown || switched) && contacting {
+            baseline = nil; soundBase = nil
             if router.action == .brightness || router.action?.isDial == true { baseline = levelDriver.read() }
             if owner.sound.enabled && (router.action == .volume || router.action == .mute || router.zone == .bottom) {
                 soundBase = owner.sound.snapshot()
@@ -572,7 +578,7 @@ extension Workspace {
     }
 }
 
-/// Ticks sit at fixed levels, like the notches of a dial: every 5% and both
+/// Ticks sit at fixed levels, like the notches of a dial: every 2% and both
 /// ends. A finger resting on a notch cannot make it chatter.
 struct Detents {
     enum Mark { case step, end }
@@ -583,7 +589,7 @@ struct Detents {
         guard old != new else { return nil }
         if let last, abs(new-last) >= 2 { self.last = nil }
         let end = new >= 100 || new <= low
-        let notch = end ? new:new > old ? new/5*5:(new+4)/5*5
+        let notch = end ? new:new > old ? new/2*2:(new+1)/2*2
         guard end || (new > old ? notch > old:notch < old), notch != last else { return nil }
         last = notch
         return end ? .end:.step
@@ -625,9 +631,9 @@ enum TouchCue: Equatable {
     /// Notches while sliding, with a firmer tap for a result or the end of a level.
     func pulse(style: String?) -> HapticPulse {
         let force: HapticPulse.Force = switch style {
-        case "light": self == .confirmed ? .firm:.soft
+        case "light": self == .confirmed ? .crisp:.soft
         case "strong": .full
-        default: self == .confirmed ? .full:.firm
+        default: self == .confirmed ? .full:.crisp
         }
         return HapticPulse(force:force,spare:pattern(style:style))
     }

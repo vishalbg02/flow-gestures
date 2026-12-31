@@ -1,5 +1,12 @@
 # What’s new in FLOW
 
+## 0.21.0 · 31 December 2026
+
+- Slides start anywhere on an edge, corners included, and follow the direction you move. **Not in corners** is optional
+- A resting thumb or a hovering finger no longer cancels a slide
+- Shorter, crisper haptics with a tap at every 2% instead of every 5%
+- FLOW opens in the menu bar with gestures on. The window opens only when you ask for it
+
 ## 0.20.1 · 30 December 2026
 
 The first public release.

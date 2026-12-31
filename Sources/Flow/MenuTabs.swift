@@ -66,7 +66,7 @@ struct MenuGestures: View {
                         }
                     }
                     PaperSwitch(title:"Hold \(m.config.key.rawValue) for corner taps",value:Binding(get:{ needsKey },set:setKey))
-                    .help(needsKey ? "Keeps ordinary taps in a corner from doing anything.":"Slides without a key can’t start in a corner that has a double tap.")
+                    .help(needsKey ? "Keeps ordinary taps in a corner from doing anything.":"Tap twice for the corner, or slide from it for the edge.")
                 } else { HStack {
                     Text("Left and right edges").font(.system(size:13,weight:.medium))
                     Spacer()
@@ -156,7 +156,7 @@ struct MenuHaptics: View {
 
     var body: some View {
         VStack(alignment:.leading,spacing:8) {
-            Text("Feel a tap when a slide starts, at every 5%, and when any other gesture is ready.")
+            Text("Feel a tap when a slide starts, at every 2%, and when any other gesture is ready.")
                 .font(.system(size:12,weight:.medium)).foregroundStyle(Ink.soft).padding(.leading,4).fixedSize(horizontal:false,vertical:true)
             ForEach(Array(Self.choices.enumerated()),id:\.offset) { index,choice in
                 let on = choice.0 == current
@@ -213,6 +213,9 @@ struct MenuFeel: View {
             m.commit(m.config.settingSpeed(gain),quietly:true)
         })
     }
+    private var corners: Binding<Bool> {
+        Binding(get:{ m.config.excludeCorners != true },set:{ on in change { $0.excludeCorners = on ? nil:true } })
+    }
     private var reach: Binding<Double> {
         Binding(get:{ m.config.start == 0 ? m.config.end:0 },set:{ end in change { $0.start = 0; $0.end = end } })
     }
@@ -220,6 +223,7 @@ struct MenuFeel: View {
     var body: some View {
         VStack(alignment:.leading,spacing:8) {
             tabs("Slide speed",CutTabs("Slide speed",zip(Self.speeds,["Slow","Normal","Fast","Fastest"]).map { ($0,$1) },selection:speed,wide:true))
+            tabs("Slides can start",CutTabs("Slides can start",[(true,"Anywhere on an edge"),(false,"Not in corners")],selection:corners,wide:true))
             tabs("Part of the side edges in use, from the bottom",CutTabs("Active part of the side edges",[(1.0,"All"),(0.75,"¾"),(0.5,"½"),(0.25,"¼")],selection:reach,wide:true))
             VStack(spacing:9) {
                 PaperSwitch(title:"Easy slides without a key",value:Binding(get:{ m.config.usesEasy },set:{ on in

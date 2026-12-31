@@ -145,6 +145,8 @@ package struct LiveRouter {
     /// The double tap sharing this contact, and whether a slide is ruled out.
     private var middle: Trigger?
     private var tapOnly = false
+    /// Landed where two edges meet, and the finger has not picked one yet.
+    private var undecided = false
     /// Both keys held: a live level moves at half the speed of the finger.
     package private(set) var slow = false
     package private(set) var reason = "Start on an edge."
@@ -197,6 +199,29 @@ package struct LiveRouter {
         sampled = true
     }
 
+    private func slides(_ edge: Trigger, from start: Frame, config: Config, app: String) -> Bool {
+        config.tuning(for:edge,app:pin ?? app).isEasy && Recognizer.insideEasy(start,edge:edge)
+            && (!edge.vertical || (config.start...config.end).contains(start.y))
+    }
+    /// Wait until the finger has clearly left the spot, so a double tap there
+    /// still works, then hand the whole stroke to the edge it follows.
+    private mutating func chooseEdge(_ frame: Frame, from start: Frame, config: Config, app: String, soundEnabled: Bool) {
+        // Millimeters on a 122 x 74 mm pad. The axes are not to the same scale.
+        let dx = abs(frame.x-start.x), dy = abs(frame.y-start.y), across = dx*122, along = dy*74
+        let tapping = active?.trigger.isSpot == true && hypot(dx,dy) < 0.03
+        guard !tapping, hypot(across,along) >= 2, let meeting = Recognizer.cornerEdges(start,config) else { return }
+        // A diagonal start gets a little longer to show its direction.
+        if max(across,along) < 1.4*min(across,along), hypot(across,along) < 5 { return }
+        undecided = false
+        let edge = along >= across ? meeting.side:meeting.end
+        guard edge != active?.trigger, slides(edge,from:start,config:config,app:app) else { return }
+        active = LiveRoute(edge,config:config,app:app,pinned:pin,soundEnabled:soundEnabled)
+        middle = nil; tapOnly = false; turnMiss = nil; displacement = nil; preview = nil
+        detector = Recognizer()
+        _ = detector.receive(Frame(previous?.time ?? start.time,start.x,start.y,id:start.id),config:config,held:true,recent:true,
+                             allowTap:false,early:active?.startsEarly == true,start:edge)
+    }
+
     package mutating func receive(_ frame: Frame, config: Config, app: String, pinned: String? = nil,
                                   current: Press, button: Bool = false, soundEnabled: Bool = false) -> LiveEffect? {
         matched = nil
@@ -215,7 +240,7 @@ package struct LiveRouter {
         defer {
             previous = frame
             if frame.count == 0 {
-                first = nil; active = nil; displacement = nil; blocked = false; preview = nil
+                first = nil; active = nil; displacement = nil; blocked = false; preview = nil; undecided = false
             }
         }
         if let last = previous, last.count > 0 && !(0...0.10).contains(frame.time-last.time) {
@@ -232,7 +257,11 @@ package struct LiveRouter {
             precise = config.precise; slow = false; travel = 0; peakSlide = 0
             reason = "Move farther along the edge, then lift."
             guard frame.count == 1, !button else { reject(button ? "Click or drag ignored." : "Multiple contacts ignored.",button ? .click:.extraTouch); return nil }
-            let zone = detector.zone(frame,config,corners:config.corners(app:app,pinned:pinned,press:current))
+            var zone = detector.zone(frame,config,corners:config.corners(app:app,pinned:pinned,press:current))
+            let meeting = current == .clear ? Recognizer.cornerEdges(frame,config):nil
+            undecided = [meeting?.side,meeting?.end].contains { $0.map { slides($0,from:frame,config:config,app:app) } == true }
+            // Too high or low for the side, but the other edge is right here.
+            if zone == nil, undecided, let meeting { zone = meeting.end }
             // A tap in the middle also works where its slide may not begin.
             middle = nil; tapOnly = false
             if zone?.isSpot != true, let edge = Recognizer.middle(frame,config.width)?.tapEdge {
@@ -257,6 +286,9 @@ package struct LiveRouter {
             guard !app.isEmpty else { reject("No active app."); return nil }
             precise = config.precise || chord; slow = chord
             active = route
+        }
+        if undecided, frame.count == 1, !button, !blocked, let start = first, frame.id == start.id {
+            chooseEdge(frame,from:start,config:config,app:app,soundEnabled:soundEnabled)
         }
         guard !blocked, !button, frame.count <= 1, let route = active, let start = first,
               frame.count == 0 || frame.id == start.id else {

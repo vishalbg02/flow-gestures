@@ -161,15 +161,43 @@ static int script(int count,char **steps) {
     for (int i=0;i<count;i++) {
         void *pad = steps[i][0] == 'B' ? pads[0] : steps[i][0] == 'M' ? pads[1] : NULL;
         char kind = steps[i][1];
+        char pair[2*contactStride] = {0};
+        for (int k=0;k<2;k++) {
+            EllipsePrefix other = {.prefix = {.id=9+k, .phase=4, .x=0.5, .y=0.9}};
+            memcpy(pair+k*contactStride,&other,sizeof(other));
+        }
         EllipsePrefix finger = {.prefix = {.id=9, .phase=kind-'0', .x=0.5, .y=0.9}};
         if (kind == '0') contact(pad,NULL,0,0,0);
-        else if (kind == '+') contact(pad,&finger,2,0,0);
+        else if (kind == '+') contact(pad,pair,2,0,0);
         else contact(pad,&finger,1,0,0);
     }
     return !atomic_load(&active);
 }
 
+// One frame per argument: "1.25 7:4:0.5:0.1 8:4:0.97:0.5" is a time, then each
+// contact's number, phase and position. "!" breaks the repeated frame header.
+static int fingers(int count,char **steps) {
+    streaming = speedTrial = true;
+    padCount = 1;
+    atomic_store(&active,true);
+    for (int i=0;i<count;i++) {
+        char data[maxContacts*contactStride] = {0}, *rest = NULL;
+        bool broken = strchr(steps[i],'!') != NULL;
+        double at = atof(strtok_r(steps[i]," ",&rest));
+        int n = 0;
+        for (char *s;(s = strtok_r(NULL," ",&rest));) {
+            EllipsePrefix f = {.prefix = {.frame=i+1, .seconds=at}};
+            if (sscanf(s,"%d:%d:%f:%f",&f.prefix.id,&f.prefix.phase,&f.prefix.x,&f.prefix.y) != 4) continue;
+            if (broken && n) f.prefix.frame = 0;
+            memcpy(data+contactStride*n++,&f,sizeof(f));
+        }
+        contact(NULL,n ? data:NULL,n,at,i+1);
+    }
+    return !atomic_load(&active);
+}
+
 int main(int argc,char **argv) {
+    if (argc > 2 && !strcmp(argv[1],"--fingers")) return fingers(argc-2,argv+2);
     if (argc > 2 && !strcmp(argv[1],"--script")) return script(argc-2,argv+2);
     if (getenv("FIXTURE_DEVICES")) setup = getenv("FIXTURE_DEVICES");
     if (argc == 2 && !strcmp(argv[1],"--overlap")) {

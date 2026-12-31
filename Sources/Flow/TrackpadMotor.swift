@@ -4,11 +4,12 @@ import AppKit
 /// faint and drops taps that follow each other quickly, so it is only the spare.
 struct HapticPulse: Equatable {
     /// Measured on the built-in motor. Its taps differ in shape, and a gain of 2
-    /// is the most it plays. A softer shape can't be felt under a moving finger.
+    /// is the most it plays. Shape 4 is a short click, best for many in a row.
+    /// Shape 6 is longer and heavier.
     enum Force: Int, Comparable {
-        case soft, firm, full
-        var shape: Int32 { self == .soft ? 4:6 }
-        var gain: Float { self == .full ? 2:1 }
+        case soft, crisp, full
+        var shape: Int32 { self == .full ? 6:4 }
+        var gain: Float { self == .soft ? 1:2 }
         static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
     }
     let force: Force

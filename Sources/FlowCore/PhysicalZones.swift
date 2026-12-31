@@ -42,7 +42,7 @@ package struct PhysicalZones {
     }
 
     private func shares(_ corner: Trigger, with edge: Trigger) -> Bool {
-        action(edge) != .off && mode(corner).key != mode(edge).key
+        action(edge) != .off && (mode(corner).key != mode(edge).key || mode(edge).isEasy)
     }
     private func blocks(_ corner: Trigger, _ edge: Trigger) -> Bool { action(corner) != .off && !shares(corner,with:edge) }
 
